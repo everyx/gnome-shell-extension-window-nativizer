@@ -162,16 +162,18 @@ jobs:
           dbus-daemon --session --fork --nopidfile --address=unix:path=/tmp/wn-system-bus
           stat -c '%A %U:%G %n' /tmp/wn-runtime /tmp/.X11-unix /tmp/wn-system-bus
 
-      # One scale, not the three the hook runs: the matrix is worth a developer's two minutes and not
-      # worth six minutes of every push, and the fractional cases are what the local hook is for.
-      # `WN_STRICT=1` is the part that belongs here - a check this runner cannot perform fails the
-      # job instead of being counted and passed over.
       # The suite and every client it launches run inside one session bus of their own. Inheriting
       # the runner's (there is none) leaves GTK unable to autolaunch one, and pointing the clients at
       # the nested shell's bus instead changes which settings they resolve, which the decoration
       # comparison measures.
+      #
+      # No scale argument: this runs the full three-scale matrix. The fractional scales are where the
+      # ring and subpixel checks earn their keep, and this runner renders through software, which is
+      # exactly the environment where a scale-dependent defect would differ from a developer's.
+      # `WN_STRICT=1` is the other half - a check this runner cannot perform fails the job instead of
+      # being counted and passed over.
       - name: Run the session suite
-        run: dbus-run-session -- ./tools/test-e2e.sh 1.0
+        run: dbus-run-session -- ./tools/test-e2e.sh
         env:
           WN_STRICT: '1'
           XDG_RUNTIME_DIR: /tmp/wn-runtime
