@@ -35,6 +35,12 @@ export function isDecoratableWindowType(windowType = WindowType.NORMAL) {
            windowType === WindowType.UTILITY;
 }
 
+/** The same question asked of a pick reply, whose fields are strings. */
+export function isDecoratableKind(properties) {
+    return !!properties &&
+        isDecoratableWindowType(Number(properties.window_type ?? WindowType.NORMAL));
+}
+
 export function checkDecorationEligibility({
     windowType = WindowType.NORMAL,
     isMaximized = false, isFullscreen = false,

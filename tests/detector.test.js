@@ -8,7 +8,7 @@ import {ADWAITA_STYLE} from '../src/lib/adwaitaStyle.generated.js';
 import {
     VISUAL_MIN_DECORABLE_SIZE,
     computeInsets, isFractionalScale, shouldClipWindow,
-    isDecoratableWindowType, checkDecorationEligibility, inferDecorationBaseline,
+    isDecoratableWindowType, isDecoratableKind, checkDecorationEligibility, inferDecorationBaseline,
     evaluateWindowActions,
     declaredSides, declaresOwnShadow,
 } from '../src/lib/detector.js';
@@ -89,6 +89,21 @@ describe('isDecoratableWindowType', () => {
 
     it('defaults to WindowType.NORMAL when called without arguments', () => {
         expect(isDecoratableWindowType()).toBeTrue();
+    });
+});
+
+describe('isDecoratableKind', () => {
+    it('identifies decoratable normal windows and dialogs', () => {
+        expect(isDecoratableKind({window_type: WindowType.NORMAL})).toBeTrue();
+        expect(isDecoratableKind({window_type: WindowType.DIALOG})).toBeTrue();
+        expect(isDecoratableKind({window_type: WindowType.MODAL_DIALOG})).toBeTrue();
+    });
+
+    it('identifies non-decoratable window types or null properties', () => {
+        expect(isDecoratableKind(null)).toBeFalse();
+        expect(isDecoratableKind(undefined)).toBeFalse();
+        expect(isDecoratableKind({window_type: WindowType.DROPDOWN_MENU})).toBeFalse();
+        expect(isDecoratableKind({window_type: WindowType.POPUP_MENU})).toBeFalse();
     });
 });
 

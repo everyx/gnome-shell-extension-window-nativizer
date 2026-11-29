@@ -1,7 +1,7 @@
 /** Decided here, worded in prefs, which owns the gettext domain the toast is bound to. */
 
 import {buildRuleKeyFromProperties, buildRuleState, parseRuleKey, parseRuleState} from './rules.js';
-import {isDecoratableKind} from './rulePresenter.js';
+import {isDecoratableKind} from './detector.js';
 
 /** Why a pick stores no rule; prefs turns each into its own sentence. */
 export const PickRefusal = Object.freeze({

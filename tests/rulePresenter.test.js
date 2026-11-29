@@ -8,7 +8,6 @@ import {WindowType} from '../src/lib/mutterRules.generated.js';
 import {RuleAxis} from '../src/lib/rules.js';
 import {
     axisName,
-    isDecoratableKind,
     keyAxisCapabilities,
     neverDecorated,
     axisAutomaticState,
@@ -29,22 +28,6 @@ describe('rulePresenter', () => {
 
         it('falls back to the axis identifier for unknown axes', () => {
             expect(axisName('unknown-axis')).toBe('unknown-axis');
-        });
-    });
-
-    describe('isDecoratableKind', () => {
-        it('identifies decoratable normal windows and dialogs', () => {
-            expect(isDecoratableKind({window_type: WindowType.NORMAL})).toBeTrue();
-            expect(isDecoratableKind({window_type: WindowType.DIALOG})).toBeTrue();
-            expect(isDecoratableKind({window_type: WindowType.MODAL_DIALOG})).toBeTrue();
-        });
-
-        it('identifies non-decoratable window types or null properties', () => {
-            expect(isDecoratableKind(null)).toBeFalse();
-            expect(isDecoratableKind(undefined)).toBeFalse();
-            // POPUP_MENU / DROPDOWN_MENU are not decoratable
-            expect(isDecoratableKind({window_type: WindowType.DROPDOWN_MENU})).toBeFalse();
-            expect(isDecoratableKind({window_type: WindowType.POPUP_MENU})).toBeFalse();
         });
     });
 

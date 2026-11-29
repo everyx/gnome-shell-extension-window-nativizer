@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-27 11:16+0800\n"
+"POT-Creation-Date: 2026-11-29 17:59+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -19,145 +19,145 @@ msgstr ""
 "Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
 
 #. Translators: One of the three rule axes: rounded window corners.
-#: src/lib/rulePresenter.js:42
+#: src/lib/rulePresenter.js:41
 msgid "Corners"
 msgstr ""
 
 #. Translators: One of the three rule axes: the window shadow.
-#: src/lib/rulePresenter.js:44
+#: src/lib/rulePresenter.js:43
 msgid "Shadow"
 msgstr ""
 
 #. Translators: One of the three rule axes: the resize band around the window.
-#: src/lib/rulePresenter.js:46
+#: src/lib/rulePresenter.js:45
 msgid "Resize"
 msgstr ""
 
-#: src/lib/rulePresenter.js:72
+#: src/lib/rulePresenter.js:65
 msgid "Automatic: no corners"
 msgstr ""
 
-#: src/lib/rulePresenter.js:72
+#: src/lib/rulePresenter.js:65
 msgid "Automatic: corners drawn"
 msgstr ""
 
-#: src/lib/rulePresenter.js:75
+#: src/lib/rulePresenter.js:68
 msgid "Automatic: no shadow"
 msgstr ""
 
-#: src/lib/rulePresenter.js:75
+#: src/lib/rulePresenter.js:68
 msgid "Automatic: shadow drawn"
 msgstr ""
 
-#: src/lib/rulePresenter.js:77
+#: src/lib/rulePresenter.js:70
 msgid "Automatic: edges fixed"
 msgstr ""
 
-#: src/lib/rulePresenter.js:77
+#: src/lib/rulePresenter.js:70
 msgid "Automatic: edges draggable"
 msgstr ""
 
-#: src/lib/rulePresenter.js:93
+#: src/lib/rulePresenter.js:86
 msgid "Windows of this kind are never decorated"
 msgstr ""
 
 #. Translators: Shown where a resize control would be, but cannot be used.
-#: src/lib/rulePresenter.js:102
+#: src/lib/rulePresenter.js:95
 msgid "The window frame can already be resized"
 msgstr ""
 
 #. Translators: Shown where a resize control would be, but cannot be used.
-#: src/lib/rulePresenter.js:105
+#: src/lib/rulePresenter.js:98
 msgid "Fixed-size windows have no resize handle"
 msgstr ""
 
-#: src/lib/rulePresenter.js:118 src/prefs/conflictDialog.js:189
+#: src/lib/rulePresenter.js:111 src/prefs/conflictDialog.js:189
 msgid "Automatic"
 msgstr ""
 
 #. Translators: A dialog window.
-#: src/lib/rulePresenter.js:124
+#: src/lib/rulePresenter.js:117
 msgid "dialog"
 msgstr ""
 
 #. Translators: A dialog that blocks its parent window.
-#: src/lib/rulePresenter.js:126
+#: src/lib/rulePresenter.js:119
 msgid "modal dialog"
 msgstr ""
 
 #. Translators: A small utility window, such as a palette or a toolbar.
-#: src/lib/rulePresenter.js:128
+#: src/lib/rulePresenter.js:121
 msgid "utility window"
 msgstr ""
 
 #. Translators: A normal, top-level window.
-#: src/lib/rulePresenter.js:133
+#: src/lib/rulePresenter.js:126
 msgid "window"
 msgstr ""
 
-#: src/lib/rulePresenter.js:140
+#: src/lib/rulePresenter.js:133
 msgid "XWayland"
 msgstr ""
 
-#: src/lib/rulePresenter.js:140
+#: src/lib/rulePresenter.js:133
 msgid "Wayland"
 msgstr ""
 
 #. Translators: %s is client type then window type ("Wayland window"); reorder with %2$s %1$s.
-#: src/lib/rulePresenter.js:142
+#: src/lib/rulePresenter.js:135
 #, javascript-format
 msgid "%s %s"
 msgstr ""
 
 #. Translators: The window has no parent window.
-#: src/lib/rulePresenter.js:145
+#: src/lib/rulePresenter.js:138
 msgid "with no parent"
 msgstr ""
 
 #. Translators: The window is attached to its parent window.
-#: src/lib/rulePresenter.js:147
+#: src/lib/rulePresenter.js:140
 msgid "attached to its parent"
 msgstr ""
 
 #. Translators: The window has a parent window it is not attached to.
-#: src/lib/rulePresenter.js:149
+#: src/lib/rulePresenter.js:142
 msgid "with a parent"
 msgstr ""
 
 #. Translators: %s is the width and height of the window, e.g. "fixed-size (360×420)".
-#: src/lib/rulePresenter.js:164
+#: src/lib/rulePresenter.js:157
 #, javascript-format
 msgid "fixed-size (%s)"
 msgstr ""
 
 #. Translators: A window the user cannot resize.
-#: src/lib/rulePresenter.js:167
+#: src/lib/rulePresenter.js:160
 msgid "fixed-size"
 msgstr ""
 
 #. Translators: A window the user can resize.
-#: src/lib/rulePresenter.js:171
+#: src/lib/rulePresenter.js:164
 msgid "resizable"
 msgstr ""
 
 #. Translators: The compositor draws this window's frame, so it owns the resize handles.
-#: src/lib/rulePresenter.js:178
+#: src/lib/rulePresenter.js:171
 msgid "frame drawn by the system"
 msgstr ""
 
 #. Translators: The window declares no shadow margin ring of its own.
-#: src/lib/rulePresenter.js:181
+#: src/lib/rulePresenter.js:174
 msgid "no shadow margins"
 msgstr ""
 
 #. Translators: %s is the entity, parent, frame clause, and size, in that order.
-#: src/lib/rulePresenter.js:186
+#: src/lib/rulePresenter.js:179
 #, javascript-format
 msgid "%s, %s, %s, %s"
 msgstr ""
 
 #. Translators: %s is the entity, parent, and size, in that order.
-#: src/lib/rulePresenter.js:190
+#: src/lib/rulePresenter.js:183
 #, javascript-format
 msgid "%s, %s, %s"
 msgstr ""

@@ -10,11 +10,11 @@ import {
     buildRuleState,
     parseRuleState,
 } from '../lib/rules.js';
+import {isDecoratableKind} from '../lib/detector.js';
 import {
     axisName,
     axisAutomaticState,
     axisUnavailableReason,
-    isDecoratableKind,
     keyAxisCapabilities,
     asMarkup,
 } from '../lib/rulePresenter.js';
