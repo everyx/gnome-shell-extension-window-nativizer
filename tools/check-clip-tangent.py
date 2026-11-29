@@ -206,11 +206,25 @@ def body_window(geom, margin=8):
             int((fx + ux + uw) * scale) + margin, int((fy + uy + uh) * scale) + margin)
 
 
+CORNER_BOX = 48
+
+
 def body_coverage(path, geom):
-    """How much of the subject's own box is not its red body: 0.0 is a clean view of it."""
+    """How much of the subject is not its red body: the box as a whole, and its worst corner.
+
+    The corner matters more than the total. A notification banner overlapping one corner by 38x42 px
+    covers 1.3% of a 439x279 body - under any whole-box threshold loose enough to allow the rounded
+    corners themselves - and lands exactly where a corner arc is measured. Measured on the run that
+    proved it: 1.3% total, 69% of that corner.
+    """
     left, top, right, bottom = body_window(geom, margin=0)
     red = redness(path)[top:bottom, left:right] > 0.3
-    return float(1.0 - red.mean()) if red.size else 1.0
+    if not red.size:
+        return 1.0, 1.0
+    corners = [red[:CORNER_BOX, :CORNER_BOX], red[:CORNER_BOX, -CORNER_BOX:],
+        red[-CORNER_BOX:, :CORNER_BOX], red[-CORNER_BOX:, -CORNER_BOX:]]
+    worst = max(float(1.0 - corner.mean()) for corner in corners if corner.size)
+    return float(1.0 - red.mean()), worst
 
 
 def painted_span(path, geom):
@@ -243,11 +257,11 @@ def settled_measure(env, geom):
     for attempt in range(1, 9):
         shoot(env)
         width, height = painted_span(SHOT, geom)
-        covered = body_coverage(SHOT, geom)
-        if width >= 20 and height >= 20 and covered <= 0.02:
+        covered, worst_corner = body_coverage(SHOT, geom)
+        if width >= 20 and height >= 20 and covered <= 0.005 and worst_corner <= 0.06:
             if attempt > 1:
-                print(f">> [clip-tangent] a clean view on attempt {attempt} "
-                      f"({width}x{height}, {covered * 100:.1f}% covered)")
+                print(f">> [clip-tangent] a clean view on attempt {attempt} ({width}x{height}, "
+                      f"{covered * 100:.2f}% covered, worst corner {worst_corner * 100:.1f}%)")
             return measure(geom)
         # Two different intrusions, reported apart: a body too small to be a rendered window, and
         # something on top of one that rendered. The second is a notification banner here - the shell
@@ -257,8 +271,8 @@ def settled_measure(env, geom):
             print(f"   attempt {attempt}: the painted body is {width}x{height} device px, which is not "
                   f"a rendered window; waiting")
         else:
-            print(f"   attempt {attempt}: {covered * 100:.1f}% of the subject is covered by something "
-                  f"else; waiting")
+            print(f"   attempt {attempt}: {covered * 100:.2f}% of the subject is covered by something "
+                  f"else (worst corner {worst_corner * 100:.1f}%); waiting")
         time.sleep(1.0)
     sys.exit("!! [clip-tangent] the subject never gave a clean view: something covered it or it never painted")
 
