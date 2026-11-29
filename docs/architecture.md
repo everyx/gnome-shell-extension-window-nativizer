@@ -61,6 +61,7 @@ tested without a session; the processes only gather inputs and apply results.
 | `platform/numeric.js` | GI-free upstream-numeric primitives (`roundHalfAwayFromZero`, GSK snap direction) |
 | `platform/probeCache.js` | `$XDG_CACHE_HOME` JSON persistence for `cornerProbe` verdicts |
 | `platform/read.js` | guarded platform accessor wrapper returning fallback on throw |
+| `platform/readLifecycle.js` | in-flight, retry and cancel lifecycle shared by the two asynchronous reads |
 | `platform/rect.js` | pure rectangle helpers (`rectEquals`, `sameSize`, `insetsFromRects`, etc.) |
 | `platform/shaderEffect.js` | shader base class bridge (`Shell.GLSLEffect` on 50, `Clutter.ShaderEffect` on 51) |
 | `platform/surfaceContainer.js` | structural `getSurfaceContainer`, foreign-widget filter, `countSurfaceActorsCoveringBox` |
@@ -90,7 +91,7 @@ convention.
 | Directory | May import | May not import | Owns |
 |---|---|---|---|
 | `lib/` | `../platform/*`, `./*`, `../effects/*`, the generated tables, and the GI namespaces it uses directly (`GLib`, `Gio`, `GObject`, `Clutter`, `St`, `Graphene`, `Atk`) plus the Shell's `Main` | `gi://Meta`, `gi://Shell`, the raw globals above | the session (`manager.js`) and one window's decoration (`windowDecoration.js`) |
-| `platform/` | `./*`, `../lib/mutterRules.generated.js`, GI | `../lib/*` (that one table excepted), `../effects/*` | no window state: read-through caches (`monitor.js`, `cornerAlpha.js`), the probe cache file (`probeCache.js`), and caches its callers pass in (`uniformLocation.js`) |
+| `platform/` | `./*`, `../lib/mutterRules.generated.js`, GI | `../lib/*` (that one table excepted), `../effects/*` | no decision state: read-through caches (`monitor.js`, `cornerAlpha.js`), the probe cache file (`probeCache.js`), caches its callers pass in (`uniformLocation.js`), and per-window in-flight reads (`readLifecycle.js`) |
 | `effects/` | `../lib/*`, `../platform/*`, GI | `gi://Meta`, `gi://Shell`, the raw globals above; nothing here may be imported by `platform/` | the shared baked-shadow cache (`shadowTexture.js`) and the actors each module builds |
 | `prefs/` | GI (`Adw`, `Gtk`, `Gdk`, `Gio`, `GLib`, `Pango`), the prefs resource, `../lib/*`, `./*` | `../platform/*`, `../effects/*`, `Main`, the manager and the inspector | its own widgets; the rule store and the display switches live in GSettings |
 | `extension.js`, `prefs.js` | the extension or prefs resource, then `lib/`, then `prefs/` from `prefs.js` | `effects/` from `prefs.js`, `prefs/` from `extension.js` | the object its `enable()` builds: the manager and the inspector, or the prefs window |
@@ -163,8 +164,8 @@ overview's show/hide transitions (which hand every decoration its overview state
 deliberately no workspace signal at the manager: no decoration input depends on the workspace.
 Each window's own signals - which of them wake a pass, how a burst coalesces into one, and the
 first-frame gate - are `windowTracking.js`, so a pass reads and applies and nothing else.
-What a decoration does with that state - and the workspace move that rebuilds a preview, which
-the decoration hooks itself - is in `decoration-model.md`.
+What a decoration does with that state is `decoration-model.md`; the workspace move that rebuilds a
+preview, which the decoration hooks itself, is in `decoration-overview.md`.
 
 The guard is set before the manager starts, so a failure after that point would otherwise wedge
 every later enable; the catch rolls the half-enabled state back through the normal teardown.
@@ -188,9 +189,13 @@ Lifecycles strictly govern session boundaries and per-window teardown:
 - **Session enable** re-arms the sub-modules, resetting the baked shadow caches and the process
   classification state.
 - **Session disable** guarantees zero resource leaks (it is also the rollback if enable fails
-  midway): orphaned shadow actors and resize bands are swept from the window group, clip effects
-  are detached from their actors, in-flight process probes are cancelled, and the baked shadow
-  resources are destroyed.
+  midway): each window's decoration destroys the band and the shadow it created and detaches its clip,
+  in-flight process probes are cancelled, and the baked shadow resources are destroyed. Every step is
+  guarded, so a throw in one does not skip the rest, and the step that throws is journalled rather than
+  swallowed. The band and the shadow also take themselves off the window group before the calls that
+  can throw, because nothing references them after that point and the group keeps what it holds: a band
+  left behind keeps its four reactive strips taking clicks, a shadow a stale cast. That is what a sweep
+  by type name used to collect, and why ours was removed.
 - **Window close** is a phased teardown: interactive decorators (the resize band) are destroyed
   immediately so they cannot keep taking clicks, while the visual decorators (shadow and clip)
   stay attached to fade with the closing actor and release themselves when it is destroyed.
@@ -239,7 +244,7 @@ below its window on), is bound to the window actor and grown by the band's depth
 its regions from the actor's live size, so a resize cannot leave it behind. It follows the
 window actor's visibility so a minimized window leaves no strip behind, and it is dropped before
 the close animation - a band that outlived its window would go on taking clicks. See
-`decoration-model.md` § The resize band for why it exists and what it costs.
+`resize-band.md` for why it exists and what it costs.
 
 ## Effects: the rounded clip
 
@@ -272,14 +277,14 @@ changes only the pipeline state that actually moved.
 
 In overview the clip is suspended and the corner comes from an A_8 mask on Mutter's shaped
 texture: every Wayland window takes the mask, while XWayland, a window whose corners another
-surface paints, and the fallback cases are the admitted squares, all in `decoration-model.md`.
+surface paints, and the fallback cases are the admitted squares, all in `decoration-overview.md`.
 During a window's close transition, Clutter property bindings keep the shadow actor in step with
 the window actor until it is destroyed.
 
 ## Effects: shadow baking and slicing
 
 Why eight slices describe a shadow, and why the middle stays empty, is the model in
-`decoration-model.md`. One baked texture per style is shared by every window of that style, and
+`decoration-painting.md`. One baked texture per style is shared by every window of that style, and
 the bake runs the GLSL generated from GTK4's `gskgpuboxshadow.glsl`, so it stays the upstream
 shadow rather than a second rendering.
 
@@ -290,7 +295,7 @@ corner slice is made to reach into the straight edge beyond the geometric arc so
 sits where the Gaussian decay has fully settled to the 1D edge profile; that matches Mutter's own
 `inner_border = shape_border + spread` (`meta-shadow-factory.c`) and guarantees $C^0$ continuity
 across the corner and edge slices. A window smaller than the two corners crops the slices
-instead, keeping the 1:1 mapping (`decoration-model.md` has the reasoning). All sizes are
+instead, keeping the 1:1 mapping (`decoration-painting.md` has the reasoning). All sizes are
 logical px.
 
 The bake quad's extra size and top/left offset come from the same Cogl padding Mutter uses. Only
@@ -333,7 +338,7 @@ animations fade the shadow with no per-frame timers. The baked style changes onl
 the style key ignores window size, so a resize never re-bakes and the actor is not rebuilt.
 
 A style change cross-fades (the transition and why nothing resizes are the model in
-`decoration-model.md`, *How a style change is drawn*). The fade advances from the paint pass, not
+`decoration-boundaries.md` § How a style change is drawn). The fade advances from the paint pass, not
 from a timer: progress is a cubic-bezier curve solved over monotonic time, and a blend still
 running asks for the next frame from inside the paint, so its duration is real time at whatever
 rate the display runs. A mid-fade arrival keeps whichever side is more visible as outgoing and

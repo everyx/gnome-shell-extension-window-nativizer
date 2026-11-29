@@ -162,7 +162,7 @@ same place.
 it in `platform/windowPhase.js` (`getAppliedSubpixelPhase`) as the subpixel phase source on the clip's
 container path: the clip's target carries the phase in its own transform and the shadow reads the
 same transform back, while the mirrored `getWindowSubpixelOffset` is the fallback. The pick reply
-shows the applied phase beside the mirror, which `docs/decoration-model.md` records. The C
+shows the applied phase beside the mirror, which `docs/decoration-painting.md` records. The C
 prototype's out-parameter is a `Graphene.Matrix`, which GJS returns, so the call takes no argument;
 the accessors used to read it (`get_x_translation`, `get_y_translation`, `get_x_scale`, `get_y_scale`)
 are Graphene's, not Mutter's, and are deliberately not recorded in `tools/shell-api.json`.
@@ -308,7 +308,7 @@ Mutter's shape slot), keeping the clip only when the force-corners preference is
 mask is not the same as rounding: the slot lives on one shaped texture, so a window whose visible
 corners another surface of the same window paints keeps square previews while that preference is
 off, and the preference is what routes it to the clip (`countSurfaceActorsCoveringBox`, the second
-admitted square in `decoration-model.md`). The preview reads are the window's own actors, not a
+admitted square in `decoration-overview.md`). The preview reads are the window's own actors, not a
 card. The
 opacity bypass rides the window actor's surface container (`getWindowSurfaceContainer`) so one
 actor covers every clone, and the shadow clone finds its previews by walking the stage for actors

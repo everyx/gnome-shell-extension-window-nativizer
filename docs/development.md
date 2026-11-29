@@ -455,10 +455,10 @@ for all of it.
 | What you see | Decision | Evidence in the pick reply | Reasoning |
 |---|---|---|---|
 | square corners on a window that should be round | `inferDecorationBaseline` in `lib/detector.js` | `hasRing`, `hasSsd`, `bufferAlpha`, `windowType`, `allowsResize` | `decoration-model.md`, the four layers |
-| a window left alone that should have been decorated | `requiresCornerVerification`, then `isClipSafe` in `lib/cornerReading.js` | `cornerAlpha` (diagnostics), `nativeLikeCorners` | `decoration-model.md`, the case that keeps the rule in charge |
-| no shadow under a window | `declaresOwnShadow` and `bareX11ShadowOwner` in `lib/detector.js` | `hasRing`, `hasSsd`, `bufferAlpha` | `decoration-model.md`, why that question is X11-only |
-| two shadows | a rule naming the shadow axis on a bare X11 window, or a client shadow nobody declared | `hasRing`, `ruleState` | `decoration-model.md`, the shadow Mutter draws |
-| the edge does not drag, or drags in the wrong direction | `decideResizeBand` in `lib/detector.js`, then `pressIntent` in `lib/resizeBand.js` | `allowsResize`, `clipFrame`, `containerBox` | `decoration-model.md`, the resize band |
+| a window left alone that should have been decorated | `requiresCornerVerification`, then `isClipSafe` in `lib/cornerReading.js` | `cornerAlpha` (diagnostics), `nativeLikeCorners` | `decoration-mechanics.md`, when a window's corners already look like ours |
+| no shadow under a window | `declaresOwnShadow` and `bareX11ShadowOwner` in `lib/detector.js` | `hasRing`, `hasSsd`, `bufferAlpha` | `decoration-boundaries.md`, why that question is X11-only |
+| two shadows | a rule naming the shadow axis on a bare X11 window, or a client shadow nobody declared | `hasRing`, `ruleState` | `decoration-boundaries.md`, the shadow Mutter draws |
+| the edge does not drag, or drags in the wrong direction | `decideResizeBand` in `lib/detector.js`, then `pressIntent` in `lib/resizeBand.js` | `allowsResize`, `clipFrame`, `containerBox` | `resize-band.md` |
 | the correction list in preferences is empty | the rule store in `lib/settings.js`, read by `prefs/rulePage.js` | `ruleState` | `rule-model.md` |
 | corners that are round but the wrong radius, or a shadow that is not Adwaita's | `adwaitaStyle.generated.js`, then `effects/shadowGeometry.js` and `effects/clipParams.js` | - (`check:decoration` compares against a live libadwaita window) | `decoration-alignment.md` |
 
@@ -467,11 +467,32 @@ exact key would name - a fixed-size window may inherit a generic rule. And the d
 string is not in the reply at all: it goes to the journal, in the form *What a log line is for*
 describes.
 
+## Which document a change touches
+
+| Change | Document |
+|---|---|
+| which windows are decorated, or a floor on the edge (`lib/detector.js`) | `decoration-model.md` |
+| the clip's cut, a ring takeover, the Adwaita-look probe (`effects/clipParams.js`, `lib/cornerReading.js`, `lib/nativeLikeCorners.js`) | `decoration-mechanics.md` |
+| the shadow bake, how the two cuts settle on one body, the surface container (`effects/shadowGeometry.js`, `effects/bodyPlan.js`, `platform/surfaceContainer.js`) | `decoration-painting.md` |
+| the band's strips, its direction resolver or its cost (`lib/resizeBand.js`, `lib/resizeBandActor.js`) | `resize-band.md` |
+| a style value, the state precedence or a transition (`lib/style.js`) | `decoration-boundaries.md` |
+| the overview mask, or a preview's shadow (`effects/overviewMask.js`, `effects/overviewShadow.js`) | `decoration-overview.md` |
+| the rule key, its axes or its identity (`lib/rules.js`) | `rule-model.md` |
+| an upstream call we now make, or one that moved under `src/platform/` | `shell-api.md`, `shell-compatibility.md` |
+| a decision that binds other modules | `decisions.md` |
+
+`README.zh-CN.md` follows `README.md` - it is a translation, and nothing checks that the two agree, so a change to one is a change to both.
+
 ## Documents
 
 | Document | Contents |
 |---|---|
-| [decoration-model.md](decoration-model.md) | how a window's decoration is decided, and where it diverges from Mutter on purpose |
+| [decoration-model.md](decoration-model.md) | how a window's decoration is decided: what may be decorated, the four layers, and the two floors on the edge |
+| [decoration-mechanics.md](decoration-mechanics.md) | the clip's target, the ring takeover, the Adwaita-look probe, where we differ from Mutter, and the units the margins are read in |
+| [decoration-painting.md](decoration-painting.md) | what the clip and the shadow are made of, what they cost, and the one body both cuts settle on |
+| [resize-band.md](resize-band.md) | the 12px strips that make an edge draggable: geometry, input, direction, cost |
+| [decoration-boundaries.md](decoration-boundaries.md) | what the model cannot read or classify, the style a state selects, and how a style change animates |
+| [decoration-overview.md](decoration-overview.md) | the shaped-texture mask, the admitted squares, and the preview shadow clone |
 | [decoration-alignment.md](decoration-alignment.md) | how the decoration is measured against libadwaita, what is verified, and what is still open |
 | [rule-model.md](rule-model.md) | the rule key and state format, the reversed axes, identity resolution |
 | [architecture.md](architecture.md) | modules, the two processes, the actors |
