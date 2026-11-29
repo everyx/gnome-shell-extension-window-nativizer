@@ -52,19 +52,28 @@ jobs:
         id: decide
         run: |
           set -euo pipefail
-          published="ghcr.io/${{ github.repository_owner }}/window-nativizer-ci:v1"
+          repository="ghcr.io/${{ github.repository_owner }}/window-nativizer-ci"
+
+          # Every job runs an image named after the Dockerfile's content, never a moving tag: the
+          # moving tag is written by whoever built last, so a pull request that does not touch the
+          # Dockerfile would inherit whatever `master` most recently published - and after a merge
+          # that is a race, while after a failed master run it is an older image with none of the
+          # packages the current file installs.
+          hash="$(sha256sum .github/docker/Dockerfile | cut -c1-12)"
+          image="${repository}:docker-${hash}"
+          echo "ref=${image}" >> "$GITHUB_OUTPUT"
 
           if [ "${{ github.event_name }}" != "pull_request" ]; then
-            # master, the schedule and a manual run all publish the moving tag.
-            echo "ref=${published}" >> "$GITHUB_OUTPUT"
+            # `master` also moves the alias, so a human can pull "the current image" by name.
+            echo "tags=${image},${repository}:v1" >> "$GITHUB_OUTPUT"
             echo "build=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
           git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"
           if git diff --quiet FETCH_HEAD -- .github/docker/; then
-            echo "::notice::.github/docker is unchanged, so the jobs run in ${published}"
-            echo "ref=${published}" >> "$GITHUB_OUTPUT"
+            # Built by the run that merged this Dockerfile, and immutable by construction.
+            echo "::notice::.github/docker is unchanged, so the jobs run in ${image}"
             echo "build=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
@@ -75,9 +84,9 @@ jobs:
           fi
 
           # Keyed on the Dockerfile's content: the same file is the same image, so a second pull
-          # request that makes the same change pushes no new layers.
-          hash="$(sha256sum .github/docker/Dockerfile | cut -c1-12)"
-          echo "ref=ghcr.io/${{ github.repository_owner }}/window-nativizer-ci:docker-${hash}" >> "$GITHUB_OUTPUT"
+          # request that makes the same change pushes no new layers. A pull request never moves the
+          # alias - that belongs to `master`.
+          echo "tags=${image}" >> "$GITHUB_OUTPUT"
           echo "build=true" >> "$GITHUB_OUTPUT"
 
       - name: Set up Buildx
@@ -98,7 +107,7 @@ jobs:
         with:
           context: .github/docker
           push: true
-          tags: ${{ steps.decide.outputs.ref }}
+          tags: ${{ steps.decide.outputs.tags }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
