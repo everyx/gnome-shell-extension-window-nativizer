@@ -22,7 +22,7 @@ const SYNCED_PROPERTIES = [
     'opacity', 'visible', 'pivot-point', 'scale-x', 'scale-y',
 ];
 
-export const SHADOW_ACTOR_G_TYPE = 'WindowNativizerShadowActor';
+const SHADOW_ACTOR_G_TYPE = 'WindowNativizerShadowActor';
 
 export const ShadowActor = GObject.registerClass({
     GTypeName: SHADOW_ACTOR_G_TYPE,
@@ -52,6 +52,8 @@ export const ShadowActor = GObject.registerClass({
         this._fade = new ShadowFadeStateMachine({
             now: () => GLib.get_monotonic_time() / 1000,
         });
+        // Keyed by the style object the fade owns; mid-cross-fade it holds two, so not one slot.
+        this._derived = new WeakMap();
 
         // Bind pins window - PAD; x/y on an unallocated actor warns, so translate instead.
         for (const [coordinate, offset] of [
@@ -139,10 +141,9 @@ export const ShadowActor = GObject.registerClass({
 
     /** Live reads only, for the debug reply. */
     get diagnosticsView() {
-        const style = this._fade?.style ?? null;
-        const cast = style?.cast ?? null;
-        const entry = style?.boxesByScale?.get?.(this._scale) ?? null;
-        const box = entry?.boxes?.[7] ?? null;
+        const derived = this._derived.get(this._fade?.style) ?? null;
+        const cast = derived?.cast ?? null;
+        const box = derived?.boxesByScale.get(this._scale)?.boxes[7] ?? null;
         return {
             width: this.width,
             height: this.height,
@@ -185,7 +186,7 @@ export const ShadowActor = GObject.registerClass({
         if (this._fade.style && this._fade.style.key === key)
             return;
 
-        const nextStyle = {...style, key, pipeline: null};
+        const nextStyle = {...style, key};
         this._fade.setStyle(nextStyle, {animate});
         this.queue_redraw();
     }
@@ -212,46 +213,68 @@ export const ShadowActor = GObject.registerClass({
         if (!context)
             return;
 
-        const pipeline = this._pipelineFor(context, currentStyle);
+        const derived = this._derivedFor(currentStyle);
+        const pipeline = this._pipelineFor(context, derived);
         if (!pipeline)
             return;
 
         const outgoing = this._fade.outgoing;
         if (outgoing && this._fade.progress < 1) {
-            const outgoingPipeline = this._pipelineFor(context, outgoing.style);
+            const outgoingDerived = this._derivedFor(outgoing.style);
+            const outgoingPipeline = this._pipelineFor(context, outgoingDerived);
             if (outgoingPipeline) {
                 setPipelineOpacity(outgoingPipeline, pipelineOpacityFor(this._fade.outgoingWeight, paintOpacity));
-                this._addRects(node, outgoingPipeline, outgoing.style);
+                this._addRects(node, outgoingPipeline, outgoingDerived);
             }
         }
 
         setPipelineOpacity(pipeline, pipelineOpacityFor(this._fade.incomingWeight, paintOpacity));
-        this._addRects(node, pipeline, currentStyle);
+        this._addRects(node, pipeline, derived);
     }
 
-    _addRects(node, pipeline, style) {
-        const scale = this._scale ?? 1.0;
-        const boxes = this._relayout(style, scale);
+    /**
+     * The slices, cast, boxes and bake this actor derives from one style. Keyed by the style object,
+     * which the fade owns and keeps whole: it is still read for the outgoing side of a cross-fade.
+     */
+    _derivedFor(style) {
+        let derived = this._derived.get(style);
+        if (!derived) {
+            derived = {
+                radius: style.radius,
+                shadows: style.shadows,
+                slices: null,
+                corner: null,
+                cast: null,
+                boxesByScale: new Map(),
+                pipeline: null,
+            };
+            this._derived.set(style, derived);
+        }
+        return derived;
+    }
+
+    _addRects(node, pipeline, derived) {
+        const boxes = this._relayout(derived, this._scale ?? 1.0);
 
         const pipelineNode = new Clutter.PipelineNode(pipeline);
         node.add_child(pipelineNode);
 
-        for (let i = 0; i < style.slices.length; i++) {
-            const slice = style.slices[i];
+        for (let i = 0; i < derived.slices.length; i++) {
+            const slice = derived.slices[i];
             const box = boxes[i];
             pipelineNode.add_texture_rectangle(box, slice.s1, slice.t1, slice.s2, slice.t2);
         }
     }
 
-    _pipelineFor(context, style) {
-        if (!style.pipeline)
-            style.pipeline = shadowPipelineFor(context, style.radius, style.shadows);
-        return style.pipeline;
+    _pipelineFor(context, derived) {
+        if (!derived.pipeline)
+            derived.pipeline = shadowPipelineFor(context, derived.radius, derived.shadows);
+        return derived.pipeline;
     }
 
     /** shadowLayout owns the decision; this owns only the Clutter boxes reused per scale. */
-    _relayout(style, scale) {
-        const layout = shadowLayout(style, {width: this.width, height: this.height},
+    _relayout(derived, scale) {
+        const layout = shadowLayout(derived, {width: this.width, height: this.height},
             this._insets ?? ZERO_INSETS, scale, {
                 ...readBodySizes(this._clipTarget, this._windowActor,
                     findMetaWindowCached(this._windowActor)),
@@ -260,30 +283,27 @@ export const ShadowActor = GObject.registerClass({
         // Called on every pass, decided or not: a decided pass re-arms the one-strike latch.
         this._reportBodyDisagreement(layout);
 
-        const slicesChanged = layout.castChanged || !style.slices;
+        const slicesChanged = layout.castChanged || !derived.slices;
         if (slicesChanged) {
-            style.slices = layout.slices;
-            style.corner = layout.corner;
-            style.cast = layout.cast;
+            derived.slices = layout.slices;
+            derived.corner = layout.corner;
+            derived.cast = layout.cast;
         }
 
-        if (!style.boxesByScale)
-            style.boxesByScale = new Map();
-
-        let entry = style.boxesByScale.get(scale);
-        if (!entry || entry.boxes.length !== style.slices.length) {
+        let entry = derived.boxesByScale.get(scale);
+        if (!entry || entry.boxes.length !== derived.slices.length) {
             entry = {
-                boxes: style.slices.map(() => new Clutter.ActorBox()),
+                boxes: derived.slices.map(() => new Clutter.ActorBox()),
                 cast: null,
             };
-            style.boxesByScale.set(scale, entry);
+            derived.boxesByScale.set(scale, entry);
         }
 
         // Snap only the boxes this paint writes: a repeat paint of the same cast allocates nothing.
-        if (slicesChanged || entry.cast !== style.cast) {
+        if (slicesChanged || entry.cast !== derived.cast) {
             // Actor-local space keeps the cutlines invariant while the window is dragged.
-            snapSliceBoxesInto(entry.boxes, style.cast, style.corner, scale);
-            entry.cast = style.cast;
+            snapSliceBoxesInto(entry.boxes, derived.cast, derived.corner, scale);
+            entry.cast = derived.cast;
         }
 
         return entry.boxes;
@@ -302,16 +322,20 @@ export const ShadowActor = GObject.registerClass({
     }
 
     destroy() {
-        this._fade.reset();
-        for (const binding of this._bindings)
-            binding.unbind();
-        this._bindings = [];
-        this._subscriptions?.disconnectAll();
+        // Off the window group first: the steps below can throw, and an actor left in the group after
+        // disable() is one nothing references any more.
         try {
             this._container?.remove_child(this);
         } catch {
             // remove_child failed because the container is already gone.
         }
+        this._fade.reset();
+        for (const binding of this._bindings)
+            binding.unbind();
+        this._bindings = [];
+        this._subscriptions?.disconnectAll();
+        // The binds hold a reference on the window actor, so the actor lets go before it goes.
+        this.clear_constraints();
         this._container = null;
         super.destroy();
     }
