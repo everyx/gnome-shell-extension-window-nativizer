@@ -4,6 +4,7 @@ import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
 import {journal} from '../platform/journal.js';
+import {ReadLifecycle} from '../platform/readLifecycle.js';
 
 // The first is the only GTK4 one: the band can prove its own resize handle from a window's ring.
 const GTK4_PROVIDER = 'libadwaita-1.so';
@@ -47,9 +48,6 @@ export function classifyProcess(mapsText) {
 export class ProcessClassifier {
     constructor(options = {}) {
         this._processCache = new Map();
-        this._inFlight = new Map();
-        this._pendingRetries = new Map();
-        this._retryCounts = new Map();
         this._onProcessKnown = null;
         this._destroyed = false;
         this._readMaps = options.readMaps ?? readMaps;
@@ -59,6 +57,13 @@ export class ProcessClassifier {
                 return GLib.SOURCE_REMOVE;
             }));
         this._timeoutRemove = options.timeoutRemove ?? (id => GLib.Source.remove(id));
+        this._reads = new ReadLifecycle({
+            retryDelaysMs: RETRY_DELAYS_MS,
+            hasAnswer: pid => this._processCache.has(pid),
+            onForget: pid => this._processCache.delete(pid),
+            timeoutAdd: this._timeoutAdd,
+            timeoutRemove: this._timeoutRemove,
+        });
     }
 
     get isDestroyed() {
@@ -68,55 +73,31 @@ export class ProcessClassifier {
     probeAdwaitaLook(pid, deps = {}) {
         if (this._destroyed || !isValidPid(pid))
             return;
-        if (this._processCache.has(pid) || this._inFlight.has(pid) || this._pendingRetries.has(pid))
+        if (this._processCache.has(pid) || this._reads.pending(pid))
             return;
         // An explicit probe starts a fresh failure episode; let its bounded retries run again.
-        this._retryCounts.delete(pid);
+        this._reads.resetRetries(pid);
         this._startRead(pid, deps.readMaps ?? this._readMaps);
     }
 
     _startRead(pid, reader) {
-        const entry = {cancellable: new Gio.Cancellable()};
-        this._inFlight.set(pid, entry);
-        const done = (mapsText, error) => {
-            if (this._inFlight.get(pid) !== entry)
-                return;
-            this._inFlight.delete(pid);
-            // A failed read is unknown, not a verdict: caching it would outlive the failure.
-            if (error || typeof mapsText !== 'string') {
-                this._scheduleRetry(pid, reader);
-                return;
-            }
-            this._retryCounts.delete(pid);
-            this._processCache.set(pid, classifyProcess(mapsText));
-            try {
-                this._onProcessKnown?.(pid);
-            } catch (cbError) {
-                journal.failure(cbError, 'Error in onProcessKnown callback');
-            }
-        };
-        try {
-            reader(pid, done, entry.cancellable);
-        } catch (error) {
-            done(null, error);
-        }
+        this._reads.start(pid, (done, cancellable) => reader(pid, done, cancellable),
+            (mapsText, error) => this._onMaps(pid, reader, mapsText, error));
     }
 
-    /** Reuses the failed reader; a pending retry is cancelled by forgetProcess() and destroy(). */
-    _scheduleRetry(pid, reader) {
-        if (this._destroyed)
+    _onMaps(pid, reader, mapsText, error) {
+        // A failed read is unknown, not a verdict: caching it would outlive the failure.
+        if (error || typeof mapsText !== 'string') {
+            this._reads.retry(pid, () => this._startRead(pid, reader));
             return;
-        const attempt = (this._retryCounts.get(pid) ?? 0) + 1;
-        if (attempt > RETRY_DELAYS_MS.length)
-            return;
-        this._retryCounts.set(pid, attempt);
-        const id = this._timeoutAdd(RETRY_DELAYS_MS[attempt - 1], () => {
-            this._pendingRetries.delete(pid);
-            if (this._destroyed || this._processCache.has(pid))
-                return;
-            this._startRead(pid, reader);
-        });
-        this._pendingRetries.set(pid, {id, reader});
+        }
+        this._reads.resetRetries(pid);
+        this._processCache.set(pid, classifyProcess(mapsText));
+        try {
+            this._onProcessKnown?.(pid);
+        } catch (cbError) {
+            journal.failure(cbError, 'Error in onProcessKnown callback');
+        }
     }
 
     /** Tri-state: true, false, or null while the read is in flight. */
@@ -136,15 +117,7 @@ export class ProcessClassifier {
     }
 
     forgetProcess(pid) {
-        const entry = this._inFlight.get(pid);
-        this._inFlight.delete(pid);
-        const retry = this._pendingRetries.get(pid);
-        this._pendingRetries.delete(pid);
-        this._retryCounts.delete(pid);
-        this._processCache.delete(pid);
-        entry?.cancellable.cancel();
-        if (retry)
-            this._timeoutRemove(retry.id);
+        this._reads?.forget(pid);
     }
 
     /** Fires when an answer lands, so the caller re-decides what it left alone; null clears it. */
@@ -157,15 +130,8 @@ export class ProcessClassifier {
             return;
         this._destroyed = true;
         this._onProcessKnown = null;
-        const entries = [...this._inFlight.values()];
-        this._inFlight.clear();
-        const retries = [...this._pendingRetries.values()];
-        this._pendingRetries.clear();
-        this._retryCounts.clear();
+        this._reads.destroy();
+        this._reads = null;
         this._processCache.clear();
-        for (const entry of entries)
-            entry.cancellable.cancel();
-        for (const retry of retries)
-            this._timeoutRemove(retry.id);
     }
 }
