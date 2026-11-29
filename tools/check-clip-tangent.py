@@ -183,6 +183,40 @@ def shoot(env):
         time.sleep(0.2)
 
 
+def painted_span(path):
+    """Width and height of the red body actually in the screenshot, in device px."""
+    red = redness(path) > 0.3
+    rows = np.where(red.any(axis=1))[0]
+    cols = np.where(red.any(axis=0))[0]
+    if rows.size == 0 or cols.size == 0:
+        return 0, 0
+    return int(cols[-1] - cols[0] + 1), int(rows[-1] - rows[0] + 1)
+
+
+def settled_measure(env, geom):
+    """Screenshot until the subject has actually painted.
+
+    The span has to come from the picture, not from the frame the clip reports: the frame is what we
+    are checking, and a window that has not rendered yet still reports it. In the run that produced
+    this, all four straight edges measured as one point - the centre of the frame - because the red
+    body in the screenshot was a couple of pixels wide.
+
+    Waiting for the paint is not the same as tolerating a wrong measurement: if it never paints, this
+    fails rather than reports.
+    """
+    for attempt in range(1, 7):
+        shoot(env)
+        width, height = painted_span(SHOT)
+        if width >= 20 and height >= 20:
+            if attempt > 1:
+                print(f">> [clip-tangent] the subject painted on attempt {attempt} ({width}x{height})")
+            return measure(geom)
+        print(f"   attempt {attempt}: the painted body is {width}x{height} device px, which is not a "
+              f"rendered window; waiting")
+        time.sleep(0.5)
+    sys.exit("!! [clip-tangent] the subject never painted its body, so nothing was measured")
+
+
 def redness(path):
     img = np.asarray(Image.open(path).convert("RGB")).astype(float)
     return np.clip((img[:, :, 0] - img[:, :, 1]) / 255.0, 0, 1)
@@ -265,8 +299,7 @@ def main():
     geom = place_and_read(env)
     if geom is None:
         sys.exit("!! [clip-tangent] the subject was never decorated; is the extension enabled?")
-    shoot(env)
-    m = measure(geom)
+    m = settled_measure(env, geom)
 
     scale = geom["scale"]
     print(f">> scale {scale}  frame {geom['frame']}  uFrame {geom['frameVec']}  "
