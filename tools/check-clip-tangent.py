@@ -178,6 +178,23 @@ def place_and_read(env):
     return None
 
 
+def hide_banners(env):
+    """Clear the message tray: the screenshot call itself raises a banner, and a banner overlapping the
+    subject's corner is what a corner tangent then measures."""
+    try:
+        eval_js("""
+        (async () => {
+            const Main = await import("resource:///org/gnome/shell/ui/main.js");
+            try { Main.messageTray?.hide?.(); } catch { }
+            try { Main.messageTray?._banner?.destroy?.(); } catch { }
+            return "ok";
+        })()
+        """, env)
+    except Exception:
+        # A shell without the tray is not a reason to fail the check; the coverage gate still applies.
+        pass
+
+
 def shoot(env):
     subprocess.call(["gdbus", "call", "--session", "--dest", "org.gnome.Shell",
                      "--object-path", "/org/gnome/Shell",
@@ -273,6 +290,7 @@ def settled_measure(env, geom):
         else:
             print(f"   attempt {attempt}: {covered * 100:.2f}% of the subject is covered by something "
                   f"else (worst corner {worst_corner * 100:.1f}%); waiting")
+        hide_banners(env)
         time.sleep(1.0)
     sys.exit("!! [clip-tangent] the subject never gave a clean view: something covered it or it never painted")
 
