@@ -128,6 +128,15 @@ def place_and_read(env):
         const decorated = global.window_group.get_children().some(c =>
             c.name === "WindowNativizerShadowActor" && c._windowActor?.meta_window === m);
         if (!bd || !bd.is_maximized?.() || !m || !decorated) return JSON.stringify({{wait: true}});
+        // The backdrop is maximized by its own client, and that raise can land after the subject
+        // mapped - leaving a screenshot of a white screen, with the only red on it a status-bar
+        // icon. The subject has to be above the backdrop before anything is measured.
+        const siblings = global.window_group.get_children();
+        const [bdActor, mActor] = [bd.get_compositor_private(), m.get_compositor_private()];
+        if (siblings.indexOf(mActor) < siblings.indexOf(bdActor)) {{
+            m.raise?.();
+            return JSON.stringify({{wait: true}});
+        }}
         const wa = m.get_compositor_private();
         const walk = a => {{
             for (const e of (a.get_effects?.() || []))
@@ -188,9 +197,25 @@ def shoot(env):
         time.sleep(0.2)
 
 
-def painted_span(path):
-    """Width and height of the red body actually in the screenshot, in device px."""
-    red = redness(path) > 0.3
+def body_window(geom):
+    """The subject's own box in device px, with a margin: where its body can be, and nowhere else."""
+    fx, fy, _, _ = geom["frame"]
+    ux, uy, uw, uh = geom["frameVec"]
+    scale = geom["scale"]
+    margin = 8
+    return (int((fx + ux) * scale) - margin, int((fy + uy) * scale) - margin,
+            int((fx + ux + uw) * scale) + margin, int((fy + uy + uh) * scale) + margin)
+
+
+def painted_span(path, geom):
+    """Width and height of the red body inside the subject's box, in device px.
+
+    Restricted to that box on purpose: the shell's status area carries warm-coloured icons, and one of
+    them - eight pixels square in the top-right corner - was measured as the subject's body when the
+    subject itself was not on screen at all.
+    """
+    left, top, right, bottom = body_window(geom)
+    red = redness(path)[top:bottom, left:right] > 0.3
     rows = np.where(red.any(axis=1))[0]
     cols = np.where(red.any(axis=0))[0]
     if rows.size == 0 or cols.size == 0:
@@ -211,7 +236,7 @@ def settled_measure(env, geom):
     """
     for attempt in range(1, 7):
         shoot(env)
-        width, height = painted_span(SHOT)
+        width, height = painted_span(SHOT, geom)
         if width >= 20 and height >= 20:
             if attempt > 1:
                 print(f">> [clip-tangent] the subject painted on attempt {attempt} ({width}x{height})")
