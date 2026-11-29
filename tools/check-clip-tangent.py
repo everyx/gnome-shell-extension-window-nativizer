@@ -145,6 +145,11 @@ def place_and_read(env):
         if (!e._frameVec || e._frameVec[2] <= 0) return JSON.stringify({{wait: true}});
         const size = e.get_target_size?.();
         const f = m.get_frame_rect();
+        // The frame is what the compositor decided; the buffer is what the client has allocated to.
+        // A client that has not resized yet paints a sliver, and the screenshot then holds a body
+        // eight pixels wide - which reads as a frame in the wrong place, not as a client mid-resize.
+        const b = m.get_buffer_rect();
+        if (b.width !== f.width || b.height !== f.height) return JSON.stringify({{wait: true}});
         return JSON.stringify({{
             frame: [f.x, f.y, f.width, f.height],
             scale: global.display.get_monitor_scale(m.get_monitor()),
