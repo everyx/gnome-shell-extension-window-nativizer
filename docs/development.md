@@ -446,6 +446,27 @@ when the monitor scan cannot complete, and `nativeLikeCorners` when the process 
 not landed; `n/a` is `appliedPhaseX/Y` on a non-Wayland client, where no applied phase exists;
 `cannotTell` is `nativeLikeCorners` when there is no classifier to ask.
 
+## When it looks wrong
+
+A symptom names a decision, and each decision is made in one place. This map is for getting from the
+first to the second without re-reading the tree; the pick reply in the section above is the evidence
+for all of it.
+
+| What you see | Decision | Evidence in the pick reply | Reasoning |
+|---|---|---|---|
+| square corners on a window that should be round | `inferDecorationBaseline` in `lib/detector.js` | `hasRing`, `hasSsd`, `bufferAlpha`, `windowType`, `allowsResize` | `decoration-model.md`, the four layers |
+| a window left alone that should have been decorated | `requiresCornerVerification`, then `isClipSafe` in `lib/cornerReading.js` | `cornerAlpha` (diagnostics), `nativeLikeCorners` | `decoration-model.md`, the case that keeps the rule in charge |
+| no shadow under a window | `declaresOwnShadow` and `bareX11ShadowOwner` in `lib/detector.js` | `hasRing`, `hasSsd`, `bufferAlpha` | `decoration-model.md`, why that question is X11-only |
+| two shadows | a rule naming the shadow axis on a bare X11 window, or a client shadow nobody declared | `hasRing`, `ruleState` | `decoration-model.md`, the shadow Mutter draws |
+| the edge does not drag, or drags in the wrong direction | `decideResizeBand` in `lib/detector.js`, then `pressIntent` in `lib/resizeBand.js` | `allowsResize`, `clipFrame`, `containerBox` | `decoration-model.md`, the resize band |
+| the correction list in preferences is empty | the rule store in `lib/settings.js`, read by `prefs/rulePage.js` | `ruleState` | `rule-model.md` |
+| corners that are round but the wrong radius, or a shadow that is not Adwaita's | `adwaitaStyle.generated.js`, then `effects/shadowGeometry.js` and `effects/clipParams.js` | - (`check:decoration` compares against a live libadwaita window) | `decoration-alignment.md` |
+
+Two shortcuts worth remembering. `ruleState` is the correction the runtime acted on, not the one the
+exact key would name - a fixed-size window may inherit a generic rule. And the decision's `reason`
+string is not in the reply at all: it goes to the journal, in the form *What a log line is for*
+describes.
+
 ## Documents
 
 | Document | Contents |
