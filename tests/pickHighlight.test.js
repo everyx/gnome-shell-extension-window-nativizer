@@ -5,8 +5,8 @@
  */
 
 import {ADWAITA_STYLE} from '../src/lib/adwaitaStyle.generated.js';
+import {HIGHLIGHT_BORDER_WIDTH} from '../src/lib/inspectorStyle.generated.js';
 import {
-    HIGHLIGHT_BORDER_WIDTH,
     expectedWindowRadius,
     highlightBoundingBox,
     highlightOuterRadius,

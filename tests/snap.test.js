@@ -3,12 +3,12 @@
  */
 
 import {
-    SnapDirection,
     snapActorBodyFrame,
     snapCoordToGrid,
     snapSliceBoxesInto,
     snapSliceRects,
 } from '../src/lib/snap.js';
+import {SnapDirection} from '../src/platform/numeric.js';
 import {resolveMonitorBounds} from '../src/platform/display.js';
 import {findMetaWindow} from '../src/platform/windowActor.js';
 import {getPhysicalMonitorScale} from '../src/platform/monitor.js';

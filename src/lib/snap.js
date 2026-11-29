@@ -3,8 +3,6 @@
 import {frameFromInsets, ZERO_INSETS} from './frame.js';
 import {isPositiveFinite, snapDirection, SnapDirection} from '../platform/numeric.js';
 
-export {SNAP_EPSILON, SnapDirection} from '../platform/numeric.js';
-
 /** Matches gsk_rect_snap_to_grid's scalar projection; the ROUND edge carries our deviation. */
 export function snapCoordToGrid(value, scale, direction = SnapDirection.ROUND) {
     if (!isPositiveFinite(scale))

@@ -8,13 +8,13 @@
  */
 
 import {
-    SnapDirection,
     clipFrameFor,
     snapActorBodyFrame,
     snapCoordToGrid,
     snapSliceBoxesInto,
     ZERO_PHASE,
 } from '../src/lib/snap.js';
+import {SnapDirection} from '../src/platform/numeric.js';
 import {frameFromInsets, insetsFromRects} from '../src/lib/frame.js';
 import {shadowGeometry, shadowLayoutPosition, shadowSlices, SHADOW_PAD} from '../src/effects/shadowGeometry.js';
 import {SHADOW_BAKE_EXTRA} from '../src/lib/shadowBake.js';
