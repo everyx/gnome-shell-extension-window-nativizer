@@ -550,6 +550,24 @@ one layer, and reading a doc means knowing which layer a sentence is about.
 `README.md` is the exception this table does not police: it is written for users, so it says "resize
 edges" where the code says resize band, and that is the same reason it keeps its second person.
 
+**Absence.** Three ways of saying nothing, each with one meaning, and the difference is load-bearing
+rather than stylistic:
+
+| Value | Means | Where it is decided |
+|---|---|---|
+| `null` | the read did not happen; a caller keeps its last good value instead of moving to a default | `platform/read.js`, and the comment on `monitor.js:39` |
+| `-1` | a search ran and found nothing: a real answer, not a failed read | `resolveHighestScaleMonitorIndex` |
+| `0`, `{x: 0, y: 0}` | a measured zero - the phase really is zero, the margin really is empty | `snap.js`'s `ZERO_PHASE` |
+
+`windowPhase.js` is where the first two meet, and it says so at the branch: *"null is 'no reading', not
+-1's 'no overlap': the caller then keeps its last good phase."* A function that returns a tri-state uses
+`null` for the third one; a boolean that is unknown is `null` for the same reason, never `false`.
+
+**Vocabularies.** A closed set of values that crosses a module boundary is a frozen object
+(`RuleAxis`, `SnapDirection`, the generated `WindowType`), so a typo is `undefined` rather than a silent
+new string. A string that only ever reaches a person - a `reason`, a diagnostic label - stays a plain
+string, because nothing matches on it.
+
 **Typography.** English prose uses one aside marker, in `docs/` and in comments alike:
 
 | Mark | Use | Count before this rule |
