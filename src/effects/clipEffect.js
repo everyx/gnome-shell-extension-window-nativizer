@@ -84,7 +84,7 @@ const CODE = `
     cogl_color_out *= edgeFactor;
 `;
 
-export const ROUNDED_CLIP_G_TYPE = 'WindowNativizerRoundedClipEffect';
+const ROUNDED_CLIP_G_TYPE = 'WindowNativizerRoundedClipEffect';
 
 export const RoundedClipEffect = GObject.registerClass({
     GTypeName: ROUNDED_CLIP_G_TYPE,

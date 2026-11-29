@@ -495,12 +495,21 @@ export class WindowDecoration {
     destroy({keepVisualsForClose = false} = {}) {
         try {
             this.resizeBand?.destroy();
-        } catch {
-            // The band may already be destroyed.
+        } catch (error) {
+            // The band unparents itself before the calls that can throw, so this catch is for the rest:
+            // journal it, and let the clip and the shadow below still go.
+            this._journal.failure(error, 'Failed to destroy a resize band');
         }
         this.resizeBand = null;
 
-        this.overview.destroy();
+        try {
+            this.overview.destroy();
+        } catch (error) {
+            // The mask write is already guarded inside; what is left is reading the window's shaped
+            // texture, which Mutter may have released. A throw here would skip the clip and the shadow
+            // below and leave both on a window the manager has already stopped tracking.
+            this._journal.failure(error, 'Failed to tear down a window overview decoration');
+        }
 
         // Keeping the visuals keeps the effect, so _removeClipEffect does not run and would leave
         // its queued disable behind: an idle firing after the actor is gone reaches a disposed one.
@@ -508,14 +517,20 @@ export class WindowDecoration {
             this.clip?.cancelPendingDisable();
 
         if (!keepVisualsForClose) {
-            this._removeClipEffect();
+            try {
+                this._removeClipEffect();
+            } catch (error) {
+                // Its own guard covers `remove_effect`; the actor read above it can still throw when
+                // Mutter is tearing that actor down, and this must not take the shadow with it.
+                this._journal.failure(error, 'Failed to detach the clip effect');
+            }
             this.clip = null;
             this.clipTarget = null;
 
             try {
                 this.shadow?.destroy();
-            } catch {
-                // The shadow may already be gone.
+            } catch (error) {
+                this._journal.failure(error, 'Failed to destroy a shadow actor');
             }
             this.shadow = null;
         }
