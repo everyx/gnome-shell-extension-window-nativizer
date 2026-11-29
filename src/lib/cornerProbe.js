@@ -289,9 +289,6 @@ export class CornerProbe {
             this._timeoutRemove(retry.id);
     }
 
-    setOnCornerKnown(cb) {
-        this._onCornerKnown = cb;
-    }
 
     destroy() {
         if (this._destroyed)

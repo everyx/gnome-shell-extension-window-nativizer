@@ -3,9 +3,7 @@
 import {ADWAITA_STYLE} from './adwaitaStyle.generated.js';
 import {HIGHLIGHT_BORDER_WIDTH} from './inspectorStyle.generated.js';
 
-// Picker highlight metrics match upstream Looking Glass (2px border) and screenshot selector fill.
-export {HIGHLIGHT_BORDER_WIDTH};
-
+/** Matches upstream Looking Glass: a 2px border, and the fill its screenshot selector uses. */
 export function expectedWindowRadius({
     isFullscreen = false,
     isMaximized = false,

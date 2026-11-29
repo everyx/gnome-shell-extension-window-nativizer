@@ -29,10 +29,9 @@ import {INSPECTOR_DBUS_NAME, INSPECTOR_DBUS_PATH, INSPECTOR_DBUS_IFACE_XML, pars
 import {extractDiagnosticProperties, cachedNativeLikeCorners} from './pickDiagnostics.js';
 import {pickTarget} from './pickTarget.js';
 import {ADWAITA_STYLE} from './adwaitaStyle.generated.js';
-import {HIGHLIGHT_BG_TRANSPARENTIZE} from './inspectorStyle.generated.js';
+import {HIGHLIGHT_BG_TRANSPARENTIZE, HIGHLIGHT_BORDER_WIDTH} from './inspectorStyle.generated.js';
 import {isDecoratableWindowType} from './detector.js';
 import {
-    HIGHLIGHT_BORDER_WIDTH,
     expectedWindowRadius,
     highlightBoundingBox,
     highlightOuterRadius,

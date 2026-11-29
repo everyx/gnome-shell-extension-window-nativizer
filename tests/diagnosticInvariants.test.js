@@ -6,9 +6,7 @@
 
 import {
     BUFFER_ACTOR_TOLERANCE,
-    OFFSCREEN_BOX_TOLERANCE,
     PHASE_ALIGNMENT_TOLERANCE,
-    PHASE_MAGNITUDE_BOUND,
     Diagnostic,
     bufferAllocationWarning,
     evaluateInvariant,
@@ -19,6 +17,8 @@ import {
     shadowBakeFailureWarning,
     windowIdentityLabel,
 } from '../src/lib/diagnosticInvariants.js';
+import {OFFSCREEN_BOX_TOLERANCE} from '../src/lib/offscreenBox.js';
+import {PHASE_MAGNITUDE_BOUND} from '../src/platform/windowPhase.js';
 
 describe('evaluateInvariant (one WARNING per episode, after a sustained violation)', () => {
     const say = 'boom';
