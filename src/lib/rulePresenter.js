@@ -7,7 +7,6 @@ import {
     RuleAxis,
     parseRuleState,
 } from './rules.js';
-import {isDecoratableWindowType} from './detector.js';
 import {ruleAxisCapabilities} from './pickSuggestion.js';
 
 const DOMAIN = 'window-nativizer';
@@ -48,12 +47,6 @@ const AXIS_NAMES = Object.freeze({
 
 export function axisName(axis) {
     return (AXIS_NAMES[axis] ?? (() => axis))();
-}
-
-/** Whether the kind can be decorated at all; both the capabilities and the reason hinge on it. */
-export function isDecoratableKind(properties) {
-    return !!properties &&
-        isDecoratableWindowType(Number(properties.window_type ?? WindowType.NORMAL));
 }
 
 /**
