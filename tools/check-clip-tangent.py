@@ -197,14 +197,20 @@ def shoot(env):
         time.sleep(0.2)
 
 
-def body_window(geom):
-    """The subject's own box in device px, with a margin: where its body can be, and nowhere else."""
+def body_window(geom, margin=8):
+    """The subject's box in device px; `margin` widens it for a search, never for a measurement."""
     fx, fy, _, _ = geom["frame"]
     ux, uy, uw, uh = geom["frameVec"]
     scale = geom["scale"]
-    margin = 8
     return (int((fx + ux) * scale) - margin, int((fy + uy) * scale) - margin,
             int((fx + ux + uw) * scale) + margin, int((fy + uy + uh) * scale) + margin)
+
+
+def body_coverage(path, geom):
+    """How much of the subject's own box is not its red body: 0.0 is a clean view of it."""
+    left, top, right, bottom = body_window(geom, margin=0)
+    red = redness(path)[top:bottom, left:right] > 0.3
+    return float(1.0 - red.mean()) if red.size else 1.0
 
 
 def painted_span(path, geom):
@@ -234,17 +240,27 @@ def settled_measure(env, geom):
     Waiting for the paint is not the same as tolerating a wrong measurement: if it never paints, this
     fails rather than reports.
     """
-    for attempt in range(1, 7):
+    for attempt in range(1, 9):
         shoot(env)
         width, height = painted_span(SHOT, geom)
-        if width >= 20 and height >= 20:
+        covered = body_coverage(SHOT, geom)
+        if width >= 20 and height >= 20 and covered <= 0.02:
             if attempt > 1:
-                print(f">> [clip-tangent] the subject painted on attempt {attempt} ({width}x{height})")
+                print(f">> [clip-tangent] a clean view on attempt {attempt} "
+                      f"({width}x{height}, {covered * 100:.1f}% covered)")
             return measure(geom)
-        print(f"   attempt {attempt}: the painted body is {width}x{height} device px, which is not a "
-              f"rendered window; waiting")
-        time.sleep(0.5)
-    sys.exit("!! [clip-tangent] the subject never painted its body, so nothing was measured")
+        # Two different intrusions, reported apart: a body too small to be a rendered window, and
+        # something on top of one that rendered. The second is a notification banner here - the shell
+        # shows one over the top-right corner of the subject, and its rounded corner lands where a
+        # corner arc is measured.
+        if width < 20 or height < 20:
+            print(f"   attempt {attempt}: the painted body is {width}x{height} device px, which is not "
+                  f"a rendered window; waiting")
+        else:
+            print(f"   attempt {attempt}: {covered * 100:.1f}% of the subject is covered by something "
+                  f"else; waiting")
+        time.sleep(1.0)
+    sys.exit("!! [clip-tangent] the subject never gave a clean view: something covered it or it never painted")
 
 
 def redness(path):
