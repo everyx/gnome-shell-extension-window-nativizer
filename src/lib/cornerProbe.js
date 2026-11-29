@@ -1,10 +1,10 @@
-import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
 import {isClipSafe} from './cornerReading.js';
 import {journal} from '../platform/journal.js';
 import {readActorCornerAlpha} from '../platform/cornerAlpha.js';
 import {defaultProbeCachePath, loadProbeCache, saveProbeCache} from '../platform/probeCache.js';
+import {ReadLifecycle} from '../platform/readLifecycle.js';
 
 const RETRY_DELAYS_MS = [100, 200, 350, 600];
 const TRANSITION_FALLBACK_MS = 400;
@@ -31,10 +31,7 @@ export class CornerProbe {
         this._kindCache = this._cachePath ? loadProbeCache(this._cachePath) : new Set();
         this._winCache = new Map();
         this._lastSamples = new Map();
-        this._inFlight = new Map();
-        this._pendingRetries = new Map();
         this._pendingWaits = new Map();
-        this._retryCounts = new Map();
         this._saveTimer = null;
         this._onCornerKnown = options.onCornerKnown ?? null;
         this._readCorners = options.readCorners ?? readActorCornerAlpha;
@@ -45,6 +42,17 @@ export class CornerProbe {
                 return GLib.SOURCE_REMOVE;
             }));
         this._timeoutRemove = options.timeoutRemove ?? (id => GLib.Source.remove(id));
+        this._reads = new ReadLifecycle({
+            retryDelaysMs: RETRY_DELAYS_MS,
+            hasAnswer: win => this._winCache.has(win),
+            onForget: win => {
+                this._clearWait(win);
+                this._winCache.delete(win);
+                this._lastSamples.delete(win);
+            },
+            timeoutAdd: this._timeoutAdd,
+            timeoutRemove: this._timeoutRemove,
+        });
     }
 
     get isDestroyed() {
@@ -80,21 +88,11 @@ export class CornerProbe {
         if (kindKey && this._kindCache.has(kindKey))
             return;
 
-        const active = this._inFlight.get(win);
+        const active = this._reads.pending(win);
         if (active && sameDimensions(active, size))
             return;
-        if (active) {
-            this._inFlight.delete(win);
-            active.cancellable.cancel();
-        }
-
-        const retry = this._pendingRetries.get(win);
-        if (retry && sameDimensions(retry, size))
-            return;
-        if (retry) {
-            this._pendingRetries.delete(win);
-            this._timeoutRemove(retry.id);
-        }
+        if (active)
+            this._reads.drop(win);
 
         const wait = this._pendingWaits.get(win);
         if (wait && sameDimensions(wait, size))
@@ -102,7 +100,7 @@ export class CornerProbe {
         if (wait)
             this._clearWait(win);
 
-        this._retryCounts.delete(win);
+        this._reads.resetRetries(win);
         const rect = {
             x: frameRect.x,
             y: frameRect.y,
@@ -174,39 +172,34 @@ export class CornerProbe {
         // The transition wait and the retries land frames later, by which time the pass may have drawn.
         if (this._isDecorated(win))
             return;
-        const entry = {
-            width: frameRect.width,
-            height: frameRect.height,
-            cancellable: new Gio.Cancellable(),
+        const read = (done, cancellable) => {
+            Promise.resolve()
+                .then(() => reader(actor, frameRect, cancellable))
+                .then(sample => done(sample, null), error => done(null, error));
         };
-        this._inFlight.set(win, entry);
+        this._reads.start(win, read,
+            (sample, error) => this._onSample(win, actor, frameRect, kindKey, reader, sample, error),
+            frameRect);
+    }
 
-        const done = (sample, error) => {
-            if (this._inFlight.get(win) !== entry)
-                return;
-            this._inFlight.delete(win);
-            const verdict = error ? null : isClipSafe(sample);
-            // Kept for the inspector only.
-            const discarded = verdict !== null && this._isDecorated(win);
-            this._lastSamples.set(win, {
-                sample: sample ?? null,
-                verdict,
-                error: error ? String(error) : null,
-                discarded,
-            });
-            if (discarded)
-                return;
-            if (verdict === null) {
-                this._scheduleRetry(win, actor, frameRect, kindKey, reader);
-                return;
-            }
-            this._retryCounts.delete(win);
-            this._publish(win, frameRect, kindKey, verdict);
-        };
-
-        Promise.resolve()
-            .then(() => reader(actor, frameRect, entry.cancellable))
-            .then(sample => done(sample, null), error => done(null, error));
+    _onSample(win, actor, frameRect, kindKey, reader, sample, error) {
+        const verdict = error ? null : isClipSafe(sample);
+        // Kept for the inspector only.
+        const discarded = verdict !== null && this._isDecorated(win);
+        this._lastSamples.set(win, {
+            sample: sample ?? null,
+            verdict,
+            error: error ? String(error) : null,
+            discarded,
+        });
+        if (discarded)
+            return;
+        if (verdict === null) {
+            this._reads.retry(win, () => this._startRead(win, actor, frameRect, kindKey, reader), frameRect);
+            return;
+        }
+        this._reads.resetRetries(win);
+        this._publish(win, frameRect, kindKey, verdict);
     }
 
     /**
@@ -230,26 +223,6 @@ export class CornerProbe {
         } catch (cbError) {
             journal.failure(cbError, 'Error in onCornerKnown callback');
         }
-    }
-
-    _scheduleRetry(win, actor, frameRect, kindKey, reader) {
-        if (this._destroyed)
-            return;
-        const attempt = (this._retryCounts.get(win) ?? 0) + 1;
-        if (attempt > RETRY_DELAYS_MS.length)
-            return;
-        this._retryCounts.set(win, attempt);
-        const id = this._timeoutAdd(RETRY_DELAYS_MS[attempt - 1], () => {
-            this._pendingRetries.delete(win);
-            if (this._destroyed || this._winCache.has(win))
-                return;
-            this._startRead(win, actor, frameRect, kindKey, reader);
-        });
-        this._pendingRetries.set(win, {
-            id,
-            width: frameRect.width,
-            height: frameRect.height,
-        });
     }
 
     _scheduleSave() {
@@ -276,19 +249,8 @@ export class CornerProbe {
     }
 
     forgetWindow(win) {
-        const entry = this._inFlight.get(win);
-        this._inFlight.delete(win);
-        const retry = this._pendingRetries.get(win);
-        this._pendingRetries.delete(win);
-        this._clearWait(win);
-        this._retryCounts.delete(win);
-        this._winCache.delete(win);
-        this._lastSamples.delete(win);
-        entry?.cancellable.cancel();
-        if (retry)
-            this._timeoutRemove(retry.id);
+        this._reads?.forget(win);
     }
-
 
     destroy() {
         if (this._destroyed)
@@ -300,20 +262,13 @@ export class CornerProbe {
             this._saveTimer = null;
             saveProbeCache(this._cachePath, this._kindCache);
         }
-        const entries = [...this._inFlight.values()];
-        const retries = [...this._pendingRetries.values()];
         const waits = [...this._pendingWaits.values()];
-        this._inFlight.clear();
-        this._pendingRetries.clear();
         this._pendingWaits.clear();
-        this._retryCounts.clear();
-        this._winCache.clear();
-        this._lastSamples.clear();
-        for (const entry of entries)
-            entry.cancellable.cancel();
-        for (const retry of retries)
-            this._timeoutRemove(retry.id);
+        this._reads.destroy();
+        this._reads = null;
         for (const wait of waits)
             wait.cancel();
+        this._winCache.clear();
+        this._lastSamples.clear();
     }
 }

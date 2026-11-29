@@ -237,6 +237,40 @@ describe('CornerProbe', () => {
         probe.destroy();
     });
 
+    it('starts over when the window changes size mid-read and drops the answer in flight', async () => {
+        const win = {};
+        const pending = [];
+        let reads = 0;
+        const small = {x: 0, y: 0, width: 280, height: 380};
+        const large = {x: 0, y: 0, width: 300, height: 400};
+
+        const probe = new CornerProbe({
+            cachePath: null,
+            readCorners: () => {
+                reads++;
+                return new Promise(resolve => pending.push(resolve));
+            },
+        });
+
+        probe.probe(win, {}, small);
+        await flushAsync();
+        expect(reads).toBe(1);
+
+        // A new size is a new question: the read for the old one is cancelled with its answer.
+        probe.probe(win, {}, large);
+        await flushAsync();
+        expect(reads).toBe(2);
+
+        pending[0]({corners: [0, 0, 0, 0], interior: 255});
+        await flushAsync();
+        expect(probe.clipSafe(win, large)).toBeNull();
+
+        pending[1]({corners: [255, 255, 255, 255], interior: 255});
+        await flushAsync();
+        expect(probe.clipSafe(win, large)).toBeTrue();
+        probe.destroy();
+    });
+
     it('never samples a window our own clip is on', async () => {
         const win = {};
         const actor = {};
