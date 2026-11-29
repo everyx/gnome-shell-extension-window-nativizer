@@ -37,7 +37,7 @@ Rounded corners, an outline, a shadow and resize edges like a libadwaita window'
 | --- | --- | --- |
 | Which windows get rounded | every window, with a blacklist to exclude some | only the ones that aren't GNOME-native, corrected per window kind |
 | Radius and shadow | set by you, squircles included | taken from libadwaita's stylesheet |
-| Resize optimisation | left alone, the edge the window already has | the same grab band GTK's own windows have |
+| Resize optimisation | left alone, the edge the window already has | the same resize band GTK's own windows have |
 | Light, dark and high contrast | does not follow the theme, one set of values for every theme | follows the system setting |
 
 Pick Reborn if you want to set every number yourself; pick this one if you want every window to match the rest of GNOME with no configuration.

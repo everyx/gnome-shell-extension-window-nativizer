@@ -429,7 +429,7 @@ own, with a cache and no unit test behind it, and not part of the current model.
 
 ## The resize band
 
-The decoration is not the only thing a non-Adwaita window gets wrong: its grab band is
+The decoration is not the only thing a non-Adwaita window gets wrong: its resize band is
 narrower too. A native window answers a drag in the strip hugging its body - GTK4 floors its
 input region at `RESIZE_HANDLE_SIZE 12` (`vendor/gtk/gtkwindow.c`, from which our copy of the
 rule is generated), GTK3 takes its grip from the theme's decoration node - margin + border
@@ -506,7 +506,7 @@ Three things about the extent:
 
 Who gets one is a different question from what is drawn: the resize
 axis is independent of the decoration or the tiling - a rule that reverses only the resize axis is valid, and a
-tile match takes the shadow but never the grab band. A window gets one when it is a
+tile match takes the shadow but never the resize band. A window gets one when it is a
 decoratable kind, is resizable, is not maximized or fullscreen, is not already the client's
 own to size (only a GTK4 client can be *shown* to own a native-width handle, and then the
 band is skipped), and is not an SSD window (mutter-x11-frames drew that frame and the client
