@@ -245,32 +245,36 @@ function resolveAxisValue(reversedAxes, axis, baseline) {
     return reversedAxes?.has(axis) ? !baseline : baseline;
 }
 
-export function evaluateWindowActions({
-    bufferWidth, bufferHeight, frameWidth, frameHeight,
-    initialFrameWidth = null, initialFrameHeight = null,
-    insets = null,
-    monitorScale = 1,
-    isMaximized = false, isFullscreen = false,
-    hasSsd = false,
-    isX11 = false,
-    bufferAlpha = null,
-    nativeLikeCorners = false,
-    clipSafe = null,
-    hasGtk4Client = false,
-    windowType = WindowType.NORMAL,
-    hasParent = false,
-    isAttachedDialog = false,
-    allowsResize = true,
-    hasTileMatch = false,
-    focused = false,
-    tiled = false,
-    highContrast = false,
-    animationsEnabled = true,
-    dark = false,
-    wmClass,
-    rules = {},
-    preferCrispText = false,
-}) {
+export function evaluateWindowActions(inputs = {}) {
+    // One object in, because the caller already builds one. The twenty-nine positional parameters were
+    // a window reading and an environment interleaved, so a new field edited the signature, the
+    // caller's literal and every test. The defaults below are the ones the signature carried.
+    const {
+        bufferWidth, bufferHeight, frameWidth, frameHeight,
+        initialFrameWidth = null, initialFrameHeight = null,
+        insets = null,
+        monitorScale = 1,
+        isMaximized = false, isFullscreen = false,
+        hasSsd = false,
+        isX11 = false,
+        bufferAlpha = null,
+        nativeLikeCorners = false,
+        clipSafe = null,
+        hasGtk4Client = false,
+        windowType = WindowType.NORMAL,
+        hasParent = false,
+        isAttachedDialog = false,
+        allowsResize = true,
+        hasTileMatch = false,
+        focused = false,
+        tiled = false,
+        highContrast = false,
+        animationsEnabled = true,
+        dark = false,
+        wmClass,
+        rules = {},
+        preferCrispText = false,
+    } = inputs;
     const style = styleForWindow({focused, maximized: isMaximized, fullscreen: isFullscreen, tiled, highContrast, animationsEnabled, dark});
 
     const eligibility = checkDecorationEligibility({
