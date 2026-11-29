@@ -532,6 +532,24 @@ the minority that got aligned to it.
 `physical` survives as an adjective because `physical grid` and `physical phase` name device space
 rather than a unit - a distinction `device px` cannot carry on its own.
 
+The domain nouns are layered rather than competing, which is why they survived: each row below names
+one layer, and reading a doc means knowing which layer a sentence is about.
+
+| Canonical | In code | That layer | Not |
+|---|---|---|---|
+| `ring` | `hasRing` | the reading: a client reserved a margin for its own shadow | declared margin |
+| `insets` | `sideW`, `sideH` | the numbers that margin has, per axis | padding, border |
+| `frame extents` | - | GTK's own property carrying those numbers; the name is kept only when quoting GTK | - |
+| `native-like` | `nativeLikeCorners` | the reading: the client's own decoration already matches Adwaita | - |
+| `rule` | `window-rules`, `RuleAxis` | the stored decision: which axes to reverse | override |
+| `correction` | the preferences page | the same entries as the user meets them; stays where the UI is described | - |
+| `resize band` | `RESIZE_BAND`, `resizeBand.js` | the 12px strips that make an edge draggable | grab band |
+| `kind` | `buildRuleKey` | the identity a rule is keyed on | window kind, when it means the next row |
+| `window type` | `Meta.WindowType` | one reading of the window | kind |
+
+`README.md` is the exception this table does not police: it is written for users, so it says "resize
+edges" where the code says resize band, and that is the same reason it keeps its second person.
+
 **Typography.** English prose uses one aside marker, in `docs/` and in comments alike:
 
 | Mark | Use | Count before this rule |
