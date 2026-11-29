@@ -46,7 +46,7 @@ Pick Reborn if you want to set every number yourself; pick this one if you want 
 
 Most windows need none. When one looks wrong, open the extension's settings and click **Pick window…** under **Corrections**: a correction states which axis the automatic decision got wrong for that window kind, and reversing it is the whole edit. Corrections are stored per window kind (app plus Wayland or XWayland, window type, size, shadow margins), travel between machines via the clipboard, and can also be driven from a script by calling `PickWindow(b debug)` on `org.gnome.Shell.Extensions.WindowNativizer` - pass `false` for an ordinary pick.
 
-Two things are not judgements and cannot be corrected: **what a client paints inside its own surface** (a custom titlebar, its own grips - all three axes are about the edge: corners, shadow, resize band), and **the shadow Mutter draws outside an opaque bare X11 window**.
+One thing is not a judgement: **what a client paints inside its own surface** - a custom titlebar, its own grips. All three axes are about the edge: corners, shadow, resize band. The **shadow Mutter draws outside an opaque bare X11 window** is a judgement, and correcting it stacks our shadow on Mutter's: a double shadow.
 
 [rule-model.md](docs/rule-model.md) is the full model; the reasoning is in [decoration-model.md](docs/decoration-model.md) § Known boundaries.
 
