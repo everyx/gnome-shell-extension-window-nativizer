@@ -573,7 +573,7 @@ echo ">> Blend check: $BLEND_RESULT"
 # because upstream declares no transition for that direction.
 if check_fields "$BLEND_RESULT" '{"blendUnavailable": true}'; then
     not_applicable "this line reports animations off however they are asked for, so the cross-fade is NOT verified here."
-    BLEND_RESULT_SUMMARY="CANNOT RUN (animations off on this line)"
+    BLEND_RESULT_SUMMARY="NOT APPLICABLE (animations off on this line)"
 elif ! check_fields "$BLEND_RESULT" '{"fadeStarted": true, "fadeSettled": true, "snapped": true, "animationsOffStarted": false, "animationsOffSettled": true}'; then
     echo "!! A focus change did not fade on the way out, did not snap on the way back in, or still blended with animations off: $BLEND_RESULT"
     exit 1
@@ -2112,12 +2112,14 @@ echo ">> Shadow actor close sync check: $SHADOW_FADE_STATE"
 FADE_SAMPLES="$(printf '%s' "$SHADOW_FADE_STATE" | tr -d '\\' | grep -o '"sampleCount":[0-9]*' | cut -d: -f2)"
 if [ "${FADE_SAMPLES:-0}" -le 1 ]; then
     not_applicable "the window was gone before the first opacity sample here, so the shadow's close synchronisation cannot be observed"
+    CLOSE_SYNC_RESULT="NOT APPLICABLE (the window was gone before the first sample)"
     wait "$SHADOW_FADE_CLIENT_PID" 2>/dev/null || true
 elif ! check_fields "$SHADOW_FADE_STATE" '{"settled": true, "hasFaded": true}'; then
     echo "!! Shadow actor close sync assertion failed: shadow opacity was not synchronized with window close!"
     wait "$SHADOW_FADE_CLIENT_PID" 2>/dev/null || true
     exit 1
 else
+    CLOSE_SYNC_RESULT="PASSED (shadow opacity synchronized with windowActor ease animation)"
     wait "$SHADOW_FADE_CLIENT_PID" 2>/dev/null || true
     echo ">> Shadow actor close sync verified: shadow opacity synchronized during window close."
 fi
@@ -3134,7 +3136,7 @@ summary "Maximize Easing Animation & Band Lifecycle: PASSED (transitions uninter
 summary "Window Destruction: PASSED (0 leaked shadow actors, 0 leaked resize bands)"
 summary "Extension Reload: PASSED (band dropped on disable, rebuilt on enable)"
 summary "Overview Clip Mode: PASSED (clip suspended, shaped-texture mask + preview shadow in overview, restored on desktop; preview corner cut, reproducing the desktop${OVERVIEW_NATIVE_NOTE})"
-summary "Close Shadow Actor Sync: PASSED (shadow opacity synchronized with windowActor ease animation)"
+summary "Close Shadow Actor Sync: $CLOSE_SYNC_RESULT"
 summary "Partial & Full Maximize: PASSED (band attached while tiled, dropped when fully maximized, restored after)"
 summary "Subpixel Phase Straight Edge & Corner Monotonicity: PASSED (zero dark edge or corner artifacts across fractional phases)"
 summary "Libadwaita client left alone: $LIBNATIVE_RESULT"
