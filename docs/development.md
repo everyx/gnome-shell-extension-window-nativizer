@@ -21,7 +21,7 @@ meson setup jasmine-gjs/build jasmine-gjs && ninja -C jasmine-gjs/build install
 | `pnpm run lint` | ESLint static syntax and style checks for `src/`, `tests/` and `tools/` |
 | `pnpm test` | unit tests, run under gjs (automatically compiles locales via `pretest`) |
 | `pnpm run test:tools` | Node unit tests for generator/audit scripts (`tools/*.test.mjs`) |
-| `pnpm run test:e2e` | headless end-to-end run in a nested session: lifecycle, resize/move stress, overview/popup/pick guards, XWayland and multi-window cases, and a zero-warning audit of the log. Runs at scale 1.0 in CI with `WN_STRICT=1`, and as the full three-scale matrix from the pre-push hook |
+| `pnpm run test:e2e` | headless end-to-end run in a nested session: lifecycle, resize/move stress, overview/popup/pick guards, XWayland and multi-window cases, and a zero-warning audit of the log. Runs as the full three-scale matrix in CI with `WN_STRICT=1`; run it by hand before a change riskier than a pull request can catch |
 | `pnpm run stats` | code size and EGO `quality/code-volume` budget; CI posts the base→head delta as a PR comment |
 | `pnpm run check:volume` | exits 1 when EGO non-blank exceeds 8,000 plus whatever overage the baseline declares (`# accepted-overage: N`); `stats` itself only reports |
 | `pnpm run test:decoration` | measures three windows across multiple frames with alternating focus (a live libadwaita reference, one with declared shadow margins, and a bare one) and prints their outward attenuation profiles |
@@ -146,14 +146,19 @@ both would only make the second run slow, so the split follows what a check guar
   one skips it and says so rather than blocking every commit there - on a machine that has one it
   runs, and it took the place of a stored baseline that was found to have been failing unnoticed for
   a week;
-- **every push** drives `test:e2e` through a nested session: it guards what a commit can break - a lifecycle, a
-  resize band - but it costs about two minutes, and a commit hook slow enough to be bypassed is worth less than
-  a push hook nobody minds. Pushes are rare; commits are not. CI runs on every push (`lint`, `check:style`,
-  `lint:ego`, `test`, `test:tools`, `build`, and `lint:zip` via `shexli`). `check:perf` no longer runs in a hook at all - its swing across sessions
-  (0.70-0.90 against a 0.85 budget) is wider than its guard band, so as a per-push gate it flipped coins; run it
-  by hand after a push that touches the frame paths. It needs no quiet machine either way: the budget is a ratio
-  against the same round's disabled baseline, so a busy machine moves
-  both arms and the guard reads it the same.
+- **no hook runs on push.** `test:e2e` used to - it is the check that guards a lifecycle or a resize
+  band - but CI runs the same three-scale matrix with `WN_STRICT=1` on every pull request, on an image
+  whose shell version matches `src/metadata.json`, so a second local run bought the same verdict twice
+  and held the session lock while it did. With nothing left to put in it, the pre-push hook is gone
+  rather than empty. Run `pnpm run test:e2e` by hand before a change you expect to be riskier than a
+  pull request can catch. `check:perf` never runs in a hook - its swing across sessions (0.70-0.90
+  against a 0.85 budget) is wider than its guard band, so as a per-push gate it flipped coins; run it
+  by hand after a change that touches the frame paths. It needs no quiet machine either way: the
+  budget is a ratio against the same round's disabled baseline, so a busy machine moves both arms and
+  the guard reads it the same.
+
+master requires the eight CI contexts, so the checks a push no longer runs are the checks a merge
+cannot skip.
 
 A commit made with `--no-verify` therefore reaches CI unchecked; that is the trade for not running
 the same checks twice on every push. Either hook can be skipped the same way.
