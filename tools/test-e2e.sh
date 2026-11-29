@@ -2099,10 +2099,14 @@ SHADOW_FADE_STATE="$(shell_eval '
     }
 
     const hasFaded = samples.some(op => op > 0 && op < 255);
+    // `enable_animations` is reported because a session with them off cannot fade anything: without
+    // it, "no intermediate opacity" reads the same as a shadow that ignored the close.
     return JSON.stringify({
         settled,
         sampleCount: samples.length,
-        hasFaded
+        hasFaded,
+        animations: imports.gi.St.Settings.get().enable_animations,
+        opacities: samples.slice(0, 12),
     });
 })()
 ')"
@@ -2113,7 +2117,7 @@ echo ">> Shadow actor close sync check: $SHADOW_FADE_STATE"
 # while a sample count of 0 or 1 means the window closed before the fade could be observed (not
 # applicable). Reading only the count collapsed the first case into the second - and `-` is what a
 # missing field reads as, so an unreadable reply fails rather than passes.
-read -r FADE_ERROR FADE_SAMPLES FADE_SETTLED FADE_HAS_FADED <<FADE_FIELDS
+read -r FADE_ERROR FADE_SAMPLES FADE_SETTLED FADE_HAS_FADED FADE_ANIMATIONS FADE_OPACITIES <<FADE_FIELDS
 $(printf '%s' "$SHADOW_FADE_STATE" | python3 -c '
 import json, re, sys
 
@@ -2121,9 +2125,14 @@ raw = sys.stdin.read().replace("\\", "")
 match = re.search(r"\{.*\}", raw, re.S)
 fields = json.loads(match.group(0)) if match else {}
 error = str(fields.get("error", "-")).replace(" ", "_") or "-"
-print(error, fields.get("sampleCount", "-"), fields.get("settled", "-"), fields.get("hasFaded", "-"))
+opacities = ",".join(str(int(v)) for v in fields.get("opacities") or []) or "-"
+# Python prints True/False; the shell compares lowercase, and a capital F silently fell through to
+# the next branch once already.
+print(error, fields.get("sampleCount", "-"), str(fields.get("settled", "-")).lower(),
+      str(fields.get("hasFaded", "-")).lower(), str(fields.get("animations", "-")).lower(), opacities)
 ')
 FADE_FIELDS
+echo ">> Shadow actor close sync observed: settled=$FADE_SETTLED hasFaded=$FADE_HAS_FADED animations=$FADE_ANIMATIONS opacities=[$FADE_OPACITIES]"
 if [ "$FADE_ERROR" != "-" ]; then
     echo "!! Shadow actor close sync could not run: $FADE_ERROR (the window or its shadow never appeared)"
     wait "$SHADOW_FADE_CLIENT_PID" 2>/dev/null || true
@@ -2135,7 +2144,12 @@ case "$FADE_SAMPLES" in
         wait "$SHADOW_FADE_CLIENT_PID" 2>/dev/null || true
         exit 1 ;;
 esac
-if [ "$FADE_SAMPLES" -le 1 ]; then
+if [ "$FADE_ANIMATIONS" = "false" ]; then
+    # A session with animations off cannot fade the shadow, so there is nothing here to synchronise.
+    not_applicable "animations are off in this session (St.Settings.enable_animations), so no close fade exists to synchronise with"
+    CLOSE_SYNC_RESULT="NOT APPLICABLE (animations are off in this session)"
+    wait "$SHADOW_FADE_CLIENT_PID" 2>/dev/null || true
+elif [ "$FADE_SAMPLES" -le 1 ]; then
     not_applicable "the window was gone before the first opacity sample here, so the shadow's close synchronisation cannot be observed"
     CLOSE_SYNC_RESULT="NOT APPLICABLE (the window was gone before the first sample)"
     wait "$SHADOW_FADE_CLIENT_PID" 2>/dev/null || true
