@@ -192,6 +192,21 @@ jobs:
           cat /tmp/window-nativizer-dev/shell.log || true
           ps -ef | grep -E 'gnome-shell|Xwayland' | grep -v grep || true
 
+      # The pixel checks measure a screenshot, and a failure there is usually "something was on
+      # screen that the check did not account for". Without the picture, the next run repeats the
+      # guess; with it, the object at the corner has a shape and a colour.
+      - name: Session evidence
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: session-failure
+          if-no-files-found: ignore
+          path: |
+            /tmp/window-nativizer-dev/*.log
+            /tmp/window-nativizer-dev/*.txt
+            /tmp/window-nativizer-clip-tangent.png
+            /tmp/window-nativizer-flat-border/*.png
+
   pack:
     name: Extension Package Build
     runs-on: ubuntu-latest
