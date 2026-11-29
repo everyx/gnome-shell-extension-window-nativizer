@@ -2107,10 +2107,35 @@ SHADOW_FADE_STATE="$(shell_eval '
 })()
 ')"
 echo ">> Shadow actor close sync check: $SHADOW_FADE_STATE"
-# The reply arrives as a GVariant string with its quotes escaped; strip the backslashes before
-# reading a field out of it.
-FADE_SAMPLES="$(printf '%s' "$SHADOW_FADE_STATE" | tr -d '\\' | grep -o '"sampleCount":[0-9]*' | cut -d: -f2)"
-if [ "${FADE_SAMPLES:-0}" -le 1 ]; then
+# The reply arrives as a GVariant string with its quotes escaped. Everything this check concludes has
+# to be read out of it explicitly, because the two ways it can say nothing are not the same: an
+# `error` field means the actor or its shadow was never found (a broken precondition, so a failure),
+# while a sample count of 0 or 1 means the window closed before the fade could be observed (not
+# applicable). Reading only the count collapsed the first case into the second - and `-` is what a
+# missing field reads as, so an unreadable reply fails rather than passes.
+read -r FADE_ERROR FADE_SAMPLES FADE_SETTLED FADE_HAS_FADED <<FADE_FIELDS
+$(printf '%s' "$SHADOW_FADE_STATE" | python3 -c '
+import json, re, sys
+
+raw = sys.stdin.read().replace("\\", "")
+match = re.search(r"\{.*\}", raw, re.S)
+fields = json.loads(match.group(0)) if match else {}
+error = str(fields.get("error", "-")).replace(" ", "_") or "-"
+print(error, fields.get("sampleCount", "-"), fields.get("settled", "-"), fields.get("hasFaded", "-"))
+')
+FADE_FIELDS
+if [ "$FADE_ERROR" != "-" ]; then
+    echo "!! Shadow actor close sync could not run: $FADE_ERROR (the window or its shadow never appeared)"
+    wait "$SHADOW_FADE_CLIENT_PID" 2>/dev/null || true
+    exit 1
+fi
+case "$FADE_SAMPLES" in
+    ''|*[!0-9]*)
+        echo "!! Shadow actor close sync read no sample count out of: $SHADOW_FADE_STATE"
+        wait "$SHADOW_FADE_CLIENT_PID" 2>/dev/null || true
+        exit 1 ;;
+esac
+if [ "$FADE_SAMPLES" -le 1 ]; then
     not_applicable "the window was gone before the first opacity sample here, so the shadow's close synchronisation cannot be observed"
     CLOSE_SYNC_RESULT="NOT APPLICABLE (the window was gone before the first sample)"
     wait "$SHADOW_FADE_CLIENT_PID" 2>/dev/null || true
