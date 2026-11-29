@@ -16,26 +16,20 @@ import {WindowDecoration} from './windowDecoration.js';
 import {WindowTracking} from './windowTracking.js';
 import {Subscriptions} from './subscriptions.js';
 import * as shadowTexture from '../effects/shadowTexture.js';
-import {ROUNDED_CLIP_G_TYPE, RoundedClipEffect} from '../effects/clipEffect.js';
-import {SHADOW_ACTOR_G_TYPE, ShadowActor} from '../effects/shadowActor.js';
+import {RoundedClipEffect} from '../effects/clipEffect.js';
+import {ShadowActor} from '../effects/shadowActor.js';
 import * as overviewMask from '../effects/overviewMask.js';
 import {OverviewShadow} from '../effects/overviewShadow.js';
-import {RESIZE_BAND_G_TYPE, ResizeBand} from './resizeBandActor.js';
+import {ResizeBand} from './resizeBandActor.js';
 import {
     getDisplay,
     getFocusWindow,
     getWindowGroup,
     getMonitorManager,
     getTabList,
-    getWindowActors,
 } from '../platform/display.js';
 import {invalidateMonitorCache} from '../platform/monitor.js';
 import {getWindowActor} from '../platform/window.js';
-
-
-function gtypeName(object) {
-    return object?.constructor?.$gtype?.name;
-}
 
 export class Manager {
     constructor(ext) {
@@ -163,8 +157,6 @@ export class Manager {
         this._lastFocusWindow = null;
         this._subscriptions?.disconnectAll();
         this._rules = null;
-        // Sweep after signals gone so no reconcile can re-populate mid-teardown.
-        this._tearDownStrays();
         this._classifier?.destroy();
         this._classifier = null;
         this._cornerProbe?.destroy();
@@ -173,35 +165,6 @@ export class Manager {
         // The phase mirror caches monitors per display; a stale list would outlive this session.
         invalidateMonitorCache();
         shadowTexture.destroy();
-    }
-
-    _tearDownStrays() {
-        for (const actor of getWindowGroup()?.get_children?.() ?? []) {
-            if (gtypeName(actor) !== SHADOW_ACTOR_G_TYPE && gtypeName(actor) !== RESIZE_BAND_G_TYPE)
-                continue;
-            try {
-                actor.destroy();
-            } catch {
-                // Actor already finalized or torn down mid-sweep.
-            }
-        }
-        for (const winActor of getWindowActors()) {
-            // Clip may be on window actor or XWayland surface child → walk subtree.
-            const pending = [winActor];
-            while (pending.length > 0) {
-                const target = pending.pop();
-                try {
-                    for (const effect of target.get_effects?.() ?? []) {
-                        if (gtypeName(effect) === ROUNDED_CLIP_G_TYPE)
-                            target.remove_effect(effect);
-                    }
-                    const children = target.get_children?.() ?? [];
-                    pending.push(...children);
-                } catch {
-                    // This actor is going away; its clip went with it.
-                }
-            }
-        }
     }
 
     _refreshSettings() {

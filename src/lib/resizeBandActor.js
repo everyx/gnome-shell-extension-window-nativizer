@@ -31,7 +31,7 @@ import {isWindowAllowsMove, isWindowAllowsResize} from '../platform/window.js';
 import {getWindowFromActor} from '../platform/windowActor.js';
 import {setActorBox} from './snap.js';
 
-export const RESIZE_BAND_G_TYPE = 'WindowNativizerResizeBand';
+const RESIZE_BAND_G_TYPE = 'WindowNativizerResizeBand';
 
 // The regions sit outside the actor, so the container must be larger or they would be clipped away.
 const OUTER = RESIZE_BAND;
@@ -189,6 +189,13 @@ export const ResizeBand = GObject.registerClass({
     }
 
     destroy() {
+        // Off the window group first: the steps below can throw (an unbind on a finalized source), and
+        // the strips this band parented are reactive - left in the group they keep taking clicks.
+        try {
+            this._container?.remove_child(this);
+        } catch {
+            // Container already gone.
+        }
         this.disconnectObject(this);
         this._subscriptions?.disconnectAll();
         this._visibleBinding?.unbind();
@@ -199,11 +206,6 @@ export const ResizeBand = GObject.registerClass({
         this._params = null;
         this._frame = null;
         this._geometry = NO_GEOMETRY;
-        try {
-            this._container?.remove_child(this);
-        } catch {
-            // Container already gone.
-        }
         this._container = null;
         this._windowActor = null;
         super.destroy();

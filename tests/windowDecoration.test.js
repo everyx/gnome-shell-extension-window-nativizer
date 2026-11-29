@@ -702,6 +702,70 @@ describe('WindowDecoration (lifecycle and orchestration)', () => {
         expect(deco.shadow.scale).toBe(1.25);
     });
 
+    it('keeps tearing down after a throw, and journals the step that threw', () => {
+        // A GObject call on an actor Mutter is already tearing down throws. Whichever step throws, the
+        // ones after it must still run - the actors they would leave behind are the leak the removed
+        // sweep used to collect by type name - and the throw must be reported rather than swallowed.
+        const cases = [
+            ['the band', 'Failed to destroy a resize band', deco => {
+                deco.resizeBand.destroy = () => {
+                    throw new Error('the binding is gone');
+                };
+            }],
+            ['the overview', 'Failed to tear down a window overview decoration', deco => {
+                deco.overview = {destroy: () => {
+                    throw new Error('the shaped texture is gone');
+                }};
+            }],
+            ['the clip detach', 'Failed to detach the clip effect', deco => {
+                deco.clip.get_actor = () => {
+                    throw new Error('the actor is gone');
+                };
+            }],
+            ['the shadow', 'Failed to destroy a shadow actor', deco => {
+                deco.shadow.destroy = () => {
+                    throw new Error('the binding is gone');
+                };
+            }],
+        ];
+
+        for (const [step, message, breakStep] of cases) {
+            const failures = [];
+            const deco = new WindowDecoration(mockWin, {
+                container: mockContainer,
+                display: mockDisplay,
+                RoundedClipEffect: MockClipEffect,
+                ShadowActor: MockShadowActor,
+                ResizeBand: MockResizeBand,
+                journal: new Journal({warn: () => {}, failure: (error, message) => failures.push(message)}),
+            });
+            deco.apply({
+                actions: {
+                    drawClip: true, drawRing: false, drawShadow: true, drawResize: true,
+                    ring: {clear: false, safeInset: false},
+                    style: {radius: 12, outline: null, shadows: []},
+                },
+                inputs: {
+                    insets: {left: 0, top: 0, right: 0, bottom: 0}, monitorScale: 1,
+                    frameRect: {x: 0, y: 0, width: 800, height: 600},
+                    bufferRect: {x: 0, y: 0, width: 800, height: 600},
+                    bufferWidth: 800, bufferHeight: 600, frameWidth: 800, frameHeight: 600,
+                },
+                actor: mockActor,
+                target: mockActor,
+            });
+
+            breakStep(deco);
+            expect(() => deco.destroy()).not.toThrow();
+
+            // The step that threw is the only one that did not finish; the rest did.
+            expect(failures.length).withContext(`${step} should be journalled once`).toBe(1);
+            expect(failures[0]).withContext(step).toContain(message);
+            expect(deco.shadow).toBeNull();
+            expect(deco.resizeBand).toBeNull();
+        }
+    });
+
     it('commits the episode only after the pass has drawn, so a throw cannot advance it', () => {
         // A GObject call on an actor Mutter is tearing down throws, and the manager swallows it. If the
         // settle's reference points and the ring hold's witness have already moved by then, the next pass
