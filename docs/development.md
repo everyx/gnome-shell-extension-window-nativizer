@@ -419,7 +419,8 @@ live objects say `unavailable` explicitly rather than being omitted.
 
 `wmClass`, `windowTitle`, `width`, `height`, `clientType`, `hasRing`, `hasSsd`, `isMaximized`,
 `isFullscreen`, `hasTileMatch`, `allowsResize`, `isAttachedDialog`, `hasParent`, `windowType`,
-`bufferAlpha`, `suggestedState`, `suggestedStateWouldChange`.
+`bufferAlpha`, `suggestedState`, `suggestedStateWouldChange`, and the environment a report would
+otherwise have to ask for: `extensionVersion`, `monitorScale`, `theme`, `highContrast`, `ruleState`.
 
 **Diagnostics-only - present only when `debug` is `true`**:
 
@@ -568,7 +569,9 @@ an `import` or a call chain may run past it - a width forced there would be won 
 nobody wants to read. Formatting is not machine-checked here on purpose, but five lexical rules
 are, in `check-style.sh`: a `docs/` pointer, `@param {type}`, a hand-written `.disconnect(`, a
 comment naming a rule id, and a comment naming a checker. Those five are names, not prose - a grep
-for how a comment reads would only teach the tree to write around it.
+for how a comment reads would only teach the tree to write around it. A sixth grep in that script
+belongs to a different rule: the platform-boundary checker may not name a GI namespace itself, so
+every judgement about a specifier stays in `tools/importRules.mjs`.
 
 ## Code conventions (代码约定)
 
