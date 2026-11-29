@@ -10,14 +10,14 @@ anywhere in the code.
 libadwaita draws `window.csd` as a rounded rectangle with `box-shadow` and a 1px outline; the
 values come from libadwaita's `_window.scss`. Mutter's own X11 window shadows
 are **not** the model (they are cached per focus state and swapped with no transition); they
-are recorded in `decoration-model.md` as a contrast.
+are recorded in `decoration-boundaries.md` as a contrast.
 
 Two things are drawn, and they have different mechanisms:
 
 | Part | Where it lives | Notes |
 | --- | --- | --- |
 | Rounded clip + inner outline | a rounded clip effect on the window actor (surface actor on XWayland) | skipped entirely under some settings, see below |
-| Shadow | our shadow actor, a **sibling** of the window actor | one baked 145x145 texture per style, 8-slice (why eight describe the shape: `decoration-model.md`); only where we paint it - bare XWayland keeps Mutter's, while SSD takes over the frames-client square shadow with our 15px rounded shadow |
+| Shadow | our shadow actor, a **sibling** of the window actor | one baked 145x145 texture per style, 8-slice (why eight describe the shape: `decoration-painting.md`); only where we paint it - bare XWayland keeps Mutter's, while SSD takes over the frames-client square shadow with our 15px rounded shadow |
 
 Because our shadow is a sibling and the clip is an effect, a window-scoped screenshot
 can never contain the shadow. Only a full-desktop screenshot shows both. The clip, on the
@@ -36,7 +36,7 @@ reading `(0,0,0,0)` against `(250,250,251,255)`.
 
 That is how to read a capture faithfully, not the standard a behaviour is judged by: a behaviour is
 judged on the user's screen, and a capture-level difference is not a reason to withhold a
-user-visible behaviour (see `decoration-model.md` § Retaining rounded corners through the
+user-visible behaviour (see `decoration-overview.md` § Retaining rounded corners through the
 shaped-texture mask).
 
 ## The measurement that works
@@ -98,7 +98,7 @@ client's own input region already has. A GTK4 client that declares at least 12px
 therefore keeps its own handle and gets no band from us; any window we decorate whose own handle is
 narrower gets ours, which brings it up to that width where its own is the theme's (10px with the
 theme here), and GTK4's 24px corner reach where its toolkit reaches 20. That band is the one place the extension participates in hit testing at all
-(`decoration-model.md` § The resize band); the shadow itself is still painted and never picked.
+(`resize-band.md`); the shadow itself is still painted and never picked.
 
 What was rejected is turning the **whole visible shadow** into an input region. That means
 claiming a band the toolkit leaves click-through on purpose - 13px per side on GTK4 - and every
@@ -121,7 +121,7 @@ inside a grab (`meta_cursor_for_grab_op`), and it starts a resize only from insi
 window's own input region, never from the shadow band outside it. So the cursor in the outer
 band can only come from us; there is no underlying owner whose value we would be duplicating.
 
-The corollary is the residual defect in `decoration-model.md` § What the band cannot fix: we
+The corollary is the residual defect in `resize-band.md` § What the band cannot fix: we
 own the cursor from the frame outward, the client owns it inside the frame, and where the
 client uses a different cursor family at its own edge the pattern changes at that boundary.
 
@@ -282,7 +282,7 @@ To solve this at the root:
    restricted to the corner arcs, while straight edges preserve 100% clean content alpha. Single-pass
    GPU screen-space rasterization keeps
    the straight edge sharp and jitter-free at all subpixel positions. This is the one home of that
-   decision; `architecture.md` and `decoration-model.md` only point here.
+   decision; `architecture.md` and `decoration-painting.md` only point here.
 2. **Symmetric Device Grid Phase Locking**:
    The clip frame snaps to the same physical grid phase as the shadow cutlines, which also snap to
    the physical grid. `resolveClipTarget` (`lib/clipTarget.js`) picks the Wayland surface container
@@ -430,7 +430,7 @@ What the numbers settle:
   *should* profile like the skipped libadwaita one. ① and ② are the same measurement.
 - **The remaining gap is the shadow's own edge, not a state error.** The shadow parameters
   are right (the unfocused and focused tiers select libadwaita's own `window.csd` sets), baked
-  at the same 1px/logical-px grid as `decoration-model.md` describes; our profile is a
+  at the same 1px/logical-px grid as `decoration-painting.md` describes; our profile is a
   few grey levels darker across the first ~5 logical px, closing by the sixth. Column
   ③ (a bare window, so no client ring anywhere) shows the same +2 difference, which
   puts it in our shadow rather than in the ring.
@@ -641,7 +641,7 @@ decided whether installing the mask would move Mutter's screenshot path, and the
 meaningful on a texture we had not touched. That probe has since been removed - it protected a
 capture-level behaviour no user can perceive at the cost of a rounded preview the user can see, so
 it failed the standard that user-perceptible UI behaviour is the criterion and captures are out of
-scope (`decoration-model.md`) - but the rule outlives it.
+scope (`decoration-overview.md`) - but the rule outlives it.
 
 
 ## The root criterion, and the one rule under the others

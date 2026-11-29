@@ -118,7 +118,7 @@ intersection test, the same "highest scale wins" pick (a tie keeps the earlier i
 a readable rect intersects no monitor, with null when the rect itself cannot be read. Re-read
 `update_stage_views` and `clutter_actor_get_transformed_extents` too, and confirm a window actor is
 still allocated at its buffer rect (`meta_window_actor_sync_actor_geometry`). Neither file is
-vendored, so this is a manual step by necessity; `docs/decoration-model.md` records the same
+vendored, so this is a manual step by necessity; `docs/decoration-painting.md` records the same
 re-check at the phase mirror's reopen condition.
 
 The pick reply makes the gap observable: on a mixed-DPI multi-monitor machine with the extension
@@ -145,8 +145,9 @@ GNOME Shell 51 migration guide lists additional upstream breaking changes that w
   nothing on 51 observes being invalidated, including Clutter's own `ClutterOffscreenEffect`.
   Issue #203 was closed on this.
 
-What GJS cannot see at all - the window geometry scale, Mutter's own shadow gates -
-is in [decoration-model.md](decoration-model.md).
+What GJS cannot see at all is split by document: the window geometry scale is in
+[decoration-mechanics.md](decoration-mechanics.md), Mutter's own shadow gates in
+[decoration-boundaries.md](decoration-boundaries.md).
 
 ## Known upstream log noise
 
@@ -227,9 +228,13 @@ before anything was changed.
   adds is `reactive: false` except the band's four strip children, which exist to start a
   resize grab, and the picker's full-stage overlay, which is reactive and
   takes `button-press-event` under a `pushModal` grab for the duration of a pick.
-  `decoration-model.md` § The resize band records what that costs and how to reverse it per kind.
-- **`enable()` and `disable()` are idempotent.** After `disable()` nothing of ours
-  remains: no connected signals, no actors, no pending sources.
+  `resize-band.md` records what that costs and how to reverse it per kind.
+- **`enable()` and `disable()` are idempotent.** After `disable()` nothing of ours is reachable: no
+  connected signals, no actors on the stage, no pending sources. That rests on two things: every step of
+  a decoration's teardown is guarded and journalled (`windowDecoration.js`), so one throw does not skip
+  the rest, and `resizeBandActor.js` and `shadowActor.js` take themselves off the window group before
+  the calls that can throw - the group keeps what it holds, and a band left there still has its four
+  reactive strips.
 - **Never instantiate long-lived GObjects at JS module scope.** EGO-X-004 rejects
   module-scope GObjects (e.g. `Gio.Cancellable`); tie their lifecycle strictly to session or instance boundaries.
 - **Signals that may not exist are connected in "safe" mode.** `Subscriptions.connect` takes

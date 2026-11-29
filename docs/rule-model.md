@@ -103,7 +103,7 @@ ring over, and clearing it is the clip's job. So a `corners`-only reversal retra
 shadow with the corners, while a `shadow`-only reversal leaves the clip following the corner
 decision - at the style radius, not radius 0. A radius-0 clip is attached only where a ring
 has to be cleared without our corners. The boundaries are listed in
-[decoration-model.md](decoration-model.md).
+[decoration-mechanics.md](decoration-mechanics.md) § Rounding a window takes its shadow over.
 
 One axis reaches a second decision: a `resize` reversal carries the tiled ring with it. The
 tiled 1px ring is drawn only while `clip || shadow || drawResize`, and the client's ring is

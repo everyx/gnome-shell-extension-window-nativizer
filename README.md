@@ -48,7 +48,7 @@ Most windows need none. When one looks wrong, open the extension's settings and 
 
 One thing is not a judgement: **what a client paints inside its own surface** - a custom titlebar, its own grips. All three axes are about the edge: corners, shadow, resize band. The **shadow Mutter draws outside an opaque bare X11 window** is a judgement, and correcting it stacks our shadow on Mutter's: a double shadow.
 
-[rule-model.md](docs/rule-model.md) is the full model; the reasoning is in [decoration-model.md](docs/decoration-model.md) § Known boundaries.
+[rule-model.md](docs/rule-model.md) is the full model; the reasoning is in [decoration-boundaries.md](docs/decoration-boundaries.md) § Known boundaries.
 
 ## Display & Rendering
 
@@ -97,7 +97,7 @@ gnome-extensions enable window-nativizer@everyx.github.io
 
 ## Docs
 
-- [Decorations & Shader Architecture](docs/decoration-model.md): how a window is drawn, and what it costs
+- [What a decorated window is painted with](docs/decoration-painting.md): how a window is drawn, and what it costs
 - [Pixel Precision & Alignment](docs/decoration-alignment.md): libadwaita's curves, measured pixel by pixel
 - [Rule System](docs/rule-model.md): process probes, window types, precedence
 - [Development & Testing](docs/development.md): nested shell, test suites, translations

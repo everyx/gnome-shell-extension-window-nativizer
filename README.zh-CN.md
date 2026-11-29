@@ -49,7 +49,7 @@
 
 有两件事不在判断范围内，修正也管不了：**客户端在自己的 surface 内部画了什么**（自定义标题栏、自绘抓手——三个轴只管窗口边缘：圆角、阴影、缩放边距），以及**不透明裸 X11 窗口外面由 Mutter 画的那层阴影**。
 
-完整的模型见 [rule-model.md](docs/rule-model.md)，推理过程见 [decoration-model.md](docs/decoration-model.md) 的 § Known boundaries。
+完整的模型见 [rule-model.md](docs/rule-model.md)，推理过程见 [decoration-boundaries.md](docs/decoration-boundaries.md) 的 § Known boundaries。
 
 ## 显示与渲染
 
@@ -99,7 +99,7 @@ gnome-extensions enable window-nativizer@everyx.github.io
 
 ## 文档
 
-- [装饰与着色器架构](docs/decoration-model.md)：一个窗口是怎么画出来的，代价有多大
+- [装饰窗口是怎么画出来的](docs/decoration-painting.md)：一个窗口是怎么画出来的，代价有多大
 - [像素级精度与对齐](docs/decoration-alignment.md)：libadwaita 的曲线，逐像素实测
 - [规则系统](docs/rule-model.md)：进程探针、窗口类型、优先级
 - [开发与测试](docs/development.md)：嵌套 Shell、测试套件、翻译
