@@ -107,7 +107,7 @@ echo " Starting Headless E2E Test for $UUID (scale: $SCALE)"
 echo "================================================================"
 
 # 1. Start fresh headless shell. The stop that precedes it is what makes the new session this
-# run's rather than one it borrowed: `dev.sh shell` reuses a live session, and the scale and the
+# run's rather than one it borrowed: dev.sh shell reuses a live session, and the scale and the
 # extension state below have to be this run's.
 "$DEV" stop >/dev/null 2>&1 || true
 export WN_SESSION_OWNED=1
@@ -562,21 +562,33 @@ BLEND_RESULT="$(shell_eval "
         // directions - losing focus must then start no blend at all. Both levers go off for this half:
         // the key through dconf (so wait for the shell to see it, rather than a fixed delay) and the
         // override cleared, because an override left on would keep animations running and turn this
-        // half into a false positive. `finally` restores what the leg found.
+        // half into a false positive. The finally block restores what the leg found.
         global.force_animations = false;
         animationsSetting.set_boolean('enable-animations', false);
         for (let i = 0; i < 40 && St.Settings.get().enable_animations; i++)
             await sleep(25);
+        // The half says something only if animations really are off: both levers are pulled, and the
+        // verdict is reported rather than assumed, so a shell that kept animating fails the assertion
+        // below instead of passing on a sample taken after the fade it was supposed to prevent.
+        const animationsOff = !St.Settings.get().enable_animations;
 
         if (alive(other))
             other.activate(global.get_current_time());
-        await sleep(250);
-        const animationsOffStarted = liveTargetShadow().isFading;
+
+        // Sample while the focus change lands. A single read after a settle delay would call a blend
+        // that started and finished inside that delay never started, which is the verdict itself.
+        let animationsOffStarted = false;
+        for (let i = 0; i < 20 && !animationsOffStarted; i++) {
+            await sleep(10);
+            animationsOffStarted = liveTargetShadow().isFading;
+        }
+        for (let i = 0; i < 60 && !settledNow(); i++)
+            await sleep(25);
         const animationsOffSettled = settledNow();
 
         return JSON.stringify({fadeStarted, fadeSettled, snapped, focusIn, focusedBeforeHandoff,
             styleKeyBeforeHandoff, animateBeforeHandoff, focusedAfterHandoff,
-            animationsOffStarted, animationsOffSettled,
+            animationsOff, animationsOffStarted, animationsOffSettled,
             decorated: tracked.length, windows: global.get_window_actors().length});
     } finally {
         global.force_animations = foundForce;
@@ -593,8 +605,8 @@ echo ">> Blend check: $BLEND_RESULT"
 if check_fields "$BLEND_RESULT" '{"blendUnavailable": true}'; then
     not_applicable "this line reports animations off however they are asked for, so the cross-fade is NOT verified here."
     BLEND_RESULT_SUMMARY="NOT APPLICABLE (animations off on this line)"
-elif ! check_fields "$BLEND_RESULT" '{"fadeStarted": true, "fadeSettled": true, "snapped": true, "animationsOffStarted": false, "animationsOffSettled": true}'; then
-    echo "!! A focus change did not fade on the way out, did not snap on the way back in, or still blended with animations off: $BLEND_RESULT"
+elif ! check_fields "$BLEND_RESULT" '{"animationsOff": true, "fadeStarted": true, "fadeSettled": true, "snapped": true, "animationsOffStarted": false, "animationsOffSettled": true}'; then
+    echo "!! A focus change did not fade on the way out, did not snap on the way back in, the shell kept animating when asked to stop, or it still blended with animations off: $BLEND_RESULT"
     exit 1
 else
     echo ">> Focus out faded and settled; focus back in snapped; with animations off it did not blend at all."
@@ -732,7 +744,12 @@ if [[ "$PROBE_UP" -ne 1 ]]; then
     kill "$PROBE_PID" 2>/dev/null || true
     exit 1
 fi
-sleep 0.2
+# The probe's band is attached on a reconcile, so wait for the count the next assertions read rather
+# than for a constant that guesses how long a reconcile takes.
+for _ in $(seq 1 60); do
+    [ "$(shell_eval '(() => String(bandActors().length))()' | grep -o '[0-9]\+' | head -1 || echo 0)" -gt 0 ] && break
+    sleep 0.05
+done
 
 # Same JSON-object parse as check_fields: a reply carrying more than one digit run must
 # yield this field rather than whatever `grep -o` matches first, or a stale count could slip
@@ -1180,7 +1197,21 @@ MAXIMIZE_ANIM="$(shell_eval '
 
     unmaximizeWindow(win);
     moveResizeFrame(win, 300, 200, 600, 450);
-    await sleep(200);
+    // The frame lands on a later compositor cycle; the requested rect is the observable, so poll it
+    // instead of timing it. The ease measured below must start from this frame.
+    const wanted = {x: 300, y: 200, width: 600, height: 450};
+    let geometryReady = false;
+    for (let i = 0; i < 40 && !geometryReady; i++) {
+        const f = win.get_frame_rect();
+        geometryReady = f.x === wanted.x && f.y === wanted.y &&
+            f.width === wanted.width && f.height === wanted.height;
+        if (!geometryReady)
+            await sleep(10);
+    }
+    // The ease is measured from this frame, so an unplaced window is not a test that started late: it
+    // is a test with no starting condition, and it must not read as a pass.
+    if (!geometryReady)
+        return JSON.stringify({error: "the window did not reach the requested frame"});
 
     maximizeWindow(win, 3); // Meta.MaximizeFlags.BOTH
 
@@ -1222,6 +1253,8 @@ match = re.search(r'\{.*\}', sys.argv[1].replace('\\', ''), re.S)
 if not match:
     sys.exit("invalid json")
 d = json.loads(match.group(0))
+if d.get("error"):
+    sys.exit(f"the maximize check could not start: {d['error']}")
 if d.get("hasAnim"):
     if d.get("txSamples", 0) < 2 or d.get("sxSamples", 0) < 2:
         sys.exit(f"scale animation did not run: {d}")
@@ -1327,6 +1360,10 @@ for test_x in 240 241 242 243; do
         }
     })()
     " >/dev/null
+    # The frame rect lands long before the pixels do: the decoration pass that redraws the ring at the
+    # new position runs on a later frame, and what the check below measures is that ring's pixel. There
+    # is no event for "the pass has drawn" inside this eval, so this one stays a delay - named for what
+    # it is waiting for, which is the honest form when the observable is a pixel.
     sleep 0.2
     PHASE_POS="$(shell_eval '
     (() => {
@@ -1898,7 +1935,7 @@ if [ -n "$LIBNATIVE_APP" ]; then
     fi
 fi
 
-# One settled overview read for both previews: a preview reports `mapped` before its placement
+# One settled overview read for both previews: a preview reports mapped before its placement
 # animation ends, so the boxes are polled until they hold still rather than read once.
 OVERVIEW_BOX="$(shell_eval '
 (async () => {
@@ -2362,7 +2399,14 @@ shell_eval '
     return "started";
 })()
 ' >/dev/null
-sleep 2
+# Wait for what the assertion needs - at least ten samples taken while the menu was open - rather than
+# for two seconds: the menu lives 2.5 s and the sampler runs for 150 samples, so a fixed delay is both
+# longer than it needs to be and shorter than the sampler, depending on how the main loop is throttled.
+for _ in $(seq 1 80); do
+    [ "$(shell_eval '(() => String((global.__wnPopupSamples ?? []).filter(s => s.actors >= 2).length))()' \
+        | grep -o '[0-9]\+' | head -1 || echo 0)" -ge 10 ] && break
+    sleep 0.05
+done
 
 POPUP_SAMPLES="$(shell_eval '
 (() => {
