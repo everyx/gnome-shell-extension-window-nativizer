@@ -3094,8 +3094,22 @@ log_path, scale_only = sys.argv[1], sys.argv[2] == "1"
 with open(log_path, "r", errors="ignore") as f:
     lines = f.readlines()
 
+# A GLib-GObject critical whose whole content is a pointer and a handler id: something disconnected a
+# handler twice. The message names neither the object's type nor us, so nothing here can say whose it is -
+# it appears once per session in the container and never on this machine, and CI is the only place it
+# shows up. Keyed to the text rather than to a source line (that is what the old `gsignal.c:2723` entry
+# did, and it would stop matching the moment GLib moved), and counted so it cannot grow quietly. Filed
+# as an issue: until the object is identified, exempting it by text with a count is the honest form.
+glib_double_disconnect = re.compile(
+    r"gsignal\.c:\d+: instance '0x[0-9a-f]+' has no handler with id '\d+'")
+
 noise = re.compile(
-    r'(AT-SPI|atk-bridge|Gvc-WARNING|xdg-desktop-portal|RealtimeKit|secrets|keyring|gvfsd-sftp|gsconnect|copyous|mark-shot|chinese-calendar|evolution|MESA: warning|pip-on-top|gsignal\.c:2723|gnome-calculator)',
+    # System components a headless container does not run, plus the clients this suite launches by name.
+    # The developer's own extensions used to be listed here (gsconnect, copyous, mark-shot,
+    # chinese-calendar, pip-on-top): those only ever appear on a machine that has them installed, and
+    # the session enables an isolated profile with this extension alone, so naming them hid noise on
+    # the author's machine and protected nothing anywhere else.
+    r'(AT-SPI|atk-bridge|Gvc-WARNING|xdg-desktop-portal|RealtimeKit|secrets|keyring|gvfsd-sftp|evolution|MESA: warning|gnome-calculator)',
     re.I
 )
 
@@ -3192,6 +3206,7 @@ exempted_teardown = 0
 exempted_picker = 0
 exempted_band = 0
 exempted_services = 0
+exempted_disconnect = 0
 for idx, line in enumerate(lines, start=1):
     if teardown_fault.search(line):
         exempted_teardown += 1
@@ -3227,6 +3242,9 @@ for idx, line in enumerate(lines, start=1):
     if container_services.search(line):
         exempted_services += 1
         continue
+    if glib_double_disconnect.search(line):
+        exempted_disconnect += 1
+        continue
     if glib_issue.search(line):
         offending.append(f"Line {idx}: {line.strip()}")
 
@@ -3259,6 +3277,13 @@ if exempted_mutter_ping:
     print(f">> {exempted_mutter_ping} known upstream Mutter ping line(s) exempted (see the note above the pattern).")
 if exempted_services:
     print(f">> {exempted_services} line(s) from desktop services a headless runner does not provide (see the note above the pattern).")
+# A ceiling, not a report: one line is what the container produces, and a second is either upstream
+# behaving differently or a disconnect of ours, neither of which should pass silently (#272).
+if exempted_disconnect > 1:
+    print(f"!! [FAIL] {exempted_disconnect} GLib double-disconnect line(s); at most one is expected here (#272).")
+    sys.exit(1)
+if exempted_disconnect:
+    print(f">> {exempted_disconnect} GLib double-disconnect line(s) exempted by text, ceiling 1 (see the note above the pattern; the object is unidentified).")
 print(f">> {exempted_teardown + exempted_picker + exempted_band} injected-fault line(s) exempted (the fault-injection cases assert the counts).")
 print(">> [PASS] ZERO unexpected Warnings, Errors, or Criticals detected.")
 PYEOF
