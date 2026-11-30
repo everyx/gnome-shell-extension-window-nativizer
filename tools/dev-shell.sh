@@ -128,9 +128,12 @@ gnome-extensions info "$UUID" || true
 
 if [[ "$SCALE" != "1.0" && "$SCALE" != "1" ]]; then
     BUS_ADDR="$(tr '\0' '\n' < /proc/$!/environ 2>/dev/null | grep '^DBUS_SESSION_BUS_ADDRESS=' | cut -d= -f2-)"
-    if [[ -n "$BUS_ADDR" ]]; then
-        python3 - "$BUS_ADDR" "$SCALE" << 'PYEOF'
-import sys, subprocess, time
+    if [[ -z "$BUS_ADDR" ]]; then
+        echo "!! No session bus to set scale $SCALE; refusing to publish readiness." >&2
+        exit 1
+    fi
+    python3 - "$BUS_ADDR" "$SCALE" << 'PYEOF'
+import json, re, sys, subprocess, time
 bus_addr, scale_str = sys.argv[1], sys.argv[2]
 scale = float(scale_str)
 if abs(scale - 1.33) < 0.01:
@@ -147,8 +150,36 @@ cmd_apply = [
     str(serial), "1", f'[(0, 0, {scale}, uint32 0, true, [("Meta-0", "1920x1080@60.000", @a{{sv}} {{}})])]', "@a{sv} {}"
 ]
 subprocess.check_call(cmd_apply)
-time.sleep(0.5)
+
+# The scale is the thing every later leg measures against, so readiness waits for it rather than for a
+# constant: `ApplyMonitorsConfig` returns when the request is accepted, not when the monitors have been
+# rearranged, and this marker is what `dev.sh` hands the session over on.
+cmd_eval = ["gdbus", "call", "--address", bus_addr, "--dest", "org.gnome.Shell",
+            "--object-path", "/org/gnome/Shell", "--method", "org.gnome.Shell.Eval",
+            'JSON.stringify({scale: global.display.get_monitor_scale(0)})']
+for _ in range(200):
+    try:
+        reply = subprocess.check_output(cmd_eval, stderr=subprocess.DEVNULL).decode()
+    except subprocess.CalledProcessError:
+        time.sleep(0.05)
+        continue
+    # Shell.Eval returns the completion value JSON-encoded, so the reply carries escaped quotes; read
+    # the object it encodes rather than the first number anywhere in the line, which an error message
+    # would also provide.
+    match = re.search(r"\{.*\}", reply.replace("\\", ""), re.S)
+    try:
+        reported = json.loads(match.group(0))["scale"] if match else None
+    except (ValueError, KeyError, TypeError):
+        reported = None
+    if reported is not None and abs(float(reported) - scale) < 0.01:
+        break
+    time.sleep(0.05)
+else:
+    sys.exit("Monitors did not reach scale %s" % scale)
 PYEOF
+    if [[ $? -ne 0 ]]; then
+        echo "!! The session did not reach scale $SCALE; refusing to publish readiness." >&2
+        exit 1
     fi
 fi
 
