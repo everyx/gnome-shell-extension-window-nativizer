@@ -200,6 +200,48 @@ describe('CornerProbe', () => {
         probe.destroy();
     });
 
+    it('reads without the signal when the transition ends before the connect', async () => {
+        const win = {};
+        const actor = {
+            opacity: 180,
+            scale_x: 0.92,
+            scale_y: 0.92,
+            // The transition completes in the same frame the probe subscribes, so the signal it is
+            // waiting for has already fired - which is what the fallback used to cover.
+            connect: () => {
+                actor.opacity = 255;
+                actor.scale_x = 1;
+                actor.scale_y = 1;
+                return 1;
+            },
+            disconnect: () => {},
+        };
+        const rect = {x: 0, y: 0, width: 280, height: 380};
+        let reads = 0;
+        let timers = 0;
+
+        const probe = new CornerProbe({
+            cachePath: null,
+            readCorners: async () => {
+                reads++;
+                return {corners: [255, 255, 255, 255], interior: 255};
+            },
+            timeoutAdd: () => {
+                timers++;
+                return 99;
+            },
+            timeoutRemove: () => {},
+        });
+
+        probe.probe(win, actor, rect);
+        await flushAsync();
+
+        expect(reads).toBe(1);
+        expect(timers).toBe(0);
+        expect(probe.clipSafe(win, rect)).toBeTrue();
+        probe.destroy();
+    });
+
     it('retries when first frame is blank and stops cleanly on forgetWindow', async () => {
         const win = {};
         const actor = {};

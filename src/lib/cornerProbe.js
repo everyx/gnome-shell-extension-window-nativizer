@@ -139,6 +139,12 @@ export class CornerProbe {
         };
         if (typeof actor.connect === 'function')
             signalId = actor.connect('transitions-completed', finish);
+        // The transition can end between the check in `probe()` and this connect, and then the signal
+        // never fires again: the fallback would cover it, one frame worth of probing late.
+        if (isActorSettled(actor)) {
+            finish();
+            return;
+        }
         timerId = this._timeoutAdd(TRANSITION_FALLBACK_MS, finish);
         this._pendingWaits.set(win, {
             width: frameRect.width,
