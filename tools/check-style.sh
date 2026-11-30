@@ -9,6 +9,7 @@ node tools/check-shell-version.mjs --check
 node tools/check-upstream-mirrors.mjs --check
 node tools/check-platform-boundary.mjs --check
 node tools/check-spec-coverage.mjs
+node tools/check-e2e-audit.mjs
 
 # One authority for what an import specifier means. The boundary checker walks files; every judgement
 # about a namespace belongs to tools/importRules.mjs, and a second copy of a namespace literal is how
