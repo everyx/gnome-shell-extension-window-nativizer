@@ -128,6 +128,11 @@ echo ">> Extension is enabled ($(echo "$EXT_INFO" | sed -n 's/^ *State: //p'))."
 
 SCALE_ONLY="${WN_E2E_SCALE_ONLY:-0}"
 
+# Pixel work is the slow half of this suite and the half that needs numpy, Pillow and a screenshot API:
+# a smoke run over another shell version asks "does this shell still offer what we call", not "does the
+# shadow land on the right pixel". Every leg that captures a screenshot sits this one out.
+SMOKE="${WN_E2E_SMOKE:-0}"
+
 if [[ "$SCALE_ONLY" != "1" ]]; then
 # 3. Every member we call must be callable on the shell we are testing, with the shape the code
 # assumes. Public headers prove a declaration exists, not that GJS can reach it: out-arguments,
@@ -938,6 +943,7 @@ echo ">> Vertically maximized (tiled) resize band verified: band attached on rea
 
 fi # end !SCALE_ONLY before tiled ring pixel check
 
+if [[ "$SMOKE" != "1" ]]; then
 # The ring is 15% of the theme colour over whatever is behind it, and that is the whole of the tiled
 # style - a style-field assertion cannot see whether it renders at all. The wallpaper is unknowable,
 # so the check is relative: it holds for any backdrop, and accepts either theme colour.
@@ -1121,6 +1127,10 @@ shell_eval '
 })()
 ' >/dev/null
 
+else
+    not_applicable "the tiled and scaled ring is a screenshot measurement; the full run measures the pixels"
+fi
+
 if [[ "$SCALE_ONLY" == "1" ]]; then
     shell_eval 'for (const a of global.get_window_actors()) a.meta_window?.delete(global.get_current_time());' >/dev/null 2>&1 || true
     kill "${SCALE_RING_PID:-}" 2>/dev/null || true
@@ -1300,6 +1310,7 @@ echo ">> Unmaximized state verified: resize band restored on all sides."
 
 fi # end !SCALE_ONLY before (c2)
 
+if [[ "$SMOKE" != "1" ]]; then
 # (c2) Subpixel phase straight edge check:
 # Under fractional scales, a client-decorated GTK3 CSD window dragged across
 # continuous device subpixel phases over a white backdrop must maintain clean, monotonic
@@ -1539,6 +1550,10 @@ if [[ "$EDGE_PHASE_CHECK" -ne 1 ]]; then
     exit 1
 fi
 echo ">> Subpixel phase straight edge & corner verified: smooth monotonic transition across all 4 phases."
+
+else
+    not_applicable "the subpixel phase leg is a screenshot measurement; the full run measures the pixels"
+fi
 
 if [[ "$SCALE_ONLY" == "1" ]]; then
     "$DEV" app python3 "$ROOT/tools/e2e-client.py" --decorated --title "Window Nativizer E2E Declared" --hold 40000 >/dev/null 2>&1 &
@@ -1886,6 +1901,10 @@ echo ">> Sticky window verified: every preview shadowed, surface container at op
 
 fi # end !SCALE_ONLY before (f2)
 
+# Set before the leg is guarded, because a summary that still runs reads it.
+OVERVIEW_NATIVE_NOTE=""
+
+if [[ "$SMOKE" != "1" ]]; then
 # (f2) The suite passed with the square-in-overview regression because it never looked at a
 # pixel: opacity 254 only proves *a* mask was installed, not that the mask rounds the body. The
 # check now measures the preview's corner coverage against the two things the user can compare it
@@ -2097,6 +2116,10 @@ for i in $(seq 1 40); do
     [ "$left" = "0" ] && break
     sleep 0.25
 done
+
+else
+    not_applicable "the preview corner coverage leg is a screenshot measurement; the full run measures the pixels"
+fi
 
 if [[ "$SCALE_ONLY" != "1" ]]; then
 
@@ -3370,7 +3393,9 @@ summary "Extension Reload: PASSED (band dropped on disable, rebuilt on enable)"
 summary "Overview Clip Mode: PASSED (clip suspended, shaped-texture mask + preview shadow in overview, restored on desktop; preview corner cut, reproducing the desktop${OVERVIEW_NATIVE_NOTE})"
 summary "Close Shadow Actor Sync: $CLOSE_SYNC_RESULT"
 summary "Partial & Full Maximize: PASSED (band attached while tiled, dropped when fully maximized, restored after)"
+if [[ "$SMOKE" != "1" ]]; then
 summary "Subpixel Phase Straight Edge & Corner Monotonicity: PASSED (zero dark edge or corner artifacts across fractional phases)"
+fi
 summary "Libadwaita client left alone: $LIBNATIVE_RESULT"
 summary "Transient Popup Rejection (Layer 1 & 2): PASSED (unmanaged popup ignored, 0 unnecessary reconciles)"
 summary "Reload Stress (5 cycles): PASSED (no leaked actors, window tracked once per cycle)"
