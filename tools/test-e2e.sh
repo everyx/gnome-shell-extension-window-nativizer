@@ -73,6 +73,13 @@ SESSION_STARTED=0
 
 cleanup() {
     echo ">> [test-e2e] Cleaning up test environment..."
+    # Restore the session's own animation decision if a leg overrode it: a leg that exits early skips
+    # its own restore, and with WN_SESSION_KEEP=1 the session outlives the run that changed it.
+    if [[ -n "${FORCED_ANIMATIONS_BEFORE:-}" ]]; then
+        shell_eval "(() => { global.force_animations = ${FORCED_ANIMATIONS_BEFORE}; return 'ok'; })()" \
+            >/dev/null 2>&1 || true
+        FORCED_ANIMATIONS_BEFORE=""
+    fi
     rm -f "$PICK_REPLY"
     stop_owned_session
 }
@@ -499,70 +506,82 @@ BLEND_RESULT="$(shell_eval "
     // otherwise be told that its snapping - which is upstream's own behaviour with animations off -
     // is a defect.
     const animationsSetting = new Gio.Settings({schema_id: 'org.gnome.desktop.interface'});
-    animationsSetting.set_boolean('enable-animations', true);
-    for (let i = 0; i < 40 && !St.Settings.get().enable_animations; i++)
-        await sleep(25);
+    // What the session decided before this leg asked for anything, so the restore below puts that
+    // back rather than the value the leg itself wrote.
+    const foundAnimations = animationsSetting.get_boolean('enable-animations');
+    // A software-rendered session inhibits St's animations whatever the key says, so ask for the
+    // override as well - the same lever the close-fade leg uses. It is handed back before the
+    // animations-off half below, because the key cannot win against it.
+    const foundForce = Boolean(global.force_animations);
+    try {
+        animationsSetting.set_boolean('enable-animations', true);
+        global.force_animations = true;
+        for (let i = 0; i < 40 && !St.Settings.get().enable_animations; i++)
+            await sleep(25);
 
-    // A shell that will not report animations on cannot exercise a blend at all, and saying so is the
-    // only honest outcome: the alternative is to fail a line for snapping, which is what it should do
-    // with animations off.
-    if (!St.Settings.get().enable_animations)
-        return JSON.stringify({blendUnavailable: true, animations: false,
+        // A shell that will not report animations on cannot exercise a blend at all, and saying so is the
+        // only honest outcome: the alternative is to fail a line for snapping, which is what it should do
+        // with animations off.
+        if (!St.Settings.get().enable_animations)
+            return JSON.stringify({blendUnavailable: true, animations: false,
+                decorated: tracked.length, windows: global.get_window_actors().length});
+
+        // Start from the focused state, or the first activation below changes nothing.
+        if (alive(target))
+            target.activate(global.get_current_time());
+        await sleep(150);
+
+        // Whether the target was focused to begin with: a shell that did not take the activation has
+        // nothing to fade when focus is handed on, and that is not the shadow's failure.
+        const focusedBeforeHandoff = Boolean(target.appears_focused);
+        // Whether the shadow was given a different style to blend towards at all: a fade that never
+        // starts because the style never changed is a reconcile that did not run, not a blend that did
+        // not animate.
+        const styleKeyBeforeHandoff = liveTargetShadow().style?.key ?? null;
+        const animateBeforeHandoff = liveTargetShadow().style?.animate ?? null;
+
+        if (alive(other))
+            other.activate(global.get_current_time());
+        await sleep(50);
+        const fadeStarted = liveTargetShadow().isFading;
+        const focusedAfterHandoff = Boolean(target.appears_focused);
+        let fadeSettled = false;
+        for (let i = 0; i < 60 && !fadeSettled; i++) {
+            await sleep(25);
+            fadeSettled = settledNow();
+        }
+
+        if (alive(target))
+            target.activate(global.get_current_time());
+        await sleep(50);
+        const snapped = settledNow();
+        const focusIn = {focused: target.appears_focused, outgoing: liveTargetShadow().isFading,
+            progress: liveTargetShadow().progress};
+
+        // With animations off, GTK hands a CSS transition no frame clock, so upstream snaps in both
+        // directions - losing focus must then start no blend at all. Both levers go off for this half:
+        // the key through dconf (so wait for the shell to see it, rather than a fixed delay) and the
+        // override cleared, because an override left on would keep animations running and turn this
+        // half into a false positive. `finally` restores what the leg found.
+        global.force_animations = false;
+        animationsSetting.set_boolean('enable-animations', false);
+        for (let i = 0; i < 40 && St.Settings.get().enable_animations; i++)
+            await sleep(25);
+
+        if (alive(other))
+            other.activate(global.get_current_time());
+        await sleep(250);
+        const animationsOffStarted = liveTargetShadow().isFading;
+        const animationsOffSettled = settledNow();
+
+        return JSON.stringify({fadeStarted, fadeSettled, snapped, focusIn, focusedBeforeHandoff,
+            styleKeyBeforeHandoff, animateBeforeHandoff, focusedAfterHandoff,
+            animationsOffStarted, animationsOffSettled,
             decorated: tracked.length, windows: global.get_window_actors().length});
-
-    // Start from the focused state, or the first activation below changes nothing.
-    if (alive(target))
-        target.activate(global.get_current_time());
-    await sleep(150);
-
-    // Whether the target was focused to begin with: a shell that did not take the activation has
-    // nothing to fade when focus is handed on, and that is not the shadow's failure.
-    const focusedBeforeHandoff = Boolean(target.appears_focused);
-    // Whether the shadow was given a different style to blend towards at all: a fade that never
-    // starts because the style never changed is a reconcile that did not run, not a blend that did
-    // not animate.
-    const styleKeyBeforeHandoff = liveTargetShadow().style?.key ?? null;
-    const animateBeforeHandoff = liveTargetShadow().style?.animate ?? null;
-
-    if (alive(other))
-        other.activate(global.get_current_time());
-    await sleep(50);
-    const fadeStarted = liveTargetShadow().isFading;
-    const focusedAfterHandoff = Boolean(target.appears_focused);
-    let fadeSettled = false;
-    for (let i = 0; i < 60 && !fadeSettled; i++) {
-        await sleep(25);
-        fadeSettled = settledNow();
+    } finally {
+        global.force_animations = foundForce;
+        animationsSetting.set_boolean('enable-animations', foundAnimations);
     }
-
-    if (alive(target))
-        target.activate(global.get_current_time());
-    await sleep(50);
-    const snapped = settledNow();
-    const focusIn = {focused: target.appears_focused, outgoing: liveTargetShadow().isFading,
-        progress: liveTargetShadow().progress};
-
-    // With animations off, GTK hands a CSS transition no frame clock, so upstream snaps in both
-    // directions - losing focus must then start no blend at all. The setting reaches the shell
-    // through dconf, so wait for the shell to see it rather than for a fixed delay.
-    const iface = new Gio.Settings({schema_id: 'org.gnome.desktop.interface'});
-    const wasAnimations = iface.get_boolean('enable-animations');
-    iface.set_boolean('enable-animations', false);
-    for (let i = 0; i < 40 && St.Settings.get().enable_animations; i++)
-        await sleep(25);
-
-    if (alive(other))
-        other.activate(global.get_current_time());
-    await sleep(250);
-    const animationsOffStarted = liveTargetShadow().isFading;
-    const animationsOffSettled = settledNow();
-
-    iface.set_boolean('enable-animations', wasAnimations);
-
-    return JSON.stringify({fadeStarted, fadeSettled, snapped, focusIn, focusedBeforeHandoff,
-        styleKeyBeforeHandoff, animateBeforeHandoff, focusedAfterHandoff,
-        animationsOffStarted, animationsOffSettled,
-        decorated: tracked.length, windows: global.get_window_actors().length});
 })()
 ")"
 pkill -f "probe-window[.]js" 2>/dev/null || true
@@ -2046,6 +2065,25 @@ if [[ "$SCALE_ONLY" != "1" ]]; then
 
 # (g) Verify shadow actor opacity synchronization during window close animation
 echo ">> [test-e2e] Verifying shadow actor opacity synchronization during window close animation..."
+# A software-rendered session reports itself animation-hostile: `AnimationsSettings` inhibits St's
+# animations when the backend is not hardware accelerated, so the close has no frames to sample and the
+# check can only report NOT APPLICABLE - which is what CI did. `global.force_animations` overrides that
+# decision, and the shell re-reads it on notify, so this leg forces it for its own duration and puts it
+# back, leaving every other leg's timing alone.
+FORCED_ANIMATIONS="$(shell_eval '
+(() => {
+    const before = Boolean(global.force_animations);
+    global.force_animations = true;
+    return JSON.stringify({before, now: imports.gi.St.Settings.get().enable_animations});
+})()
+')"
+# The value the override replaced, kept for both the leg's own restore and cleanup's.
+FORCED_ANIMATIONS_BEFORE="$(printf '%s' "$FORCED_ANIMATIONS" | python3 -c '
+import json, re, sys
+match = re.search(r"\{.*\}", sys.stdin.read().replace("\\", ""), re.S)
+print("true" if match and json.loads(match.group(0)).get("before") else "false")
+')"
+echo ">> Forced animations for this leg: $FORCED_ANIMATIONS"
 # The hold is longer than the sampling loop needs, not shorter: on a slow machine the launch and the
 # shell_eval round trip can outlast a two-second window, and a window that closed before the first
 # sample is not the same finding as a shadow that did not fade.
@@ -2145,9 +2183,10 @@ case "$FADE_SAMPLES" in
         exit 1 ;;
 esac
 if [ "$FADE_ANIMATIONS" = "false" ]; then
-    # A session with animations off cannot fade the shadow, so there is nothing here to synchronise.
-    not_applicable "animations are off in this session (St.Settings.enable_animations), so no close fade exists to synchronise with"
-    CLOSE_SYNC_RESULT="NOT APPLICABLE (animations are off in this session)"
+    # The leg asked for animations a few lines up, so off here is the override not taking effect:
+    # a skip rather than a session that never had them, or it would go quiet again the day it broke.
+    cannot_run "global.force_animations was set for this leg and St still reports animations off, so there is no close fade to synchronise with"
+    CLOSE_SYNC_RESULT="CANNOT RUN (force_animations did not switch animations on)"
     wait "$SHADOW_FADE_CLIENT_PID" 2>/dev/null || true
 elif [ "$FADE_SAMPLES" -le 1 ]; then
     not_applicable "the window was gone before the first opacity sample here, so the shadow's close synchronisation cannot be observed"
@@ -2162,6 +2201,11 @@ else
     wait "$SHADOW_FADE_CLIENT_PID" 2>/dev/null || true
     echo ">> Shadow actor close sync verified: shadow opacity synchronized during window close."
 fi
+
+# Every other leg measured with the shell's own animation decision, so this one puts back exactly what
+# it found rather than assuming it was off.
+shell_eval "(() => { global.force_animations = ${FORCED_ANIMATIONS_BEFORE}; return 'ok'; })()" >/dev/null
+FORCED_ANIMATIONS_BEFORE=""
 
 # (h) A libadwaita client is the reference this whole extension copies: nothing of ours may land on
 # it. It is also the only end-to-end evidence for the skip side of the band criterion, which rests
@@ -3071,6 +3115,13 @@ noise = re.compile(
 mutter_color_state = re.compile(
     r"clutter_actor_set_color_state: assertion 'CLUTTER_IS_COLOR_STATE \(color_state\)' failed")
 
+# The shell deletes its own "extensions were disabled" marker file twice: a 60s timer removes it after a
+# successful start, and the shutdown handler removes it again - which throws when the file is already
+# gone. Only a session that outlives the timer reaches the second delete, which is every session this
+# suite runs. Upstream, not ours, and counted rather than swallowed.
+shell_shutdown_marker = re.compile(
+    r"JS ERROR: Gio.IOErrorEnum: Error removing file \S*gnome-shell-disable-extensions")
+
 # Upstream ibus-portal logs a warning on D-Bus daemon shutdown during test teardown:
 #   (ibus-portal:<pid>): GLib-GIO-WARNING **: ...: Error releasing name org.freedesktop.portal.IBus: The connection is closed
 # It occurs when `dev.sh stop` terminates the test D-Bus broker while ibus-portal is still running.
@@ -3148,6 +3199,7 @@ exempted_teardown = 0
 exempted_picker = 0
 exempted_band = 0
 exempted_services = 0
+exempted_marker = 0
 for idx, line in enumerate(lines, start=1):
     if teardown_fault.search(line):
         exempted_teardown += 1
@@ -3183,6 +3235,9 @@ for idx, line in enumerate(lines, start=1):
     if container_services.search(line):
         exempted_services += 1
         continue
+    if shell_shutdown_marker.search(line):
+        exempted_marker += 1
+        continue
     if glib_issue.search(line):
         offending.append(f"Line {idx}: {line.strip()}")
 
@@ -3215,6 +3270,8 @@ if exempted_mutter_ping:
     print(f">> {exempted_mutter_ping} known upstream Mutter ping line(s) exempted (see the note above the pattern).")
 if exempted_services:
     print(f">> {exempted_services} line(s) from desktop services a headless runner does not provide (see the note above the pattern).")
+if exempted_marker:
+    print(f">> {exempted_marker} upstream shell line(s) for its own marker file deleted twice (see the note above the pattern).")
 print(f">> {exempted_teardown + exempted_picker + exempted_band} injected-fault line(s) exempted (the fault-injection cases assert the counts).")
 print(">> [PASS] ZERO unexpected Warnings, Errors, or Criticals detected.")
 PYEOF
