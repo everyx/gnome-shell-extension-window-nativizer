@@ -61,7 +61,7 @@ if not os.environ.get("WN_SESSION_LOCK_HELD"):
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import shell_eval
 from shell_eval import wait_for
-from session_env import KEEP_ENV, ensure_session, session, session_env
+from session_env import KEEP_ENV, STATE_DIR, ensure_session, session, session_env
 from shot_profile import (
     CORNERS,
     CORNER_RAYS,
@@ -78,7 +78,6 @@ from shot_profile import (
 )
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-STATE_DIR = "/tmp/window-nativizer-dev"
 SHOT_PATH = os.path.join(STATE_DIR, "shot_benchmark.png")
 
 # The standard is what this measurement supports, in gray levels, and not a number carried over from

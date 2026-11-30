@@ -204,8 +204,8 @@ jobs:
           path: |
             /tmp/window-nativizer-dev/*.log
             /tmp/window-nativizer-dev/*.txt
-            /tmp/window-nativizer-clip-tangent.png
-            /tmp/window-nativizer-flat-border/*.png
+            /tmp/window-nativizer-dev/*.png
+            /tmp/window-nativizer-dev/flat-border/*.png
 
   pack:
     name: Extension Package Build

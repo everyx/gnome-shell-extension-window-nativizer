@@ -15,7 +15,7 @@ import subprocess
 from PIL import Image, ImageDraw, ImageFont
 import numpy as np
 
-from session_env import ensure_session, session, session_env
+from session_env import STATE_DIR, ensure_session, session, session_env
 
 # The nested session is one shared resource; queue behind anyone already driving it instead of
 # letting two runs corrupt each other's session. The helper re-execs this script with
@@ -25,7 +25,6 @@ if not os.environ.get("WN_SESSION_LOCK_HELD"):
     os.execv(_HELPER, [_HELPER, os.path.abspath(__file__), *sys.argv[1:]])
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-STATE_DIR = "/tmp/window-nativizer-dev"
 PREVIEW_OUTPUT = os.path.join(ROOT, "assets", "preview.webp")
 CLIENT_SCRIPT = os.path.join(ROOT, "tools", "preview-client.py")
 BACKDROP_SCRIPT = os.path.join(ROOT, "tools", "backdrop.py")

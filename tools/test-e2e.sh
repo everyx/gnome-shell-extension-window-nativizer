@@ -14,7 +14,7 @@ if [ -z "${WN_SESSION_LOCK_HELD:-}" ]; then
 fi
 DEV="$ROOT/tools/dev.sh"
 UUID="$(python3 -c "import json; print(json.load(open('$ROOT/src/metadata.json'))['uuid'])")"
-STATE_DIR="/tmp/window-nativizer-dev"
+STATE_DIR="${WN_STATE_DIR:-/tmp/window-nativizer-dev}"
 PIDFILE="$STATE_DIR/shell.pid"
 LOG="$STATE_DIR/shell.log"
 PICK_REPLY="$STATE_DIR/pick-reply.txt"
@@ -939,10 +939,10 @@ RING_PIXEL="$(shell_eval '
 # to choose.
 RING_MATCHED=0
 for _ in $(seq 1 20); do
-    rm -f /tmp/window-nativizer-ring.png
+    rm -f "$STATE_DIR/ring.png"
     gdbus call --address "$RING_BUS" --dest org.gnome.Shell --object-path /org/gnome/Shell/Screenshot \
-        --method org.gnome.Shell.Screenshot.Screenshot false false /tmp/window-nativizer-ring.png >/dev/null 2>&1
-    if PYTHONPATH="$ROOT/tools" python3 - "$RING_PIXEL" <<'PYEOF'
+        --method org.gnome.Shell.Screenshot.Screenshot false false "$STATE_DIR/ring.png" >/dev/null 2>&1
+    if PYTHONPATH="$ROOT/tools" python3 - "$RING_PIXEL" "$STATE_DIR/ring.png" <<'PYEOF'
 import sys
 from shot_profile import parse_reply, load_rgb, alpha_over
 
@@ -951,7 +951,7 @@ try:
     g = parse_reply(reply)
 except ValueError:
     sys.exit(f"no geometry in reply: {reply!r}")
-im = load_rgb('/tmp/window-nativizer-ring.png')
+im = load_rgb(sys.argv[2])
 x, y = g['left'], g['y']
 s = g.get('scale', 1.0)
 backdrop = im.getpixel((x - 8, y))
@@ -1025,9 +1025,9 @@ for _ in $(seq 1 20); do
             actorX: winActor.x, frameX: f.x});
     })()
     ')"
-    rm -f /tmp/window-nativizer-scaled-ring.png
+    rm -f "$STATE_DIR/scaled-ring.png"
     gdbus call --address "$RING_BUS" --dest org.gnome.Shell --object-path /org/gnome/Shell/Screenshot \
-        --method org.gnome.Shell.Screenshot.Screenshot false false /tmp/window-nativizer-scaled-ring.png >/dev/null 2>&1
+        --method org.gnome.Shell.Screenshot.Screenshot false false "$STATE_DIR/scaled-ring.png" >/dev/null 2>&1
     # Read the transform back after the screenshot: a scale that did not survive the frame would make
     # the column check pass for the wrong reason, because scale 1 puts the cutout there too.
     SCALED_RING_STATE="$(shell_eval '
@@ -1048,7 +1048,7 @@ for _ in $(seq 1 20); do
         });
     })()
     ')"
-    if PYTHONPATH="$ROOT/tools" python3 - "$SCALED_RING_STATE" <<'PYEOF'
+    if PYTHONPATH="$ROOT/tools" python3 - "$SCALED_RING_STATE" "$STATE_DIR/scaled-ring.png" <<'PYEOF'
 import sys
 from shot_profile import parse_reply, load_rgb
 
@@ -1062,7 +1062,7 @@ if "error" in g:
 scale = g['scaleX']
 if abs(scale - 1.3333) > 1e-3:
     sys.exit(f"window actor scale did not survive the screenshot frame: scale_x={scale}")
-im = load_rgb('/tmp/window-nativizer-scaled-ring.png')
+im = load_rgb(sys.argv[2])
 x, y = g['left'], g['y']
 # A clean reference well beyond SHADOW_PAD's reach at this display scale, so a cutout displaced by
 # the pad cannot move the reference with it.
@@ -1365,10 +1365,10 @@ for test_x in 240 241 242 243; do
     # (x 900..903) sit side by side, so a single screenshot holds both windows. Two
     # back-to-back shots could even straddle a repaint and disagree with each other;
     # one frame cannot.
-    rm -f /tmp/window-nativizer-phase.png
+    rm -f "$STATE_DIR/phase.png"
     gdbus call --address "$EDGE_PHASE_BUS" --dest org.gnome.Shell --object-path /org/gnome/Shell/Screenshot \
-        --method org.gnome.Shell.Screenshot.Screenshot false false /tmp/window-nativizer-phase.png >/dev/null 2>&1
-    if ! PYTHONPATH="$ROOT/tools" python3 - "$PHASE_POS" "$test_x" "$RED_POS" <<'PYEOF'
+        --method org.gnome.Shell.Screenshot.Screenshot false false "$STATE_DIR/phase.png" >/dev/null 2>&1
+    if ! PYTHONPATH="$ROOT/tools" python3 - "$PHASE_POS" "$test_x" "$RED_POS" "$STATE_DIR/phase.png" <<'PYEOF'
 import math, sys
 from shot_profile import parse_reply, load_rgb, run_samples
 
@@ -1385,8 +1385,8 @@ except ValueError:
     sys.exit("invalid red position")
 if "error" in red:
     sys.exit(f"red target error: {red}")
-im = load_rgb('/tmp/window-nativizer-phase.png')
-rim = load_rgb('/tmp/window-nativizer-phase.png')  # same frame as im: both windows share the shot
+im = load_rgb(sys.argv[4])
+rim = load_rgb(sys.argv[4])  # same frame as im: both windows share the shot
 s = pos.get('scale', 1.0)
 cx, cy = pos['left'], pos['top']
 
@@ -1875,7 +1875,7 @@ if echo "$OVERVIEW_DESK_GEOM" | grep -q 'error'; then
     echo "!! The declared window was not on the desktop for the overview corner check: $OVERVIEW_DESK_GEOM"
     exit 1
 fi
-OVERVIEW_DESKTOP_SHOT="/tmp/window-nativizer-overview-desktop.png"
+OVERVIEW_DESKTOP_SHOT="$STATE_DIR/overview-desktop.png"
 rm -f "$OVERVIEW_DESKTOP_SHOT"
 OVERVIEW_BUS="$(get_dbus_bus)"
 gdbus call --address "$OVERVIEW_BUS" --dest org.gnome.Shell --object-path /org/gnome/Shell/Screenshot \
@@ -1943,7 +1943,7 @@ if echo "$OVERVIEW_BOX" | grep -q 'error'; then
     echo "!! Overview preview boxes were not readable: $OVERVIEW_BOX"
     exit 1
 fi
-OVERVIEW_SHOT="/tmp/window-nativizer-overview.png"
+OVERVIEW_SHOT="$STATE_DIR/overview.png"
 rm -f "$OVERVIEW_SHOT"
 gdbus call --address "$OVERVIEW_BUS" --dest org.gnome.Shell --object-path /org/gnome/Shell/Screenshot \
     --method org.gnome.Shell.Screenshot.Screenshot false false "$OVERVIEW_SHOT" >/dev/null 2>&1
@@ -3115,13 +3115,6 @@ noise = re.compile(
 mutter_color_state = re.compile(
     r"clutter_actor_set_color_state: assertion 'CLUTTER_IS_COLOR_STATE \(color_state\)' failed")
 
-# The shell deletes its own "extensions were disabled" marker file twice: a 60s timer removes it after a
-# successful start, and the shutdown handler removes it again - which throws when the file is already
-# gone. Only a session that outlives the timer reaches the second delete, which is every session this
-# suite runs. Upstream, not ours, and counted rather than swallowed.
-shell_shutdown_marker = re.compile(
-    r"JS ERROR: Gio.IOErrorEnum: Error removing file \S*gnome-shell-disable-extensions")
-
 # Upstream ibus-portal logs a warning on D-Bus daemon shutdown during test teardown:
 #   (ibus-portal:<pid>): GLib-GIO-WARNING **: ...: Error releasing name org.freedesktop.portal.IBus: The connection is closed
 # It occurs when `dev.sh stop` terminates the test D-Bus broker while ibus-portal is still running.
@@ -3199,7 +3192,6 @@ exempted_teardown = 0
 exempted_picker = 0
 exempted_band = 0
 exempted_services = 0
-exempted_marker = 0
 for idx, line in enumerate(lines, start=1):
     if teardown_fault.search(line):
         exempted_teardown += 1
@@ -3235,9 +3227,6 @@ for idx, line in enumerate(lines, start=1):
     if container_services.search(line):
         exempted_services += 1
         continue
-    if shell_shutdown_marker.search(line):
-        exempted_marker += 1
-        continue
     if glib_issue.search(line):
         offending.append(f"Line {idx}: {line.strip()}")
 
@@ -3270,8 +3259,6 @@ if exempted_mutter_ping:
     print(f">> {exempted_mutter_ping} known upstream Mutter ping line(s) exempted (see the note above the pattern).")
 if exempted_services:
     print(f">> {exempted_services} line(s) from desktop services a headless runner does not provide (see the note above the pattern).")
-if exempted_marker:
-    print(f">> {exempted_marker} upstream shell line(s) for its own marker file deleted twice (see the note above the pattern).")
 print(f">> {exempted_teardown + exempted_picker + exempted_band} injected-fault line(s) exempted (the fault-injection cases assert the counts).")
 print(">> [PASS] ZERO unexpected Warnings, Errors, or Criticals detected.")
 PYEOF

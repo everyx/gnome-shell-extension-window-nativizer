@@ -48,11 +48,10 @@ if not os.environ.get("WN_SESSION_LOCK_HELD"):
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import shell_eval  # noqa: E402
-from session_env import ensure_session, session, session_env  # noqa: E402
+from session_env import STATE_DIR, ensure_session, session, session_env  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-STATE_DIR = "/tmp/window-nativizer-dev"
-SHOT = "/tmp/window-nativizer-clip-tangent.png"
+SHOT = os.path.join(STATE_DIR, "clip-tangent.png")
 
 SUBJECT = (300, 96, 441, 281)
 
