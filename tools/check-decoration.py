@@ -45,6 +45,7 @@ Usage:
 """
 
 import sys
+import json
 import os
 import re
 import time
@@ -159,6 +160,75 @@ def launch(env, name, extra_env, size=(SUBJECT_WIDTH, SUBJECT_HEIGHT)):
 FOCUS_HOLDER = {"x": 20, "y": 20, "width": 120, "height": 80}
 
 
+def wait_for_launch(env, timeout=8.0):
+    """The five clients have to be mapped, and the backdrop maximized, before anything is placed.
+
+    Polled rather than slept: a mapped actor is not a painted window, but the backdrop's own maximize is
+    the last thing the layout waits for, and it is the observable the profile depends on - the subjects
+    are measured against that backdrop, so placing them before it covers the screen measures the next
+    frame, not this one.
+    """
+    js = """
+    (() => {
+        const ids = ["dev.windownativizer.backdrop", "dev.windownativizer.focus",
+            "dev.windownativizer.native", "dev.windownativizer.declared", "dev.windownativizer.bare"];
+        const windows = global.get_window_actors().map(a => a.meta_window);
+        // An actor with no frame is a client that has not laid itself out yet, and placing it writes a
+        // 0x0 rect that the profile then anchors on - which is one of the ways this check drifted.
+        const placed = w => (w?.get_frame_rect?.().width ?? 0) > 0;
+        const mapped = ids.filter(id => windows.some(w => w?.get_gtk_application_id?.() === id && placed(w))).length;
+        const backdrop = windows.find(w => w?.get_gtk_application_id?.() === "dev.windownativizer.backdrop");
+        return JSON.stringify({mapped, maximized: Boolean(backdrop?.is_maximized?.())});
+    })()
+    """
+    seen = {}
+
+    def ready():
+        match = re.search(r"mapped[\\\"':]+\s*(\d+)", eval_js(js, env))
+        seen["mapped"] = int(match.group(1)) if match else None
+        seen["maximized"] = '"maximized":true' in eval_js(js, env).replace("\\", "")
+        return seen["mapped"] == 5 and seen["maximized"]
+
+    if not wait_for(ready, timeout=timeout, interval=0.05):
+        raise RuntimeError(f"expected five clients and a maximized backdrop, the shell reports {seen}")
+
+
+def wait_for_still_frames(env, timeout=5.0):
+    """The subjects' frames have to stop changing before a frame is captured.
+
+    The profiles are anchored to the rects `place_subjects` reports, and the failure this replaces was a
+    window that moved between two captures - "the same window reads 28 gray levels apart between two
+    frames, so the machine moved". Two consecutive identical reads are that claim, and they do not need
+    to know what the geometry should be.
+    """
+    js = """
+    (() => {
+        const ids = ["dev.windownativizer.native", "dev.windownativizer.declared",
+            "dev.windownativizer.bare"];
+        const out = {};
+        for (const id of ids) {
+            const w = global.get_window_actors().map(a => a.meta_window)
+                .find(x => x?.get_gtk_application_id?.() === id);
+            const f = w?.get_frame_rect?.();
+            out[id] = f ? [f.x, f.y, f.width, f.height] : null;
+        }
+        return JSON.stringify(out);
+    })()
+    """
+    seen = {"previous": None, "stable": 0}
+
+    def still():
+        match = re.search(r"\{.*\}", eval_js(js, env).replace("\\", ""), re.S)
+        frames = json.loads(match.group(0)) if match else {}
+        if frames and all(frames.values()):
+            seen["stable"] = seen["stable"] + 1 if frames == seen["previous"] else 1
+            seen["previous"] = frames
+        return seen["stable"] >= 2
+
+    if not wait_for(still, timeout=timeout, interval=0.1):
+        raise RuntimeError(f"the subjects kept moving: {seen.get('previous')}")
+
+
 def place_subjects(env):
     """Puts the subjects where the layout says, leaves the focus on the holder, and reports where each
     subject's frame rect ended up - that rectangle is what the profiles are anchored to.
@@ -220,20 +290,33 @@ def wait_for_decoration(env):
             .map(a => a.meta_window)
             .filter(w => w && ours.includes(w.get_gtk_application_id?.() ?? ""))
             .filter(w => manager?.stateView(w)?.hasShadow === true);
-        return JSON.stringify({ decorated: decorated.length });
+        // A shadow actor that exists is not a shadow that is drawn: it is added before its fade and
+        // before the first bake, so a frame taken now reads a window whose edge has nothing behind it.
+        const actors = global.get_window_actors().filter(a =>
+            ours.includes(a.meta_window?.get_gtk_application_id?.() ?? ""));
+        const fading = actors.flatMap(a => a.get_children())
+            .flatMap(c => c.get_children ? [c, ...c.get_children()] : [c])
+            .filter(c => typeof c.isSettled === "boolean" && !c.isSettled).length;
+        return JSON.stringify({ decorated: decorated.length, fading });
     })()
     """
-    seen = {}
+    seen = {"count": None, "fading": None, "stable": 0}
 
     def decorated_two():
-        # The reply is a GVariant string with its own quotes escaped, so the number is read out of it
+        # The reply is a GVariant string with its own quotes escaped, so the numbers are read out of it
         # rather than matched against JSON text.
-        match = re.search(r"decorated[\\\"':]+\s*(\d+)", eval_js(js, env))
-        seen["count"] = int(match.group(1)) if match else None
-        return seen["count"] == 2
+        reply = eval_js(js, env)
+        count = re.search(r"decorated[\\\"':]+\s*(\d+)", reply)
+        fading = re.search(r"fading[\\\"':]+\s*(\d+)", reply)
+        seen["count"] = int(count.group(1)) if count else None
+        seen["fading"] = int(fading.group(1)) if fading else None
+        settled = seen["count"] == 2 and seen["fading"] == 0
+        seen["stable"] = seen["stable"] + 1 if settled else 0
+        return seen["stable"] >= 2
 
     if not wait_for(decorated_two, timeout=10.0, interval=0.25):
-        raise RuntimeError(f"expected both subjects decorated, the shell reports {seen.get('count')} of 2")
+        raise RuntimeError(f"expected both subjects decorated and at rest, the shell reports "
+                           f"{seen.get('count')} of 2 decorated, {seen.get('fading')} fading")
 
 
 SIDES = ("top", "bottom", "left", "right")
@@ -307,15 +390,14 @@ def measure(env):
     time.sleep(0.5)
 
     launch(env, "backdrop", ["WINDOW_NATIVIZER_BACKDROP=1"])
-    time.sleep(1.5)
     launch(env, "focus", [], size=(FOCUS_HOLDER["width"], FOCUS_HOLDER["height"]))
     launch(env, "native", ["WINDOW_NATIVIZER_MODE=native"])
     launch(env, "declared", ["WINDOW_NATIVIZER_DECORATED=1"])
     launch(env, "bare", [])
-    time.sleep(2.0)
+    wait_for_launch(env)
 
     print(">> Placing the subjects:", place_subjects(env).strip())
-    time.sleep(1.0)
+    wait_for_still_frames(env)
     wait_for_decoration(env)
 
     # One frame per focus, because a frame cannot hold two focused windows. The backdrop transition is
