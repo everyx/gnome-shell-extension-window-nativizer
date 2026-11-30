@@ -2645,6 +2645,69 @@ if ! check_fields "$FAULT_STATE" '{"threw": false, "windows": 0, "subscriptions"
 fi
 echo ">> Throwing window: teardown completed, nothing left behind, extension re-enabled."
 
+# A band whose own teardown throws: it has to leave the window group anyway. Its four strips are the
+# only reactive actors this extension adds to the window group, so a band stranded there keeps taking
+# clicks for the rest of the session with nothing referencing it - and after the sweep by type name was
+# removed, nothing else would ever find it. The ordering that prevents this (unparent before the calls
+# that can throw) has no unit spec, because `St.Widget` subclasses cannot be loaded by the runner.
+echo ">> [test-e2e] Band teardown fault injection: a band that throws on the way out..."
+"$DEV" app gjs "$ROOT/tools/probe-window.js" >/dev/null 2>&1 &
+BAND_FAULT_PID=$!
+BAND_READY=0
+for _ in $(seq 1 60); do
+    if [ "$(shell_eval '(() => global.get_window_actors().some(a => Boolean(bandFor(a))) ? 1 : 0)()' | grep -o '[01]' | head -1 || echo 0)" = "1" ]; then
+        BAND_READY=1
+        break
+    fi
+    sleep 0.1
+done
+if [ "$BAND_READY" -ne 1 ]; then
+    echo "!! Timeout waiting for a window with a resize band"
+    kill "$BAND_FAULT_PID" 2>/dev/null || true
+    exit 1
+fi
+
+BAND_FAULT_STATE="$(shell_eval '
+(async () => {
+    const Main = await import("resource:///org/gnome/shell/ui/main.js");
+    const ext = Main.extensionManager.lookup("'"$UUID"'")?.stateObj;
+    if (!ext) return JSON.stringify({error: "no extension"});
+    const actor = global.get_window_actors().find(a => bandFor(a)) ?? null;
+    const band = actor ? bandFor(actor) : null;
+    if (!band) return JSON.stringify({error: "no band"});
+    // The first unbind throws: that is the call that used to run before remove_child.
+    band._visibleBinding = {unbind() { throw new Error("injected band fault"); }};
+    let threw = false;
+    try {
+        ext.disable();
+    } catch {
+        threw = true;
+    }
+    const state = {
+        threw,
+        bands: bandActors().length,
+        shadows: shadowActors().length,
+        actors: global.get_window_actors().length,
+    };
+    ext.enable();
+    state.reEnabled = Main.extensionManager.lookup("'"$UUID"'")?.stateObj?._manager !== null &&
+        Main.extensionManager.lookup("'"$UUID"'")?.stateObj?._manager !== undefined;
+    return JSON.stringify(state);
+})()
+')"
+if ! check_fields "$BAND_FAULT_STATE" '{"threw": false, "bands": 0, "shadows": 0, "reEnabled": true}'; then
+    echo "!! A throwing band survived disable, or took the teardown down with it: $BAND_FAULT_STATE"
+    kill "$BAND_FAULT_PID" 2>/dev/null || true
+    exit 1
+fi
+kill "$BAND_FAULT_PID" 2>/dev/null || true
+pkill -f "probe-window[.]js" 2>/dev/null || true
+for _ in $(seq 1 40); do
+    [ "$(shell_eval 'global.get_window_actors().length' | grep -o '[0-9]\+' || echo 0)" -eq 0 ] && break
+    sleep 0.1
+done
+echo ">> Throwing band: left the window group, the rest of the teardown ran, extension re-enabled."
+
 # Many windows over several rounds, Wayland and X11 mixed, with a resize/maximize storm between.
 # A leak that is per-window or per-reconcile only shows once the count exceeds one; the state
 # has to return to empty every round and not grow across rounds.
@@ -3051,6 +3114,11 @@ teardown_fault = re.compile(
 picker_fault = re.compile(
     r"window-nativizer\] Failed to start the window picker")
 
+# The band fault-injection case makes one band's `unbind` throw, so exactly one of these is expected,
+# with the same count assertion as the other two.
+band_fault = re.compile(
+    r"window-nativizer\] Failed to destroy a resize band")
+
 # A headless runner has the shell but not the desktop services a session normally provides, and the
 # shell says so at startup: no logind (so no suspend inhibit, no user proxy, no state machine), no
 # colord, no accountsservice user record, and no gnome-settings-daemon. None of it is about this
@@ -3078,6 +3146,7 @@ exempted_gjs_introspection = 0
 exempted_mutter_ping = 0
 exempted_teardown = 0
 exempted_picker = 0
+exempted_band = 0
 exempted_services = 0
 for idx, line in enumerate(lines, start=1):
     if teardown_fault.search(line):
@@ -3085,6 +3154,9 @@ for idx, line in enumerate(lines, start=1):
         continue
     if picker_fault.search(line):
         exempted_picker += 1
+        continue
+    if band_fault.search(line):
+        exempted_band += 1
         continue
     # An extension error is checked before the noise bag: a genuine window-nativizer line whose
     # payload happens to contain e.g. "gnome-calculator" or "secrets" must not be swallowed.
@@ -3124,7 +3196,7 @@ if offending:
 
 # Each injected fault is expected to produce its own exact number of lines: a case that did not run,
 # and one that logged more than it provokes, both fail.
-expected_faults = (("teardown", exempted_teardown, 0), ("picker", exempted_picker, 0)) if scale_only else (("teardown", exempted_teardown, 1), ("picker", exempted_picker, 2))
+expected_faults = (("teardown", exempted_teardown, 0), ("picker", exempted_picker, 0), ("band", exempted_band, 0)) if scale_only else (("teardown", exempted_teardown, 1), ("picker", exempted_picker, 2), ("band", exempted_band, 1))
 for name, got, want in expected_faults:
     if got != want:
         print(f"!! [FAIL] Expected exactly {want} line(s) from the injected {name} fault, found "
@@ -3143,7 +3215,7 @@ if exempted_mutter_ping:
     print(f">> {exempted_mutter_ping} known upstream Mutter ping line(s) exempted (see the note above the pattern).")
 if exempted_services:
     print(f">> {exempted_services} line(s) from desktop services a headless runner does not provide (see the note above the pattern).")
-print(f">> {exempted_teardown + exempted_picker} injected-fault line(s) exempted (the fault-injection cases assert the counts).")
+print(f">> {exempted_teardown + exempted_picker + exempted_band} injected-fault line(s) exempted (the fault-injection cases assert the counts).")
 print(">> [PASS] ZERO unexpected Warnings, Errors, or Criticals detected.")
 PYEOF
 
@@ -3183,6 +3255,7 @@ summary "Transient Popup Rejection (Layer 1 & 2): PASSED (unmanaged popup ignore
 summary "Reload Stress (5 cycles): PASSED (no leaked actors, window tracked once per cycle)"
 summary "Signal-Handler Leak Probe ($LEAK_CYCLES cycles): PASSED (0 handlers survived disable)"
 summary "Teardown Fault Injection: PASSED (a throwing window did not abort disable())"
+summary "Band Fault Injection: PASSED (a band that threw on the way out still left the window group)"
 summary "Multi-Window Stress ($STRESS_ROUNDS rounds x $STRESS_WINDOWS windows): PASSED (returned to empty every round)"
 summary "Pick In Flight On Disable: PASSED (D-Bus invocation answered, no hang)"
 summary "Pick Failure Injection: PASSED (no overlay left, answered, not left BUSY)"
