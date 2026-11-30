@@ -3138,12 +3138,18 @@ log_path, scale_only = sys.argv[1], sys.argv[2] == "1"
 with open(log_path, "r", errors="ignore") as f:
     lines = f.readlines()
 
-# A GLib-GObject critical whose whole content is a pointer and a handler id: something disconnected a
-# handler twice. The message names neither the object's type nor us, so nothing here can say whose it is -
-# it appears once per session in the container and never on this machine, and CI is the only place it
-# shows up. Keyed to the text rather than to a source line (that is what the old `gsignal.c:2723` entry
-# did, and it would stop matching the moment GLib moved), and counted so it cannot grow quietly. Filed
-# as an issue: until the object is identified, exempting it by text with a count is the honest form.
+# A GLib-GObject critical reporting that an instance has no handler with the id being disconnected: the id
+# belongs to a different object. Here the object is not ours - a stack taken from the failing instance
+# names the type as mutter's MetaWaylandSurface. A text input's pending cursor rectangle is connected to
+# "pre-state-applied" on the surface that has focus, and meta_wayland_text_input_set_focus() moves to the
+# next surface without dropping it; the text input's destructor then disconnects that id from the new
+# surface, which never had it. Upstream fix, unreleased as of this writing:
+# https://gitlab.gnome.org/GNOME/mutter/-/merge_requests/5459 - delete this exemption when it lands.
+#
+# Counted, not merely printed, because the ceiling follows from mutter's shape: the compositor holds one
+# seat (a single `seat` field, and its own comment says Clutter is not multi-seat aware), a seat holds one
+# MetaWaylandTextInput, and a text input holds one pending cursor id - so one session can produce one of
+# these. A second seat would raise the ceiling; until there is one, a second line is different news.
 glib_double_disconnect = re.compile(
     r"gsignal\.c:\d+: instance '0x[0-9a-f]+' has no handler with id '\d+'")
 
@@ -3324,10 +3330,12 @@ if exempted_services:
 # A ceiling, not a report: one line is what the container produces, and a second is either upstream
 # behaving differently or a disconnect of ours, neither of which should pass silently (#272).
 if exempted_disconnect > 1:
-    print(f"!! [FAIL] {exempted_disconnect} GLib double-disconnect line(s); at most one is expected here (#272).")
+    print(f"!! [FAIL] {exempted_disconnect} GLib double-disconnect line(s); one seat holds at most one "
+          "pending cursor id, so a second one is not this.")
     sys.exit(1)
 if exempted_disconnect:
-    print(f">> {exempted_disconnect} GLib double-disconnect line(s) exempted by text, ceiling 1 (see the note above the pattern; the object is unidentified).")
+    print(f">> {exempted_disconnect} GLib double-disconnect line(s) exempted: mutter drops a pending cursor "
+          "rectangle on the wrong surface (see the note above the pattern).")
 print(f">> {exempted_teardown + exempted_picker + exempted_band} injected-fault line(s) exempted (the fault-injection cases assert the counts).")
 print(">> [PASS] ZERO unexpected Warnings, Errors, or Criticals detected.")
 PYEOF
