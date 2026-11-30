@@ -34,7 +34,10 @@ jobs:
       # The system dependencies live here, not in an apt step: installing gnome-shell took 84s, 72s
       # and 723s on three consecutive runs, and the variance was the network. ci-image.yml builds it.
       image: ${{ needs.image.outputs.ref }}
-    if: ${{ !startsWith(github.head_ref, 'release-please') }}
+    # A pull request is where these run: a rebase merge produces the tree the PR's own run already
+    # verified (branch protection requires the branch to be up to date), so the push run would repeat
+    # it. A direct push to `master` is therefore verified by the pre-commit hook alone.
+    if: ${{ github.event_name == 'pull_request' && !startsWith(github.head_ref, 'release-please') }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -70,7 +73,10 @@ jobs:
       # The system dependencies live here, not in an apt step: installing gnome-shell took 84s, 72s
       # and 723s on three consecutive runs, and the variance was the network. ci-image.yml builds it.
       image: ${{ needs.image.outputs.ref }}
-    if: ${{ !startsWith(github.head_ref, 'release-please') }}
+    # A pull request is where these run: a rebase merge produces the tree the PR's own run already
+    # verified (branch protection requires the branch to be up to date), so the push run would repeat
+    # it. A direct push to `master` is therefore verified by the pre-commit hook alone.
+    if: ${{ github.event_name == 'pull_request' && !startsWith(github.head_ref, 'release-please') }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -104,7 +110,10 @@ jobs:
       # The system dependencies live here, not in an apt step: installing gnome-shell took 84s, 72s
       # and 723s on three consecutive runs, and the variance was the network. ci-image.yml builds it.
       image: ${{ needs.image.outputs.ref }}
-    if: ${{ !startsWith(github.head_ref, 'release-please') }}
+    # A pull request is where these run: a rebase merge produces the tree the PR's own run already
+    # verified (branch protection requires the branch to be up to date), so the push run would repeat
+    # it. A direct push to `master` is therefore verified by the pre-commit hook alone.
+    if: ${{ github.event_name == 'pull_request' && !startsWith(github.head_ref, 'release-please') }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -132,7 +141,10 @@ jobs:
       image: ${{ needs.image.outputs.ref }}
     # Not on a release PR: this job drives windows through a nested shell, and a version bump has no
     # behaviour to exercise.
-    if: ${{ !startsWith(github.head_ref, 'release-please') }}
+    # A pull request is where these run: a rebase merge produces the tree the PR's own run already
+    # verified (branch protection requires the branch to be up to date), so the push run would repeat
+    # it. A direct push to `master` is therefore verified by the pre-commit hook alone.
+    if: ${{ github.event_name == 'pull_request' && !startsWith(github.head_ref, 'release-please') }}
     timeout-minutes: 15
     steps:
       - name: Checkout repository
@@ -211,6 +223,8 @@ jobs:
     name: Extension Package Build
     runs-on: ubuntu-latest
     needs: image
+    # Same reasoning as the four above; the release workflow builds its own asset from the tag.
+    if: ${{ github.event_name == 'pull_request' }}
     container:
       # The system dependencies live here, not in an apt step: installing gnome-shell took 84s, 72s
       # and 723s on three consecutive runs, and the variance was the network. ci-image.yml builds it.
