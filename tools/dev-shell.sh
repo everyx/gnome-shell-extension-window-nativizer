@@ -12,7 +12,7 @@ fi
 # UUID passed from caller (dev.sh) via environment variable
 UUID="${WINDOW_NATIVIZER_UUID:-window-nativizer@everyx.github.io}"
 WL_DISPLAY="wayland-window-nativizer"
-STATE_DIR="/tmp/window-nativizer-dev"
+STATE_DIR="${WN_STATE_DIR:-/tmp/window-nativizer-dev}"
 PIDFILE="$STATE_DIR/shell.pid"
 
 # The extension's compiled schema is not in the system schema directories. GSETTINGS_SCHEMA_DIR is

@@ -44,12 +44,17 @@ WL_DISPLAY="wayland-window-nativizer"
 STATE_DIR="${WN_STATE_DIR:-/tmp/window-nativizer-dev}"
 PIDFILE="$STATE_DIR/shell.pid"
 LOG="$STATE_DIR/shell.log"
-# The session owns both its settings and its caches: a probe cache written here must never land in
-# the user's ~/.cache, where it would outlive the test run.
+# The session owns its settings, its caches and its runtime directory: a probe cache written here must
+# never land in the user's ~/.cache, and the runtime files a shell writes must not be shared with the
+# developer's own session or with the next run. Sharing one made two sessions race on the shell's
+# `gnome-shell-disable-extensions` marker - the earlier one's shutdown deleted the later one's, whose
+# own shutdown then threw on a file that was already gone.
 export XDG_CONFIG_HOME="$STATE_DIR/config"
 export XDG_CACHE_HOME="$STATE_DIR/cache"
+export XDG_RUNTIME_DIR="$STATE_DIR/runtime"
 
-mkdir -p "$STATE_DIR" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
+mkdir -p "$STATE_DIR" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_RUNTIME_DIR"
+chmod 700 "$XDG_RUNTIME_DIR"
 
 # The pid the pidfile names, printed only when that process is the nested shell this harness starts.
 # A pid file outlives a session that died, and the pid it names can then belong to anything - the
@@ -74,8 +79,10 @@ cmd_shell() {
     fi
     # Sync latest extension code + compile GSettings schema
     deploy_ext
-    rm -rf "$PIDFILE" "$LOG" "$STATE_DIR/ready" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
-    mkdir -p "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
+    rm -rf "$PIDFILE" "$LOG" "$STATE_DIR/ready" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" \
+        "$XDG_RUNTIME_DIR"
+    mkdir -p "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_RUNTIME_DIR"
+    chmod 700 "$XDG_RUNTIME_DIR"
 
     local scale="${1:-${WINDOW_NATIVIZER_SCALE:-1.0}}"
     echo ">> Starting headless nested shell (background, log: $LOG, scale: $scale)"

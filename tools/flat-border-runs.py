@@ -48,10 +48,10 @@ if not os.environ.get("WN_SESSION_LOCK_HELD"):
     os.execv(_HELPER, [_HELPER, os.path.abspath(__file__), *sys.argv[1:]])
 
 from PIL import Image
-from session_env import ensure_session, live_pid, session, session_env  # noqa: E402
+from session_env import STATE_DIR, ensure_session, live_pid, session, session_env  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT = "/tmp/opencode"
+OUT = os.path.join(STATE_DIR, "flat-border")
 
 SUBJECT_W, SUBJECT_H = 400, 300
 SUBJECT_Y = 320
@@ -363,6 +363,7 @@ def main():
                         help="exit 1 unless the clip excised the client stroke on every edge")
     args = parser.parse_args()
     apply_layout(float(args.scale))
+    os.makedirs(OUT, exist_ok=True)
 
     env = session_for_scale(args.scale)
     subprocess.call(["pkill", "-f", "probe-window.js"])

@@ -36,7 +36,7 @@ import subprocess
 import json
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-STATE_DIR = "/tmp/window-nativizer-dev"
+STATE_DIR = session_env.STATE_DIR
 CLIENT_SCRIPT = os.path.join(ROOT, "tools", "perf-client.py")
 DEV_SH = os.path.join(ROOT, "tools", "dev.sh")
 UUID = "window-nativizer@everyx.github.io"

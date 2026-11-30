@@ -23,8 +23,11 @@ if [ -z "${WN_SESSION_LOCK_HELD:-}" ]; then
 fi
 # Sets SRC_DIR, UUID, EXT_DIR and deploy_ext().
 source "$ROOT/tools/deploy-ext.sh"
-LOG=/tmp/window-nativizer-devkit.log
-PIDFILE=/tmp/window-nativizer-devkit.pid
+# A session's log and pid are runtime files, so they live in the runtime directory beside the
+# session lock rather than loose in /tmp, where anything else may sit and a stale pid is harder to
+# tell apart from someone else's.
+LOG="${XDG_RUNTIME_DIR:-/tmp}/window-nativizer-devkit.log"
+PIDFILE="${XDG_RUNTIME_DIR:-/tmp}/window-nativizer-devkit.pid"
 
 deploy_ext
 
