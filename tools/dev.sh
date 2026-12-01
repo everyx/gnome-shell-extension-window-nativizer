@@ -52,6 +52,11 @@ LOG="$STATE_DIR/shell.log"
 export XDG_CONFIG_HOME="$STATE_DIR/config"
 export XDG_CACHE_HOME="$STATE_DIR/cache"
 export XDG_RUNTIME_DIR="$STATE_DIR/runtime"
+# The session's own app directory, for the desktop entry of this tree's native-mode probe. Without
+# one that window has no icon, and the shell's dash dereferences a null one when it lays out a
+# running app with no desktop entry - a critical that the log audit counts. Additive, so the real
+# /usr/share is still searched and the extension's own install path is untouched.
+export XDG_DATA_DIRS="$ROOT/tools/e2e-data:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
 
 mkdir -p "$STATE_DIR" "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_RUNTIME_DIR"
 chmod 700 "$XDG_RUNTIME_DIR"
@@ -70,12 +75,58 @@ verified_pid() {
     printf '%s\n' "$pid"
 }
 
+pid_env_var() {
+    local pid="$1" key="$2"
+    tr '\0' '\n' < "/proc/$pid/environ" 2>/dev/null | grep -m1 "^$key=" | cut -d= -f2- || true
+}
+
+normalize_scale() {
+    case "${1:-1.0}" in
+        1) echo "1.0" ;;
+        *) echo "${1:-1.0}" ;;
+    esac
+}
+
+pid_scale() {
+    local raw
+    raw="$(pid_env_var "$1" WINDOW_NATIVIZER_SCALE)"
+    normalize_scale "${raw:-1.0}"
+}
+
 cmd_shell() {
-    local running
+    local requested_scale="${1:-${WINDOW_NATIVIZER_SCALE:-}}"
+    local scale="${requested_scale:-1.0}"
+    local running alive candidate running_scale
     running="$(verified_pid)"
     if [[ -f "$STATE_DIR/ready" ]] && [[ -n "$running" ]]; then
-        echo ">> Nested shell is already running (PID $running)"
-        return
+        if [[ -z "$requested_scale" ]] || [[ "$(pid_scale "$running")" == "$(normalize_scale "$requested_scale")" ]]; then
+            echo ">> Nested shell is already running (PID $running)"
+            return
+        fi
+        echo ">> Nested shell (PID $running) is running at scale $(pid_scale "$running"), restarting for $scale"
+        cmd_stop
+    fi
+    # The pidfile can be lost while the shell it named is still up: a restart that died between
+    # removing the pidfile and writing the next one leaves exactly that. Adopt that shell instead of
+    # starting a second - mutter binds the display name exclusively and aborts with
+    # "Failed to create_socket" when another shell opens it, which takes the running session down.
+    # Only a ready session at a matching scale may be adopted; an unready or mismatched-scale shell
+    # is stopped so the fresh start does not collide on the Wayland socket.
+    alive="$(session_pids)"
+    if [[ -n "$alive" ]]; then
+        candidate="$(printf '%s\n' "$alive" | head -1)"
+        running_scale="$(pid_scale "$candidate")"
+        if [[ -f "$STATE_DIR/ready" ]] && { [[ -z "$requested_scale" ]] || [[ "$running_scale" == "$(normalize_scale "$requested_scale")" ]]; }; then
+            printf '%s\n' "$candidate" > "$PIDFILE"
+            echo ">> Nested shell is already running (PID $candidate); adopted the shell its pidfile lost"
+            return
+        fi
+        if [[ ! -f "$STATE_DIR/ready" ]]; then
+            echo ">> Found unready nested shell (PID $candidate); stopping before fresh start"
+        else
+            echo ">> Found nested shell (PID $candidate) at scale $running_scale; stopping before starting at $scale"
+        fi
+        cmd_stop
     fi
     # Sync latest extension code + compile GSettings schema
     deploy_ext
@@ -84,7 +135,6 @@ cmd_shell() {
     mkdir -p "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME" "$XDG_RUNTIME_DIR"
     chmod 700 "$XDG_RUNTIME_DIR"
 
-    local scale="${1:-${WINDOW_NATIVIZER_SCALE:-1.0}}"
     echo ">> Starting headless nested shell (background, log: $LOG, scale: $scale)"
     chmod +x "$ROOT/tools/dev-shell.sh"
     # The marker is set explicitly, not merely inherited: everything the session spawns runs under
@@ -136,7 +186,7 @@ cmd_id() {
 cmd_app() {
     cmd_shell  # Ensure running
     echo ">> [nested] WAYLAND_DISPLAY=$WL_DISPLAY: $*"
-    env WAYLAND_DISPLAY="$WL_DISPLAY" "$@"
+    exec env WAYLAND_DISPLAY="$WL_DISPLAY" "$@"
 }
 
 # The nested Xwayland runs inside a bwrap PID namespace (Mutter sandboxes it), so `pgrep
@@ -163,7 +213,7 @@ cmd_xapp() {
         exit 1
     fi
     echo ">> [nested-x11] DISPLAY=$display XAUTHORITY=$auth: $*"
-    env DISPLAY="$display" XAUTHORITY="$auth" GDK_BACKEND=x11 "$@"
+    exec env DISPLAY="$display" XAUTHORITY="$auth" GDK_BACKEND=x11 "$@"
 }
 
 # The nested session's own bus address, read from the shell process. Anything that has
@@ -171,7 +221,7 @@ cmd_xapp() {
 nested_bus() {
     local pid
     pid="$(cat "$PIDFILE")"
-    tr '\0' '\n' < "/proc/$pid/environ" 2>/dev/null | grep '^DBUS_SESSION_BUS_ADDRESS=' | cut -d= -f2- || true
+    pid_env_var "$pid" DBUS_SESSION_BUS_ADDRESS
 }
 
 cmd_ext() {
@@ -206,13 +256,19 @@ cmd_dconf() {
 # --headless plus the fixed Wayland display, which is this harness's session shape: the desktop
 # shell or a devkit session does not match it.
 session_pids() {
-    local pid
+    local pid candidate runtime
     pid="$(verified_pid)"
     if [[ -n "$pid" ]]; then
         printf '%s\n' "$pid"
         return
     fi
-    pgrep -f "gnome-shel[l] --headless --wayland --wayland-display=$WL_DISPLAY" 2>/dev/null || true
+    while IFS= read -r candidate; do
+        [[ -n "$candidate" ]] || continue
+        runtime="$(pid_env_var "$candidate" XDG_RUNTIME_DIR)"
+        if [[ "$runtime" == "$XDG_RUNTIME_DIR" ]]; then
+            printf '%s\n' "$candidate"
+        fi
+    done < <(pgrep -f "gnome-shel[l] --headless --wayland --wayland-display=$WL_DISPLAY" 2>/dev/null || true)
 }
 
 # Teardown, safe to run at any time and any number of times: it never takes the session lock (it
