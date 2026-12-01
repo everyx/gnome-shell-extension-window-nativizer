@@ -287,7 +287,7 @@ To solve this at the root:
    The clip frame snaps to the same physical grid phase as the shadow cutlines, which also snap to
    the physical grid. `resolveClipTarget` (`lib/clipTarget.js`) picks the Wayland surface container
    when it can identify it (`getSurfaceContainer`: exactly one non-foreign child, else the unique
-   buffer-compatible one, else fall back to the window actor) and its geometry matches the buffer;
+   child whose box is compatible with the window, else fall back to the window actor);
    the buffer's subpixel phase is that container's own transform, so
    an offscreen effect on the container paints its local content and the hard straight-edge cut is
    computed in the same coordinates as the buffer. Clipping the window actor instead leaves the

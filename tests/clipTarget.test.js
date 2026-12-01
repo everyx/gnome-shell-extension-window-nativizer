@@ -13,6 +13,7 @@ import {
     resolveClipTarget,
 } from '../src/lib/clipTarget.js';
 import {
+    coversWindowFrame,
     isForeignWidget,
     isCompatibleSurfaceGeometry,
 } from '../src/platform/surfaceContainer.js';
@@ -86,10 +87,12 @@ function createMockActor({children = []} = {}) {
     };
 }
 
-function createMockWindow({clientType = WindowClientType.WAYLAND, buffer = {x: 0, y: 0, width: 500, height: 400}} = {}) {
+function createMockWindow({clientType = WindowClientType.WAYLAND, buffer = {x: 0, y: 0, width: 500, height: 400},
+    frame = {x: 0, y: 0, width: buffer.width, height: buffer.height}} = {}) {
     return {
         get_client_type: () => clientType,
         get_buffer_rect: () => buffer,
+        get_frame_rect: () => frame,
     };
 }
 
@@ -122,6 +125,26 @@ describe('clipTarget', () => {
             expect(isIntegerAlignedSurfaceBox({width: 500, height: 400.5})).toBe(false);
             expect(isIntegerAlignedSurfaceBox(null)).toBe(false);
             expect(isIntegerAlignedSurfaceBox({})).toBe(false);
+        });
+    });
+
+    describe('coversWindowFrame', () => {
+        it('accepts a size at or above the frame and rejects one below it', () => {
+            const frame = {width: 900, height: 639};
+            expect(coversWindowFrame({width: 900, height: 639}, frame)).toBeTrue();
+            expect(coversWindowFrame({width: 928, height: 668}, frame)).toBeTrue();
+            expect(coversWindowFrame({width: 29, height: 69}, frame)).toBeFalse();
+            expect(coversWindowFrame({width: 900, height: 600}, frame)).toBeFalse();
+        });
+
+        it('rejects anything it cannot read on either side', () => {
+            const frame = {width: 900, height: 639};
+            expect(coversWindowFrame(null, frame)).toBeFalse();
+            expect(coversWindowFrame({width: 900, height: 639}, null)).toBeFalse();
+            expect(coversWindowFrame({width: 0, height: 0}, frame)).toBeFalse();
+            expect(coversWindowFrame({width: 900, height: 639}, {width: 0, height: 0})).toBeFalse();
+            // A frame read that only half landed is not a witness, and must not pass one axis for free.
+            expect(coversWindowFrame({width: 900, height: 639}, {width: 900, height: 0})).toBeFalse();
         });
     });
 
@@ -171,6 +194,32 @@ describe('clipTarget', () => {
             const winNoBuffer = {get_buffer_rect: () => null};
             const candidate = {x: 0, y: 0, width: 500, height: 400};
             expect(isCompatibleSurfaceGeometry(candidate, winNoBuffer)).toBe(false);
+        });
+
+        it('accepts a client-decorated container that is larger than its frame', () => {
+            // A GTK window's buffer carries the shadow margins, so the surface is bigger than the frame.
+            const win = createMockWindow({
+                buffer: {x: 0, y: 0, width: 928, height: 668},
+                frame: {x: 0, y: 0, width: 900, height: 639},
+            });
+            expect(isCompatibleSurfaceGeometry({x: 0, y: 0, width: 928, height: 668}, win)).toBeTrue();
+        });
+
+        it('rejects a container smaller than the frame even when the buffer agrees with it', () => {
+            // Measured on shell 50: a just-mapped surface container read 29x69 and `get_buffer_rect()`
+            // answered the same 29x69 for a window whose frame was already 900x639, so a check that
+            // compares the container against the buffer alone confirmed it.
+            const win = createMockWindow({
+                buffer: {x: 0, y: 0, width: 29, height: 69},
+                frame: {x: 0, y: 0, width: 900, height: 639},
+            });
+            expect(isCompatibleSurfaceGeometry({x: 0, y: 0, width: 29, height: 69}, win)).toBeFalse();
+        });
+
+        it('rejects candidate when the frame cannot be queried', () => {
+            const winNoFrame = {get_buffer_rect: () => ({x: 0, y: 0, width: 500, height: 400}),
+                get_frame_rect: () => null};
+            expect(isCompatibleSurfaceGeometry({x: 0, y: 0, width: 500, height: 400}, winNoFrame)).toBeFalse();
         });
     });
 
@@ -226,6 +275,23 @@ describe('clipTarget', () => {
                 const win = createMockWindow({clientType: WindowClientType.WAYLAND, buffer: {width: 500, height: 400}});
                 const surfaceWithOffset = new MockSurfaceActor('MetaSurfaceContainerActorWayland', {x: 12, y: 12, width: 476, height: 376});
                 const actor = createMockActor({children: [surfaceWithOffset]});
+
+                expect(resolveClipTarget(win, actor, mockSt))
+                    .toEqual({actor, phaseInTransform: false});
+            });
+
+            it('falls back to the window actor when the container cannot cover the frame', () => {
+                // Measured on shell 50: the container and `get_buffer_rect()` both answered 29x69 for
+                // a window whose frame was already 900x639, so equality with the buffer confirmed two
+                // wrong reads. The frame is the only witness that contradicts them.
+                const win = createMockWindow({
+                    clientType: WindowClientType.WAYLAND,
+                    buffer: {x: 0, y: 0, width: 29, height: 69},
+                    frame: {x: 0, y: 0, width: 900, height: 639},
+                });
+                const surface = new MockSurfaceActor('MetaSurfaceContainerActorWayland',
+                    {x: 0, y: 0, width: 29, height: 69});
+                const actor = createMockActor({children: [surface]});
 
                 expect(resolveClipTarget(win, actor, mockSt))
                     .toEqual({actor, phaseInTransform: false});

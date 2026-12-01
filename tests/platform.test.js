@@ -819,7 +819,12 @@ describe('platform', () => {
 
     describe('getSurfaceContainer', () => {
         const St = {Widget: class {}};
-        const bufferWin = (width, height) => ({get_buffer_rect: () => ({x: 0, y: 0, width, height})});
+        // The frame is a second read: a container that does not cover it cannot be the surface, so the
+        // mocks carry one (a buffer without shadow margins has the frame's own size).
+        const bufferWin = (width, height) => ({
+            get_buffer_rect: () => ({x: 0, y: 0, width, height}),
+            get_frame_rect: () => ({x: 0, y: 0, width, height}),
+        });
 
         it('returns the only non-foreign child', () => {
             const container = {x: 3, y: -2, width: 800, height: 600};
@@ -1509,7 +1514,10 @@ describe('platform', () => {
 
         it('names the clip\'s own rule as the one the readers share', () => {
             const actor = {x: 240, y: 200, get_children: () => [foreign, container]};
-            const win = {get_buffer_rect: () => ({x: 0, y: 0, width: 800, height: 600})};
+            const win = {
+                get_buffer_rect: () => ({x: 0, y: 0, width: 800, height: 600}),
+                get_frame_rect: () => ({x: 0, y: 0, width: 800, height: 600}),
+            };
             expect(getSurfaceContainer(actor, win, St)).toBe(container);
             // Without St the subclass is not seen as foreign, the tree has two candidates and the
             // declared container is not compatible (its x=1), so the rule answers null - the miss

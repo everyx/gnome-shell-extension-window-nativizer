@@ -67,20 +67,33 @@ geometry instead, where the FBO's box rounding can still part the two cuts. `dec
 owns that limitation and the model behind it.
 
 **How the container is identified.** The container's type (`MetaSurfaceContainerActorWayland`) is
-private and unreachable from GJS, so `getSurfaceContainer` (`src/platform/surfaceContainer.js`) infers it from
-the window actor's children: a sole non-foreign child is the container, an unallocated one is
-returned so the resolver defers on it, and otherwise the unique non-foreign child whose box passes
-`isCompatibleSurfaceGeometry` - origin at (0,0), dimensions equal to the buffer, the same predicate
-the clip re-checks before attaching - is the container. A geometry that cannot be verified is not
-accepted: an unreadable buffer or an unallocated candidate once failed open, so an offset or
-letterboxed container could be attached on a failed read and the clip then cut the wrong body. The four branches, with what each does about
-an ambiguous tree, are in *Identifying the surface container* below. The geometric filter is what
+private and unreachable from GJS, so `getSurfaceContainer` (`src/platform/surfaceContainer.js`)
+infers it from the window actor's children: a sole non-foreign child is the container, an
+unallocated one is returned so the resolver defers on it, and otherwise the unique non-foreign
+child whose box passes `isCompatibleSurfaceGeometry` - origin at (0,0), dimensions equal to the
+buffer, and a box that covers the window's frame rect, the same predicate the clip re-checks before
+attaching - is the container. A geometry that cannot be verified is not accepted: an unreadable
+buffer or an unallocated candidate once failed open, so an offset or letterboxed container could be
+attached on a failed read and the clip then cut the wrong body. The four branches, with what each
+does about an ambiguous tree, are in *Identifying the surface container* below. The geometric filter is what
 separates Mutter's black full-monitor backing (`do_sync_geometry`'s plain `Clutter.Actor`, not an
 `St.Widget`, so it counts as non-foreign) from the buffer-sized container for an acked-fullscreen
 window that does not cover the monitor opaquely; when both are monitor-sized - the opaque-fullscreen
 shape - two children pass and the tree is ambiguous, so the rule falls back exactly as a tie does.
 Every actor the rule offers has passed the same `isCompatibleSurfaceGeometry` predicate the container
 path trusts, so the new branch can never select something the container path would have rejected.
+
+**Why the frame, and not the buffer alone.** The buffer rect is not independent evidence: a
+just-mapped surface container and `get_buffer_rect()` answered the same 29x69 box while the frame
+rect already read 900x639, so a check against the buffer confirmed two wrong reads. The frame is the
+read that disagrees, and a box that cannot cover it is not this window's surface. The comparison is
+one-sided - the box only has to reach the frame - because a client-decorated container can be
+larger than its frame, carrying the shadow margins it paints. The other side is the cost: a container that
+trails a frame the user is growing is rejected for that pass, which leaves the clip on the window
+actor - the worse-phase fallback an ambiguous tree already takes, bounded to the resize. The
+comparison is deliberately not applied again at the body settle: there a read below the frame is the
+trailing container the hold exists for, and discarding it would move the shadow's cast off a cut
+that held.
 
 **The residual, and its consequence.** If the real container has not allocated yet while another
 non-foreign child is already buffer-compatible, the unique-compatible branch could take that
@@ -257,11 +270,11 @@ A line from them means an invariant was violated, never that the decoration was 
 
 **Reusing a reading is only sound where the consumers accept the same inputs.** Two resolvers in
 one pass can name the same actor and still answer different questions: the clip's target resolution
-refuses a surface container the *clip* cannot use (unallocated, off the buffer origin, not
-integer-aligned) and falls back to the window actor, while the overview's opacity bypass lowers that
-same container because the shaped texture still paints through it. "The same actor was already
-resolved this pass" is therefore not by itself a reason to hand the answer over: where the acceptance
-conditions differ, the second resolution is not duplication but a different question.
+refuses a surface container the *clip* cannot use (unallocated, off the buffer origin, below the
+window's frame, not integer-aligned) and falls back to the window actor, while the overview's opacity
+bypass lowers that same container because the shaped texture still paints through it. "The same actor
+was already resolved this pass" is therefore not by itself a reason to hand the answer over: where
+the acceptance conditions differ, the second resolution is not duplication but a different question.
 
 ## Identifying the surface container
 
