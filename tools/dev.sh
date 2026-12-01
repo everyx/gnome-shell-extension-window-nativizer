@@ -126,7 +126,12 @@ cmd_shell() {
         else
             echo ">> Found nested shell (PID $candidate) at scale $running_scale; stopping before starting at $scale"
         fi
-        cmd_stop
+        # A stop that could not free the display must not be followed by a start that cannot bind:
+        # the timeout that produces names the wrong thing, and the stale shell keeps the session.
+        if ! cmd_stop; then
+            echo "!! The wayland display is still held by a nested shell this harness started; stop it by hand" >&2
+            return 1
+        fi
     fi
     # Sync latest extension code + compile GSettings schema
     deploy_ext
@@ -293,6 +298,24 @@ cmd_stop() {
             [[ -z "$pids" ]] && break
             sleep 0.1
         done
+        # A shell can hold the display without acting on SIGTERM - a wedged one keeps the wayland
+        # socket bound, and the next start then aborts inside mutter's exclusive bind and reports a
+        # startup timeout that says nothing about the process still holding it.
+        if [[ -n "$pids" ]]; then
+            echo ">> Nested shell did not exit on SIGTERM, killing it: $pids" >&2
+            for pid in $pids; do
+                kill -KILL "$pid" 2>/dev/null || true
+            done
+            for waited in $(seq 1 50); do
+                pids="$(session_pids)"
+                [[ -z "$pids" ]] && break
+                sleep 0.1
+            done
+        fi
+        if [[ -n "$pids" ]]; then
+            echo "!! Nested shell survived SIGKILL: $pids" >&2
+            return 1
+        fi
     fi
     rm -rf "$PIDFILE" "$STATE_DIR/ready" "$XDG_CONFIG_HOME"
     echo ">> Cleaned up"
