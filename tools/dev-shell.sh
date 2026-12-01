@@ -34,9 +34,9 @@ if ! gsettings set org.gnome.shell enabled-extensions "['$UUID']"; then
 fi
 
 SCALE="${WINDOW_NATIVIZER_SCALE:-1.0}"
-if [[ "$SCALE" != "1.0" && "$SCALE" != "1" ]]; then
-    gsettings set org.gnome.mutter experimental-features "['scale-monitor-framebuffer']" 2>/dev/null || true
-fi
+# Fractional scaling is asserted, not requested: the scale read back below is what every leg measures
+# against, so a compositor that only scaled behind an experimental flag fails here instead of
+# quietly running at 1.0.
 
 # Virtual monitors are only creatable at shell start, so a test that needs a second one asks for
 # it here. The id (`Meta-0`, `Meta-1`) follows the order, and each monitor exposes one mode.
