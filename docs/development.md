@@ -288,6 +288,14 @@ Things about it that cost time to find:
   failed into `2>/dev/null`. Fractional scaling needs neither - a shell-50 session reports a monitor
   scale of 1.25 with no feature set - and a mutter old enough to want the flag fails earlier, at
   extension activation, because `metadata.json` claims 50 and 51.
+- **A lost pidfile adopts the shell it named.** `dev.sh` trusts the pidfile only while it names this
+  harness's shell, and a start that died between removing the pidfile and writing the next one leaves
+  the shell running with nothing naming it. `cmd_shell` then adopts that shell rather than starting a
+  second: mutter binds `--wayland-display` exclusively and aborts with `Failed to create_socket` when
+  another shell opens it, which takes the running session down mid-run. Measured as `gnome-shell`
+  SIGABRT cores, and as an e2e leg reporting that a reference client "never mapped" while the
+  session it polls had already gone - the poll reads the shell, so a dead session and a client that
+  never painted look alike unless the failure says which (`reference_never_mapped`).
 - **The stage has to be shown, all of it.** `tools/dev-shell.sh` calls
   `global.window_group.show()`, which is not enough: without the GDM activation flow
   nothing below the stage is painted, so an offscreen effect never allocates its
