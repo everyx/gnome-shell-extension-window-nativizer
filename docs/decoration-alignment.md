@@ -207,6 +207,16 @@ gdbus call --dest org.gnome.Shell --object-path /org/gnome/Shell \
   the clip masked the right and bottom quarter while the shadow stayed whole. The candidate set is
   now read from the buffer; the declared scale stays the frame's. A read no candidate explains
   holds the derivation for that pass and lets the offscreen-box invariant speak.
+- **A target allocated before the actor reached a scale keeps it.** On shell 50 with mutter's
+  `ceilf` rule, the same ring-crossing window rendered its body at half size: the target was
+  allocated at 1x while the actor was on the 1.0 monitor, and after the move no paint rebuilt it,
+  so the body was drawn at half the quad and anchored at the container's origin. Measured on the
+  two-monitor session with a 700x500 frame whose 728x529 buffer reached the seam: the body came
+  back 466x308 device px against a 933x667 frame, the clip's own frame and target size unchanged;
+  the same window 200 px left of the seam (`candidates [1]`) measured 933x614 and the expected
+  933x667. Folding the effect in and out (a fresh target: FBO 1462x1064 rather than 731x532)
+  rendered it correctly, so the clip rebuilds its target when the candidate set - the monitor
+  scales the buffer reaches - changes (`ClipEffect.setParams`).
 - `clutter_offscreen_effect_paint_texture` applies `1/resource_scale` and the `fbo_offset`
   in one matrix. Read the order in Graphene rather than assuming it.
 - Measured live values for a 440x280 window at 4/3: `uFrame=[2.25,2.25,436.5,276.75]`,
