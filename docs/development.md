@@ -227,6 +227,28 @@ sink. Nothing else in `src/` writes to the console: the predicate returns conten
 the tag, and a lint rule keeps the two roles apart. Everything else is either the user's business
 (on screen) or nobody's (not written).
 
+## The two e2e legs, and when each runs
+
+The suite runs against two shells, and the pair is what `src/metadata.json` promises:
+
+| leg | image | shell | why |
+|---|---|---|---|
+| newest | `.github/docker/Dockerfile` (Arch, rolling) | whatever the shell will be next | the version users run; it also carries the unit-test toolchain |
+| pinned | `.github/docker/Dockerfile.e2e` (`ubuntu:26.04`) | 50 | a distribution release keeps its shell's major version for its whole life, so this leg is a fixed version and not whatever a mirror served today |
+
+When a new shell is released the rolling leg follows by itself. The pinned leg has to be rotated by
+hand: point it at a distribution release that carries the shell version that just stopped being the
+newest one. If no release carries it yet, do not declare that version - a version the suite does not
+run is a version nothing has tested.
+
+Both legs run on a pull request and not after a merge (the same reasoning as every other tree-reading
+job). The pinned leg is additionally gated on the change being behavioural: a documentation-only pull
+request builds neither its image nor its session. That gate is a job-level `if` and never a `paths`
+filter - a workflow a path filter skips never reports its required checks, which leaves them
+"Expected" and the pull request unmergeable, while a skipped job reports `skipped` and branch
+protection accepts it. Do not narrow the gate further than "documentation only": the two shell-50
+defects fixed in this file's history were in `src/effects/`, nowhere near a version-specific seam.
+
 ## Measuring in the nested session
 
 `tools/dev.sh shell` starts the headless shell with `--unsafe-mode`, which exposes

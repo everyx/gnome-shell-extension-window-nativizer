@@ -1,0 +1,42 @@
+# The image for the pinned e2e leg: the shell version the extension declares but does not ship as the
+# newest one. It carries the session and the suite's clients, nothing else - no jasmine, no node, no
+# build toolchain, because this leg runs the end-to-end suite and not the unit specs.
+#
+# Ubuntu 26.04 because a distribution release keeps its shell's major version for its whole life:
+# `ubuntu:26.04` carries gnome-shell 50.x until 26.04 reaches end of life, which is what makes the leg
+# a fixed version rather than whatever the mirror served today.
+FROM docker.io/library/ubuntu:26.04
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+# gnome-shell is the session. accountsservice is what the shell's time-limits manager talks to, and a
+# shell 50 without it aborts at startup; at-spi2-core is the accessibility bus without which GTK logs
+# a warning the audit counts; xwayland is the X11 leg; python3, python3-numpy, python3-pil and
+# imagemagick are the pixel checks; the two gir packages are the typelibs the probes' GTK4/libadwaita
+# clients need; gnome-calculator is the suite's third-party libadwaita witness (it falls back to this
+# tree's own probe when absent, but a witness we did not write is the better one).
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        gnome-shell \
+        dbus \
+        accountsservice \
+        at-spi2-core \
+        xwayland \
+        python3 \
+        python3-numpy \
+        python3-pil \
+        imagemagick \
+        gir1.2-gtk-4.0 \
+        gir1.2-adw-1 \
+        gnome-calculator \
+    && rm -rf /var/lib/apt/lists/* /usr/share/doc/* /usr/share/man/* /usr/share/locale/*
+
+# Xwayland's socket directory, which mutter writes into and aborts without: the runner mounts nothing
+# there, so the image has to provide it, world-writable for the runner user.
+RUN mkdir -p /tmp/.X11-unix && chmod 1777 /tmp/.X11-unix
+
+# A machine id, which dbus needs before it will authenticate a client: without it GTK reports
+# "Unable to acquire session bus: Cannot spawn a message bus without a machine-id".
+RUN dbus-uuidgen > /etc/machine-id || true
+
+CMD ["gnome-shell", "--version"]
