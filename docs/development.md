@@ -296,6 +296,18 @@ Things about it that cost time to find:
   SIGABRT cores, and as an e2e leg reporting that a reference client "never mapped" while the
   session it polls had already gone - the poll reads the shell, so a dead session and a client that
   never painted look alike unless the failure says which (`reference_never_mapped`).
+- **The libadwaita reference is a third-party app, or this tree's own probe.**
+  `discover_libadwaita_client` prefers `gnome-calculator`, `gnome-text-editor`, `nautilus` or
+  `gnome-control-center`, and falls back to `tools/probe-window.js` in its native mode when the
+  machine has none - an app we did not write is the better witness, because a mistake in our own
+  client would agree with itself. That probe needs a desktop entry
+  (`tools/e2e-data/applications/dev.windownativizer.native.desktop`, which `dev.sh` puts on
+  `XDG_DATA_DIRS`), and `dev-shell.sh` pins it as the session's only favourite: the dash dereferences
+  its first icon without a null check (`js/ui/dash.js`), and a running app with no desktop entry has
+  none - measured on an image with no reference app installed, where the dash's first row was
+  `["window:38", true, false, null]` and the run logged `can't access property "ensure_style",
+  firstIcon.icon is null`. The entry's `Exec` must name a program that exists, or GIO hides the app
+  and the dash is back to the window-backed, iconless one.
 - **The stage has to be shown, all of it.** `tools/dev-shell.sh` calls
   `global.window_group.show()`, which is not enough: without the GDM activation flow
   nothing below the stage is painted, so an offscreen effect never allocates its

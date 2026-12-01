@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Window Nativizer Native Reference
+Comment=The libadwaita window this tree's end-to-end suite shows when the machine has no third-party reference app
+Exec=/bin/true
+Icon=applications-system
+NoDisplay=false

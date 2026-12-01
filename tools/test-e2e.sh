@@ -80,6 +80,12 @@ cleanup() {
             >/dev/null 2>&1 || true
         FORCED_ANIMATIONS_BEFORE=""
     fi
+    if [[ -n "${OVERVIEW_NATIVE_PID:-}" ]]; then
+        kill "$OVERVIEW_NATIVE_PID" 2>/dev/null || true
+    fi
+    if [[ -n "${LIBNATIVE_PID:-}" ]]; then
+        kill "$LIBNATIVE_PID" 2>/dev/null || true
+    fi
     rm -f "$PICK_REPLY"
     stop_owned_session
 }
@@ -225,18 +231,82 @@ PYEOF
 # A live libadwaita client is the reference this whole extension copies. Pick one: what matters is
 # that its process maps the provider; the wmclass is the app id on Wayland, which is steadier to
 # match than a process name (`pgrep -x` cannot match one longer than 15 characters, and these are).
-# Sets LIBNATIVE_APP / LIBNATIVE_CLASS; returns non-zero when none is installed.
+# A machine with none installed uses this tree's own probe in its native mode instead: the same
+# Adwaita rendering, from a client we wrote. An app we did not write is the better witness - a
+# mistake in our own client would agree with itself - so the probe is only the fallback.
+# Sets LIBNATIVE_APP, LIBNATIVE_CLASS, and the two phrasings a report needs: LIBNATIVE_LABEL (a
+# sentence fragment) and LIBNATIVE_RESULT_LABEL (what PASSED is reported against).
+LIBNATIVE_PROBE_LABEL="probe-window-native"
 discover_libadwaita_client() {
     LIBNATIVE_APP=""
     LIBNATIVE_CLASS=""
-    for pair in gnome-calculator:org.gnome.Calculator gnome-text-editor:org.gnome.TextEditor nautilus:org.gnome.Nautilus; do
+    for pair in gnome-calculator:org.gnome.Calculator gnome-text-editor:org.gnome.TextEditor \
+        nautilus:org.gnome.Nautilus gnome-control-center:org.gnome.Settings; do
         if command -v "${pair%%:*}" >/dev/null 2>&1; then
             LIBNATIVE_APP="${pair%%:*}"
             LIBNATIVE_CLASS="${pair##*:}"
+            LIBNATIVE_LABEL="the live libadwaita window $LIBNATIVE_APP"
+            LIBNATIVE_RESULT_LABEL="$LIBNATIVE_APP"
             return 0
         fi
     done
-    return 1
+    LIBNATIVE_APP="$LIBNATIVE_PROBE_LABEL"
+    LIBNATIVE_CLASS="dev.windownativizer.native"
+    LIBNATIVE_LABEL="this tree's native-mode probe - no third-party libadwaita app installed"
+    LIBNATIVE_RESULT_LABEL="probe-window-native, no third-party libadwaita app installed"
+    return 0
+}
+
+# One launch line for both witnesses, so the two legs that use them cannot drift apart.
+launch_libadwaita_reference() {
+    if [ "$LIBNATIVE_APP" = "$LIBNATIVE_PROBE_LABEL" ]; then
+        exec "$DEV" app env WINDOW_NATIVIZER_MODE=native WINDOW_NATIVIZER_NON_UNIQUE=1 gjs "$ROOT/tools/probe-window.js"
+    else
+        exec "$DEV" app "$LIBNATIVE_APP"
+    fi
+}
+
+# Retire the reference between the legs. Closing its window is what quits it - a GtkApplication with
+# one window exits with that window, ours and a third-party one alike - and waiting for the
+# client process to exit ensures its single-instance D-Bus name is released before the next leg.
+close_libadwaita_reference() {
+    local pid="${1:-}" left=""
+    shell_eval "global.get_window_actors()
+        .filter(a => a.meta_window && a.meta_window.get_wm_class() === '$LIBNATIVE_CLASS')
+        .forEach(a => a.meta_window.delete(global.get_current_time()))" >/dev/null 2>&1 || true
+    for _ in $(seq 1 40); do
+        left="$(shell_eval "global.get_window_actors().some(a => a.meta_window && a.meta_window.get_wm_class() === '$LIBNATIVE_CLASS') ? 1 : 0" | grep -o '[01]' | head -1 || echo 0)"
+        [ "$left" = "0" ] && break
+        sleep 0.25
+    done
+    if [ -n "$pid" ]; then
+        for _ in $(seq 1 40); do
+            kill -0 "$pid" 2>/dev/null || break
+            sleep 0.1
+        done
+        if kill -0 "$pid" 2>/dev/null; then
+            kill "$pid" 2>/dev/null || true
+            for _ in $(seq 1 20); do
+                kill -0 "$pid" 2>/dev/null || break
+                sleep 0.1
+            done
+            kill -9 "$pid" 2>/dev/null || true
+        fi
+        wait "$pid" 2>/dev/null || true
+    fi
+}
+
+# A reference that did not map is either a client that never painted or a session that is not
+# answering, and the poll cannot tell them apart - it reads the shell. Name both, so the next
+# failure says which of the two happened instead of blaming the client.
+reference_never_mapped() {
+    local label="$1" bus windows
+    bus="$(get_dbus_bus 2>/dev/null || true)"
+    windows="$(shell_eval 'global.get_window_actors().filter(a => a.meta_window).map(a => [a.meta_window.get_wm_class(), a.meta_window.get_title()].join("=")).join(", ")' 2>&1 | head -2 | tr '\n' ' ')"
+    echo "!! $label never mapped a '$LIBNATIVE_CLASS' window ($LIBNATIVE_APP)."
+    echo "   session bus: ${bus:-MISSING (no pidfile, or the shell is not the one this run started)}"
+    echo "   windows the shell reports: ${windows:-(no answer)}"
+    tail -3 "$STATE_DIR/native-reference.log" 2>/dev/null | sed 's/^/   client said: /' || true
 }
 
 # The shell's own JS modules cannot be reached from outside it, so the members the extension
@@ -1919,20 +1989,18 @@ gdbus call --address "$OVERVIEW_BUS" --dest org.gnome.Shell --object-path /org/g
     --method org.gnome.Shell.Screenshot.Screenshot false false "$OVERVIEW_DESKTOP_SHOT" >/dev/null 2>&1
 
 # A live libadwaita window is the reference for a rounded preview.
-discover_libadwaita_client || true
-if [ -n "$LIBNATIVE_APP" ]; then
-    "$DEV" app "$LIBNATIVE_APP" >/dev/null 2>&1 &
-    OVERVIEW_NATIVE_PID=$!
-    native_found=0
-    for i in $(seq 1 80); do
-        native_found="$(shell_eval "global.get_window_actors().some(a => a.meta_window && a.meta_window.get_wm_class() === '$LIBNATIVE_CLASS') ? 1 : 0" | grep -o '[01]' | head -1 || echo 0)"
-        [ "$native_found" = "1" ] && break
-        sleep 0.25
-    done
-    if [ "$native_found" != "1" ]; then
-        echo "!! The libadwaita reference client ($LIBNATIVE_APP) never mapped a '$LIBNATIVE_CLASS' window"
-        exit 1
-    fi
+discover_libadwaita_client
+launch_libadwaita_reference >"$STATE_DIR/native-reference.log" 2>&1 &
+OVERVIEW_NATIVE_PID=$!
+native_found=0
+for i in $(seq 1 80); do
+    native_found="$(shell_eval "global.get_window_actors().some(a => a.meta_window && a.meta_window.get_wm_class() === '$LIBNATIVE_CLASS') ? 1 : 0" | grep -o '[01]' | head -1 || echo 0)"
+    [ "$native_found" = "1" ] && break
+    sleep 0.25
+done
+if [ "$native_found" != "1" ]; then
+    reference_never_mapped "The libadwaita reference client"
+    exit 1
 fi
 
 # One settled overview read for both previews: a preview reports mapped before its placement
@@ -2068,26 +2136,14 @@ then
     exit 1
 fi
 
-if [ -n "$LIBNATIVE_APP" ]; then
-    OVERVIEW_NATIVE_NOTE=", and a live libadwaita window"
-else
-    cannot_run "no libadwaita client is installed, so the overview corner was not compared against native rendering."
-    OVERVIEW_NATIVE_NOTE=", libadwaita reference not run"
-fi
+OVERVIEW_NATIVE_NOTE=", and ${LIBNATIVE_LABEL}"
 echo ">> Overview preview verified: corner cut, reproducing the desktop${OVERVIEW_NATIVE_NOTE}."
 
 # Retire the native reference before section (h) launches its own, so the two cannot race through
-# the client's single-instance handling.
-if [ -n "$LIBNATIVE_APP" ]; then
-    pkill -x "$LIBNATIVE_APP" 2>/dev/null || true
-    pkill -f "$LIBNATIVE_APP" 2>/dev/null || true
-    kill "$OVERVIEW_NATIVE_PID" 2>/dev/null || true
-    for i in $(seq 1 40); do
-        left="$(shell_eval "global.get_window_actors().some(a => a.meta_window && a.meta_window.get_wm_class() === '$LIBNATIVE_CLASS') ? 1 : 0" | grep -o '[01]' | head -1 || echo 0)"
-        [ "$left" = "0" ] && break
-        sleep 0.25
-    done
-fi
+# the client's single-instance handling. Closing the window first lets the app quit cleanly and
+# release its D-Bus name before close_libadwaita_reference falls back to terminating the PID.
+close_libadwaita_reference "${OVERVIEW_NATIVE_PID:-}"
+OVERVIEW_NATIVE_PID=""
 
 kill "$DECLARED_PID" 2>/dev/null || true
 
@@ -2247,44 +2303,40 @@ FORCED_ANIMATIONS_BEFORE=""
 # (h) A libadwaita client is the reference this whole extension copies: nothing of ours may land on
 # it. It is also the only end-to-end evidence for the skip side of the band criterion, which rests
 # on the process (libadwaita in /proc/<pid>/maps) rather than on the window's declared ring.
-LIBNATIVE_APP=""
-LIBNATIVE_CLASS=""
-discover_libadwaita_client || true
-LIBNATIVE_RESULT="SKIPPED (no libadwaita client installed)"
-if [ -n "$LIBNATIVE_APP" ]; then
-    echo ">> [test-e2e] Verifying a libadwaita client is left alone ($LIBNATIVE_APP)..."
-    "$DEV" app "$LIBNATIVE_APP" >/dev/null 2>&1 &
-    LIBNATIVE_PID=$!
-    found=0
-    for i in $(seq 1 80); do
-        found="$(shell_eval "global.get_window_actors().some(a => a.meta_window && a.meta_window.get_wm_class() === '$LIBNATIVE_CLASS') ? 1 : 0" | grep -o '[01]' | head -1 || echo 0)"
-        [ "$found" = "1" ] && break
-        sleep 0.25
-    done
-    if [ "$found" != "1" ]; then
-        echo "!! The libadwaita client ($LIBNATIVE_APP) never mapped a '$LIBNATIVE_CLASS' window"
-        exit 1
-    fi
-    # Poll for the settled decision instead of a fixed settle sleep: the extension has to have
-    # reconciled the mapping and decided to leave the client alone.
-    NATIVE_STATE=""
-    for i in $(seq 1 60); do
-    NATIVE_STATE="$(shell_eval "
-    (() => {
-        global.window_group.show();
-        const actor = global.get_window_actors()
-            .find(a => a.meta_window && a.meta_window.get_wm_class() === '$LIBNATIVE_CLASS');
-        if (!actor) return 'window-not-found';
-        const band = Boolean(bandFor(actor));
-        const effects = (actor.get_effects ? actor.get_effects() : []).map(e => String(e)).join(',');
-        return 'band=' + (band ? 1 : 0) + ';effects=' + (effects || 'none');
-    })()
-    ")"
-    [[ "$NATIVE_STATE" == *"band=0;effects=none"* ]] && break
-    sleep 0.1
-    done
-    echo ">> Libadwaita client state: $NATIVE_STATE"
-    python3 - "$NATIVE_STATE" << 'PYEOF'
+discover_libadwaita_client
+echo ">> [test-e2e] Verifying a libadwaita client is left alone (${LIBNATIVE_LABEL})..."
+launch_libadwaita_reference >"$STATE_DIR/native-reference.log" 2>&1 &
+LIBNATIVE_PID=$!
+found=0
+for i in $(seq 1 80); do
+    found="$(shell_eval "global.get_window_actors().some(a => a.meta_window && a.meta_window.get_wm_class() === '$LIBNATIVE_CLASS') ? 1 : 0" | grep -o '[01]' | head -1 || echo 0)"
+    [ "$found" = "1" ] && break
+    sleep 0.25
+done
+if [ "$found" != "1" ]; then
+    reference_never_mapped "The libadwaita client"
+    exit 1
+fi
+# Poll for the settled decision instead of a fixed settle sleep: the extension has to have
+# reconciled the mapping and decided to leave the client alone.
+NATIVE_STATE=""
+for i in $(seq 1 60); do
+NATIVE_STATE="$(shell_eval "
+(() => {
+    global.window_group.show();
+    const actor = global.get_window_actors()
+        .find(a => a.meta_window && a.meta_window.get_wm_class() === '$LIBNATIVE_CLASS');
+    if (!actor) return 'window-not-found';
+    const band = Boolean(bandFor(actor));
+    const effects = (actor.get_effects ? actor.get_effects() : []).map(e => String(e)).join(',');
+    return 'band=' + (band ? 1 : 0) + ';effects=' + (effects || 'none');
+})()
+")"
+[[ "$NATIVE_STATE" == *"band=0;effects=none"* ]] && break
+sleep 0.1
+done
+echo ">> Libadwaita client state: $NATIVE_STATE"
+python3 - "$NATIVE_STATE" << 'PYEOF'
 import sys
 
 state = sys.argv[1]
@@ -2295,22 +2347,10 @@ if "band=0" not in state:
 if "effects=none" not in state:
     sys.exit(f"!! Expected no clip effect on a libadwaita client, got: {state}")
 PYEOF
-    echo ">> Libadwaita client verified: no band, no clip, nothing of ours."
-    LIBNATIVE_RESULT="PASSED ($LIBNATIVE_APP)"
-    pkill -x "$LIBNATIVE_APP" 2>/dev/null || true
-    pkill -f "$LIBNATIVE_APP" 2>/dev/null || true
-    kill "$LIBNATIVE_PID" 2>/dev/null || true
-    for i in $(seq 1 40); do
-        left="$(shell_eval "global.get_window_actors().some(a => a.meta_window && a.meta_window.get_wm_class() === '$LIBNATIVE_CLASS') ? 1 : 0" | grep -o '[01]' | head -1 || echo 0)"
-        [ "$left" = "0" ] && break
-        sleep 0.25
-    done
-else
-    # An absent libadwaita client is the environment, not the extension: report it as unrun rather
-    # than failing the suite for a machine that simply has no reference client installed.
-    cannot_run "no libadwaita client (gnome-calculator, gnome-text-editor or nautilus) is installed, so the skip side of the band criterion is NOT verified here."
-    LIBNATIVE_RESULT="CANNOT RUN (no libadwaita client installed)"
-fi
+echo ">> Libadwaita client verified: no band, no clip, nothing of ours."
+LIBNATIVE_RESULT="PASSED (${LIBNATIVE_RESULT_LABEL})"
+close_libadwaita_reference "${LIBNATIVE_PID:-}"
+LIBNATIVE_PID=""
 
 # Ensure all background test windows have completely vanished before testing popup lifecycle
 for i in $(seq 1 40); do

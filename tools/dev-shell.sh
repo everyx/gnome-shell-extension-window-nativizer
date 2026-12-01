@@ -25,11 +25,25 @@ export GSETTINGS_SCHEMA_DIR="$HOME/.local/share/gnome-shell/extensions/$UUID/sch
 export G_MESSAGES_DEBUG='GNOME Shell'
 export WINDOW_NATIVIZER_UUID="$UUID"
 export XDG_CONFIG_HOME="$STATE_DIR/config"
-mkdir -p "$XDG_CONFIG_HOME"
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-$STATE_DIR/runtime}"
+mkdir -p "$XDG_CONFIG_HOME" "$XDG_RUNTIME_DIR"
+chmod 700 "$XDG_RUNTIME_DIR"
+case ":${XDG_DATA_DIRS:-}:" in
+    *":$SCRIPT_DIR/e2e-data:"*) ;;
+    *) export XDG_DATA_DIRS="$SCRIPT_DIR/e2e-data:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}" ;;
+esac
 
 # Pre-populate isolated dconf so only our extension is enabled (isolating from host extensions)
 if ! gsettings set org.gnome.shell enabled-extensions "['$UUID']"; then
     echo "!! Failed to pre-populate isolated enabled-extensions in test sandbox!" >&2
+    exit 1
+fi
+
+# The dash dereferences its first icon without checking it (`js/ui/dash.js`), and a running app with
+# no desktop entry has none - the suite runs several. One favourite that always exists and always
+# has an icon makes the first item a stable one, whatever this image or the host ships as favourites.
+if ! gsettings set org.gnome.shell favorite-apps "['dev.windownativizer.native.desktop']"; then
+    echo "!! Failed to pre-populate isolated favorite-apps in test sandbox!" >&2
     exit 1
 fi
 
