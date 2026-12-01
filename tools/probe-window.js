@@ -19,6 +19,7 @@ imports.gi.versions.Gtk = '4.0';
 imports.gi.versions.Gdk = '4.0';
 imports.gi.versions.Adw = '1';
 
+const Gio = imports.gi.Gio;
 const GLib = imports.gi.GLib;
 const Gdk = imports.gi.Gdk;
 const Gtk = imports.gi.Gtk;
@@ -56,8 +57,11 @@ let Adw = null;
 if (native)
     Adw = imports.gi.Adw;
 
+const nonUnique = Boolean(GLib.getenv('WINDOW_NATIVIZER_NON_UNIQUE'));
 const Application = native ? Adw.Application : Gtk.Application;
-const app = new Application({application_id: applicationId});
+const app = new Application(nonUnique
+    ? {application_id: applicationId, flags: Gio.ApplicationFlags.NON_UNIQUE}
+    : {application_id: applicationId});
 
 app.connect('activate', () => {
     if ((backdrop || bodyColor) && !borderColor) {
