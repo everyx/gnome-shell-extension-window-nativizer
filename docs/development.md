@@ -279,6 +279,15 @@ Things about it that cost time to find:
   does it touch `/tmp/window-nativizer-dev/ready`. `tools/dev.sh` gates on this marker
   alongside the pidfile, ensuring that every downstream caller (`tools/test-e2e.sh`,
   the benchmark tools) reaches readiness through `dev.sh shell`.
+- **The requested scale is asserted, not enabled by a feature flag.** `tools/dev-shell.sh` asks
+  `DisplayConfig` for the scale and withholds readiness until `global.display.get_monitor_scale(0)`
+  reports it; nothing writes `org.gnome.mutter experimental-features`. The old
+  `scale-monitor-framebuffer` request had stopped meaning anything: mutter 50 still lists the nick in
+  the schema's flags enum while the handler that reads it no longer names it, so the set succeeded
+  and only logged `Unknown experimental feature`, and mutter 51 removed the key, so the same set
+  failed into `2>/dev/null`. Fractional scaling needs neither - a shell-50 session reports a monitor
+  scale of 1.25 with no feature set - and a mutter old enough to want the flag fails earlier, at
+  extension activation, because `metadata.json` claims 50 and 51.
 - **The stage has to be shown, all of it.** `tools/dev-shell.sh` calls
   `global.window_group.show()`, which is not enough: without the GDM activation flow
   nothing below the stage is painted, so an offscreen effect never allocates its
