@@ -1,6 +1,7 @@
 import {WindowDecoration} from '../src/lib/windowDecoration.js';
 import {Journal} from '../src/platform/journal.js';
 import {resolvePaintBody} from '../src/effects/clipParams.js';
+import {readBodySizes} from '../src/effects/bodyPlan.js';
 import {applyPassToClip, applyPassToShadow, decorationPass} from '../src/effects/decorationPass.js';
 import {OverviewDecoration} from '../src/lib/overviewDecoration.js';
 import {WindowClientType} from '../src/lib/mutterRules.generated.js';
@@ -1509,6 +1510,13 @@ describe('WindowDecoration (lifecycle and orchestration)', () => {
         // reads and the plan the pass handed.
         let liveWindow = {width: 800, height: 600};
         const bodyNow = () => resolvePaintBody(container, mockActor, liveWindow, deco.clip.bodyPlan).body;
+        // The shadow settles the same body from the same reads, so keeping the target read raw is what
+        // makes the hold below apply to both cuts rather than to the clip alone.
+        const shadowBodyNow = () => {
+            const reads = readBodySizes(deco.shadow.clipTarget, mockActor, mockWin);
+            return resolvePaintBody(reads.targetSize, reads.windowActorSize, reads.windowSize,
+                deco.shadow.bodyPlan).body;
+        };
 
         // A healthy pass establishes the settled body and the window's own size.
         deco.apply({actions, inputs, actor: mockActor, target});
@@ -1521,6 +1529,7 @@ describe('WindowDecoration (lifecycle and orchestration)', () => {
         deco.apply({actions, inputs, actor: mockActor, target});
         expect(deco.shadow.bodyPlan).toBe(deco.clip.bodyPlan);
         expect(bodyNow()).toEqual({width: 800, height: 600});
+        expect(shadowBodyNow()).toEqual(bodyNow());
 
         // A genuine resize moves the body and the window's own frame together: the fresh body is
         // acted on, and the hold does not latch onto the next pass.

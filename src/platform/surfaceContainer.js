@@ -1,6 +1,6 @@
 /** Which actor under a window paints its surface: an inference over the actor tree, not an accessor. */
 
-import {getWindowActor, getWindowBufferRect} from './window.js';
+import {getWindowActor, getWindowBufferRect, getWindowFrameRect} from './window.js';
 
 /** Every preview clone paints through this container; a clone overrides only actor opacity. */
 export function getWindowSurfaceContainer(win) {
@@ -35,13 +35,18 @@ export function isUnallocatedSurfaceBox(candidate) {
     return width === undefined || height === undefined || width === 0 || height === 0;
 }
 
+/** Whether a box is a readable extent: both axes measured, not a zero that a failed read leaves. */
+function isReadableSize(size) {
+    return Boolean(size) && size.width > 0 && size.height > 0;
+}
+
 /** Whether a box matches the buffer's dimensions, ignoring where it sits. */
 function hasBufferDimensions(candidate, win) {
     if (!candidate || !win)
         return false;
 
     const buffer = getWindowBufferRect(win);
-    if (!buffer || !(buffer.width > 0) || !(buffer.height > 0))
+    if (!isReadableSize(buffer))
         return false;
 
     const candW = candidate.width;
@@ -54,9 +59,25 @@ function hasBufferDimensions(candidate, win) {
         Math.abs(candH - buffer.height) <= EPSILON;
 }
 
-/** Whether a container sits at (0,0) at the buffer's size; unverifiable is rejected outright. */
+/**
+ * Whether a box could be the window's own surface: it covers the frame, one-sidedly, because a
+ * client-decorated container can carry the shadow margins it paints.
+ */
+export function coversWindowFrame(size, frame) {
+    if (!isReadableSize(size) || !isReadableSize(frame))
+        return false;
+    const EPSILON = 1e-6;
+    return size.width >= frame.width - EPSILON && size.height >= frame.height - EPSILON;
+}
+
+/** Whether a container sits at (0,0) at the buffer's size and covers the frame. */
 export function isCompatibleSurfaceGeometry(candidate, win) {
     if (!hasBufferDimensions(candidate, win))
+        return false;
+
+    // The buffer read is not a second witness: a just-mapped container and `get_buffer_rect()` can
+    // agree on a box the frame rect has already outgrown.
+    if (!coversWindowFrame(candidate, getWindowFrameRect(win)))
         return false;
 
     // The clip reads this box as the buffer's own space, so an offset shifts the cut by that much.
