@@ -474,7 +474,8 @@ describe('shadow body authority (one body for the clip and the shadow)', () => {
         });
         expect(spent.unsettled).toBeFalse();
         expect(spent.body).toEqual({width: 700, height: 520});
-        expect(settleUndecidedState(spent)).toBe('settled out of strikes on the window actor');
+        // A decision, not an open question: the body is the window actor's and the episode ends here.
+        expect(settleUndecidedState(spent)).toBeNull();
     });
 
     it('is a no-op when the container and the window actor agree', () => {
@@ -646,9 +647,11 @@ describe('settleUndecidedState (when a disagreement is a fact about the window)'
             .toBe('the authority moved while the window did not');
     });
 
-    it('names the strike budget running out on a pair no read confirmed', () => {
-        expect(settleUndecidedState(settle({pairDisagreementStrikes: 2})))
-            .toBe('settled out of strikes on the window actor');
+    it('treats the spent strike budget as a decision rather than an undecided settle', () => {
+        // The settle acts on the window actor and the episode ends. Reporting it as undecided turned a
+        // read that corrects itself within a frame (shell 50, right after a map) into an audit failure.
+        const spent = {unsettled: false, pairDisagreementStrikes: 2, windowKnown: true};
+        expect(settleUndecidedState(spent)).toBeNull();
     });
 
     it('says nothing when the settle acted on the read the window own size confirmed', () => {

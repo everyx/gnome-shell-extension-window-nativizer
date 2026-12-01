@@ -69,16 +69,18 @@ export function shadowBodyWarning(authority, shadowBox, windowActorBox = null, s
         `${state ? ` (${state})` : ''}`;
 }
 
-/** Names why the settle could not decide; null when it did, or when the size is unreadable. */
+/**
+ * Names why the settle could not decide; null when it did, or when the size is unreadable.
+ *
+ * Spending the strikes is a decision: the body is the actor's and the episode ends. Reported as
+ * undecided, a read that corrects itself within a frame became a warning the log audit fails on.
+ */
 export function settleUndecidedState({unsettled = false, pairDisagreementStrikes = 0, windowKnown = false} = {}) {
-    if (!windowKnown)
+    if (!windowKnown || !unsettled)
         return null;
-    if (unsettled) {
-        return pairDisagreementStrikes > 0
-            ? 'neither read is confirmed by the window size'
-            : 'the authority moved while the window did not';
-    }
-    return pairDisagreementStrikes > 0 ? 'settled out of strikes on the window actor' : null;
+    return pairDisagreementStrikes > 0
+        ? 'neither read is confirmed by the window size'
+        : 'the authority moved while the window did not';
 }
 
 /** The read, not the reference, is the authority: a container resized in place is a change. */
