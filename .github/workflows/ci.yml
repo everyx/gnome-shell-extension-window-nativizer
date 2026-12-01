@@ -26,6 +26,55 @@ jobs:
     # Dockerfile is untouched.
     uses: ./.github/workflows/ci-image.yml
 
+  # Whether this pull request can change what the extension does on any shell. Docs cannot, and a leg
+  # that drives two sessions is the expensive half of the suite, so it is the one thing skipped.
+  #
+  # A job-level `if` and not a `paths` filter: a workflow that a path filter skips never reports its
+  # required checks, which leaves them "Expected" and the pull request unmergeable, while a skipped job
+  # reports `skipped`, which branch protection accepts.
+  changes:
+    name: Changed paths
+    runs-on: ubuntu-latest
+    if: ${{ github.event_name == 'pull_request' }}
+    outputs:
+      behavioural: ${{ steps.classify.outputs.behavioural }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Classify the changed paths
+        id: classify
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"
+          changed="$(git diff --name-only FETCH_HEAD...HEAD)"
+          echo "Changed paths ($(printf '%s\n' "$changed" | grep -c . || true)):"; printf '%s\n' "$changed"
+          behavioural=false
+          while IFS= read -r path; do
+            [ -n "$path" ] || continue
+            case "$path" in
+              docs/*|*.md) ;;
+              *) behavioural=true ;;
+            esac
+          done <<< "$changed"
+          echo "behavioural=${behavioural}" >> "$GITHUB_OUTPUT"
+          echo "::notice::behavioural=${behavioural} (only documentation changed)" 
+
+  # The pinned leg runs in its own image: a distribution release that keeps its shell's major version,
+  # so the leg tests a version this repository declares but does not ship as the newest one.
+  image-pinned:
+    name: Pinned Shell Image
+    needs: changes
+    # Built only for a pull request that can change behaviour: the image is a gigabyte and this leg is
+    # the expensive half, so a documentation-only pull request builds neither.
+    if: ${{ github.event_name == 'pull_request' && needs.changes.outputs.behavioural == 'true' }}
+    uses: ./.github/workflows/ci-image.yml
+    with:
+      dockerfile: .github/docker/Dockerfile.e2e
+      repository: window-nativizer-ci-e2e
+
   lint:
     name: Code Quality & Style
     runs-on: ubuntu-latest
@@ -168,8 +217,11 @@ jobs:
       - name: Prepare the session
         run: |
           mkdir -p /tmp/wn-runtime && chmod 700 /tmp/wn-runtime
-          # The image creates it as root; running as the runner user, only its presence is ours to
-          # assert.
+          # The image provides it, but a runner mounting over /tmp must not turn that into a failed
+          # start: only the directory's presence and its world-writable bit are ours to assert, and
+          # neither is ours to fail on - the Arch image creates it root-owned and this job does not run
+          # as root there.
+          mkdir -p /tmp/.X11-unix 2>/dev/null || true
           chmod 1777 /tmp/.X11-unix 2>/dev/null || true
           dbus-daemon --session --fork --nopidfile --address=unix:path=/tmp/wn-system-bus
           stat -c '%A %U:%G %n' /tmp/wn-runtime /tmp/.X11-unix /tmp/wn-system-bus
@@ -212,6 +264,97 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: session-failure
+          if-no-files-found: ignore
+          path: |
+            /tmp/window-nativizer-dev/*.log
+            /tmp/window-nativizer-dev/*.txt
+            /tmp/window-nativizer-dev/*.png
+            /tmp/window-nativizer-dev/flat-border/*.png
+
+  e2e-pinned:
+    name: E2E (pinned shell)
+    runs-on: ubuntu-latest
+    needs: [image-pinned, changes]
+    container:
+      image: ${{ needs.image-pinned.outputs.ref }}
+    # Not on a release PR: this job drives windows through a nested shell, and a version bump has no
+    # behaviour to exercise.
+    # A pull request is where these run: a rebase merge produces the tree the PR's own run already
+    # verified (branch protection requires the branch to be up to date), so the push run would repeat
+    # it. A direct push to `master` is therefore verified by the pre-commit hook alone.
+    # Only when the change can alter what the extension does on a shell: a documentation-only pull
+    # request cannot, and this is the leg that drives two sessions.
+    if: ${{ github.event_name == 'pull_request' && !startsWith(github.head_ref, 'release-please') && needs.changes.outputs.behavioural == 'true' }}
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install pnpm
+        uses: pnpm/action-setup@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: 'pnpm'
+
+      - name: Install Node dependencies
+        run: pnpm install --frozen-lockfile
+
+      # A compositor needs somewhere to put a Wayland socket, Xwayland needs `/tmp/.X11-unix`
+      # writable or mutter aborts with "Failed to start X Wayland", and the shell opens a proxy on
+      # the system bus before it draws anything - a container has none of the three.
+      - name: Prepare the session
+        run: |
+          mkdir -p /tmp/wn-runtime && chmod 700 /tmp/wn-runtime
+          # The image provides it, but a runner mounting over /tmp must not turn that into a failed
+          # start: only the directory's presence and its world-writable bit are ours to assert, and
+          # neither is ours to fail on - the Arch image creates it root-owned and this job does not run
+          # as root there.
+          mkdir -p /tmp/.X11-unix 2>/dev/null || true
+          chmod 1777 /tmp/.X11-unix 2>/dev/null || true
+          dbus-daemon --session --fork --nopidfile --address=unix:path=/tmp/wn-system-bus
+          stat -c '%A %U:%G %n' /tmp/wn-runtime /tmp/.X11-unix /tmp/wn-system-bus
+
+      # The suite and every client it launches run inside one session bus of their own. Inheriting
+      # the runner's (there is none) leaves GTK unable to autolaunch one, and pointing the clients at
+      # the nested shell's bus instead changes which settings they resolve, which the decoration
+      # comparison measures.
+      #
+      # No scale argument: this runs the full three-scale matrix. The fractional scales are where the
+      # ring and subpixel checks earn their keep, and this runner renders through software, which is
+      # exactly the environment where a scale-dependent defect would differ from a developer's.
+      # `WN_STRICT=1` is the other half - a check this runner cannot perform fails the job instead of
+      # being counted and passed over.
+      - name: Run the session suite
+        run: dbus-run-session -- ./tools/test-e2e.sh
+        env:
+          WN_STRICT: '1'
+          XDG_RUNTIME_DIR: /tmp/wn-runtime
+          DBUS_SYSTEM_BUS_ADDRESS: unix:path=/tmp/wn-system-bus
+          # No GPU in the container: mutter and the GTK clients render through software.
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          GSK_RENDERER: cairo
+
+      - name: Stop the session
+        if: always()
+        run: ./tools/dev.sh stop || true
+
+      - name: Shell log
+        if: always()
+        run: |
+          cat /tmp/window-nativizer-dev/shell.log || true
+          ps -ef | grep -E 'gnome-shell|Xwayland' | grep -v grep || true
+
+      # The pixel checks measure a screenshot, and a failure there is usually "something was on
+      # screen that the check did not account for". Without the picture, the next run repeats the
+      # guess; with it, the object at the corner has a shape and a colour.
+      - name: Session evidence
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: session-failure-pinned
           if-no-files-found: ignore
           path: |
             /tmp/window-nativizer-dev/*.log

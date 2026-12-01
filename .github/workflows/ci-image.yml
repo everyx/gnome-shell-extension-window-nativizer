@@ -22,6 +22,15 @@ on:
     - cron: '0 6 1 * *'
   workflow_dispatch:
   workflow_call:
+    inputs:
+      dockerfile:
+        description: The Dockerfile to build, relative to the repository root.
+        type: string
+        default: .github/docker/Dockerfile
+      repository:
+        description: The GHCR repository name this image is published to.
+        type: string
+        default: window-nativizer-ci
     outputs:
       ref:
         description: The image reference the caller's jobs should run in.
@@ -32,7 +41,9 @@ permissions:
   packages: write
 
 concurrency:
-  group: ci-image-${{ github.ref }}
+  # Per image: both legs call this workflow in the same run, and one shared group would cancel the
+  # other's build.
+  group: ci-image-${{ inputs.repository }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -52,14 +63,14 @@ jobs:
         id: decide
         run: |
           set -euo pipefail
-          repository="ghcr.io/${{ github.repository_owner }}/window-nativizer-ci"
+          repository="ghcr.io/${{ github.repository_owner }}/${{ inputs.repository }}"
 
           # Every job runs an image named after the Dockerfile's content, never a moving tag: the
           # moving tag is written by whoever built last, so a pull request that does not touch the
           # Dockerfile would inherit whatever `master` most recently published - and after a merge
           # that is a race, while after a failed master run it is an older image with none of the
           # packages the current file installs.
-          hash="$(sha256sum .github/docker/Dockerfile | cut -c1-12)"
+          hash="$(sha256sum "${{ inputs.dockerfile }}" | cut -c1-12)"
           image="${repository}:docker-${hash}"
           echo "ref=${image}" >> "$GITHUB_OUTPUT"
 
@@ -71,7 +82,7 @@ jobs:
           fi
 
           git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"
-          if git diff --quiet FETCH_HEAD -- .github/docker/; then
+          if git diff --quiet FETCH_HEAD -- "${{ inputs.dockerfile }}"; then
             # Built by the run that merged this Dockerfile, and immutable by construction.
             echo "::notice::.github/docker is unchanged, so the jobs run in ${image}"
             echo "build=false" >> "$GITHUB_OUTPUT"
@@ -106,10 +117,11 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .github/docker
+          file: ${{ inputs.dockerfile }}
           push: true
           tags: ${{ steps.decide.outputs.tags }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=${{ inputs.repository }}
+          cache-to: type=gha,mode=max,scope=${{ inputs.repository }}
