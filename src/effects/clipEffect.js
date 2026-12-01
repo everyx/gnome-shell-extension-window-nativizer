@@ -4,6 +4,7 @@ import GObject from 'gi://GObject';
 import GLib from 'gi://GLib';
 import Cogl from 'gi://Cogl';
 import {ShaderEffect} from '../platform/shaderEffect.js';
+import {rebuildTarget} from '../lib/targetRebuild.js';
 
 import {ZERO_INSETS} from '../lib/frame.js';
 import {resolveClipPhase} from '../lib/clipTarget.js';
@@ -161,8 +162,12 @@ export const RoundedClipEffect = GObject.registerClass({
         this._clearStroke = Boolean(clearStroke);
         if (changes.scale !== undefined)
             this._scale = changes.scale;
-        if (changes.candidates !== undefined)
+        if (changes.candidates !== undefined) {
             this._scaleCandidates = changes.candidates;
+            // A target that predates the actor reaching another monitor's scale paints the body at the
+            // older one's fraction; cycling `enabled` is what frees it.
+            rebuildTarget(this);
+        }
 
         if (changes.radius !== undefined) {
             this._radiusVec[0] = changes.radius;
