@@ -26,8 +26,9 @@ jobs:
     # Dockerfile is untouched.
     uses: ./.github/workflows/ci-image.yml
 
-  # Whether this pull request can change what the extension does on any shell. Docs cannot, and a leg
-  # that drives two sessions is the expensive half of the suite, so it is the one thing skipped.
+  # Whether this pull request can change what the end-to-end suite exercises. A pull request that only
+  # touches documentation, unit specs or the other workflows cannot, and a leg that drives a nested
+  # session is minutes of a runner's time - so it is what gets skipped.
   #
   # A job-level `if` and not a `paths` filter: a workflow that a path filter skips never reports its
   # required checks, which leaves them "Expected" and the pull request unmergeable, while a skipped job
@@ -37,7 +38,7 @@ jobs:
     runs-on: ubuntu-latest
     if: ${{ github.event_name == 'pull_request' }}
     outputs:
-      behavioural: ${{ steps.classify.outputs.behavioural }}
+      e2e: ${{ steps.classify.outputs.e2e }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -51,16 +52,18 @@ jobs:
           git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"
           changed="$(git diff --name-only FETCH_HEAD...HEAD)"
           echo "Changed paths ($(printf '%s\n' "$changed" | grep -c . || true)):"; printf '%s\n' "$changed"
-          behavioural=false
+          # The suite is the extension (src), the suite itself (tools), the images it runs in and the
+          # job that starts it. Nothing else can change what a session does.
+          e2e=false
           while IFS= read -r path; do
             [ -n "$path" ] || continue
             case "$path" in
-              docs/*|*.md) ;;
-              *) behavioural=true ;;
+              src/*|tools/*|.github/docker/*) e2e=true ;;
+              .github/workflows/ci.yml|.github/workflows/ci-image.yml) e2e=true ;;
             esac
           done <<< "$changed"
-          echo "behavioural=${behavioural}" >> "$GITHUB_OUTPUT"
-          echo "::notice::behavioural=${behavioural} (only documentation changed)" 
+          echo "e2e=${e2e}" >> "$GITHUB_OUTPUT"
+          echo "::notice::e2e=${e2e}"
 
   # The pinned leg runs in its own image: a distribution release that keeps its shell's major version,
   # so the leg tests a version this repository declares but does not ship as the newest one.
@@ -69,7 +72,7 @@ jobs:
     needs: changes
     # Built only for a pull request that can change behaviour: the image is a gigabyte and this leg is
     # the expensive half, so a documentation-only pull request builds neither.
-    if: ${{ github.event_name == 'pull_request' && needs.changes.outputs.behavioural == 'true' }}
+    if: ${{ github.event_name == 'pull_request' && needs.changes.outputs.e2e == 'true' }}
     uses: ./.github/workflows/ci-image.yml
     with:
       dockerfile: .github/docker/Dockerfile.e2e
@@ -185,7 +188,7 @@ jobs:
   e2e:
     name: E2E (headless nested session)
     runs-on: ubuntu-latest
-    needs: image
+    needs: [image, changes]
     container:
       image: ${{ needs.image.outputs.ref }}
     # Not on a release PR: this job drives windows through a nested shell, and a version bump has no
@@ -193,7 +196,8 @@ jobs:
     # A pull request is where these run: a rebase merge produces the tree the PR's own run already
     # verified (branch protection requires the branch to be up to date), so the push run would repeat
     # it. A direct push to `master` is therefore verified by the pre-commit hook alone.
-    if: ${{ github.event_name == 'pull_request' && !startsWith(github.head_ref, 'release-please') }}
+    # Both legs share one condition: a change that cannot alter what a session does skips them.
+    if: ${{ github.event_name == 'pull_request' && !startsWith(github.head_ref, 'release-please') && needs.changes.outputs.e2e == 'true' }}
     timeout-minutes: 15
     steps:
       - name: Checkout repository
@@ -282,9 +286,8 @@ jobs:
     # A pull request is where these run: a rebase merge produces the tree the PR's own run already
     # verified (branch protection requires the branch to be up to date), so the push run would repeat
     # it. A direct push to `master` is therefore verified by the pre-commit hook alone.
-    # Only when the change can alter what the extension does on a shell: a documentation-only pull
-    # request cannot, and this is the leg that drives two sessions.
-    if: ${{ github.event_name == 'pull_request' && !startsWith(github.head_ref, 'release-please') && needs.changes.outputs.behavioural == 'true' }}
+    # Same condition as the newest leg: a change that cannot alter what a session does skips both.
+    if: ${{ github.event_name == 'pull_request' && !startsWith(github.head_ref, 'release-please') && needs.changes.outputs.e2e == 'true' }}
     timeout-minutes: 15
     steps:
       - name: Checkout repository

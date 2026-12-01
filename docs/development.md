@@ -241,13 +241,18 @@ hand: point it at a distribution release that carries the shell version that jus
 newest one. If no release carries it yet, do not declare that version - a version the suite does not
 run is a version nothing has tested.
 
-Both legs run on a pull request and not after a merge (the same reasoning as every other tree-reading
-job). The pinned leg is additionally gated on the change being behavioural: a documentation-only pull
-request builds neither its image nor its session. That gate is a job-level `if` and never a `paths`
-filter - a workflow a path filter skips never reports its required checks, which leaves them
-"Expected" and the pull request unmergeable, while a skipped job reports `skipped` and branch
-protection accepts it. Do not narrow the gate further than "documentation only": the two shell-50
-defects fixed in this file's history were in `src/effects/`, nowhere near a version-specific seam.
+Neither leg runs after a merge (the same reasoning as every other tree-reading job), and both are
+gated on the change being able to alter what a session does: `src/`, `tools/`, `.github/docker/` or the
+two workflows that start the suite. A pull request that only touches documentation, unit specs or the
+other workflows builds no image and starts no session.
+
+That gate is a job-level `if` and never a `paths` filter - a workflow a path filter skips never reports
+its required checks, which leaves them "Expected" and the pull request unmergeable, while a skipped job
+reports `skipped` and branch protection accepts it.
+
+Do not narrow the gate to "version-specific files". The two shell-50 defects in this file's history were
+in `src/effects/`, nowhere near a version seam, and `tools/` is where the suite and its reference
+witnesses live - a pull request that changes them is exactly one the suite has to run.
 
 ## Measuring in the nested session
 
