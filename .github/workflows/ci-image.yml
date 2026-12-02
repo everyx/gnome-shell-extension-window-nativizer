@@ -43,7 +43,7 @@ permissions:
 concurrency:
   # Per image: both legs call this workflow in the same run, and one shared group would cancel the
   # other's build.
-  group: ci-image-${{ inputs.repository }}-${{ github.ref }}
+  group: ci-image-${{ inputs.repository || 'window-nativizer-ci' }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -63,14 +63,18 @@ jobs:
         id: decide
         run: |
           set -euo pipefail
-          repository="ghcr.io/${{ github.repository_owner }}/${{ inputs.repository }}"
+          # `inputs` is only populated for a `workflow_call`; the scheduled rebuild and a manual
+          # dispatch have none, so each name falls back to the image this workflow was written for.
+          dockerfile="${{ inputs.dockerfile || '.github/docker/Dockerfile' }}"
+          image_name="${{ inputs.repository || 'window-nativizer-ci' }}"
+          repository="ghcr.io/${{ github.repository_owner }}/${image_name}"
 
           # Every job runs an image named after the Dockerfile's content, never a moving tag: the
           # moving tag is written by whoever built last, so a pull request that does not touch the
           # Dockerfile would inherit whatever `master` most recently published - and after a merge
           # that is a race, while after a failed master run it is an older image with none of the
           # packages the current file installs.
-          hash="$(sha256sum "${{ inputs.dockerfile }}" | cut -c1-12)"
+          hash="$(sha256sum "$dockerfile" | cut -c1-12)"
           image="${repository}:docker-${hash}"
           echo "ref=${image}" >> "$GITHUB_OUTPUT"
 
@@ -82,7 +86,7 @@ jobs:
           fi
 
           git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"
-          if git diff --quiet FETCH_HEAD -- "${{ inputs.dockerfile }}"; then
+          if git diff --quiet FETCH_HEAD -- "$dockerfile"; then
             # Built by the run that merged this Dockerfile, and immutable by construction.
             echo "::notice::.github/docker is unchanged, so the jobs run in ${image}"
             echo "build=false" >> "$GITHUB_OUTPUT"
@@ -117,11 +121,11 @@ jobs:
         uses: docker/build-push-action@v6
         with:
           context: .github/docker
-          file: ${{ inputs.dockerfile }}
+          file: ${{ inputs.dockerfile || '.github/docker/Dockerfile' }}
           push: true
           tags: ${{ steps.decide.outputs.tags }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
-          cache-from: type=gha,scope=${{ inputs.repository }}
-          cache-to: type=gha,mode=max,scope=${{ inputs.repository }}
+          cache-from: type=gha,scope=${{ inputs.repository || 'window-nativizer-ci' }}
+          cache-to: type=gha,mode=max,scope=${{ inputs.repository || 'window-nativizer-ci' }}
