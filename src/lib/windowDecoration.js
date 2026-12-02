@@ -20,7 +20,6 @@ import {getSurfaceContainer} from '../platform/surfaceContainer.js';
 import {getWindowActor} from '../platform/window.js';
 import {getAppliedSubpixelPhase, getWindowSubpixelOffset} from '../platform/windowPhase.js';
 
-/** Owns one window's clip, shadow and resize band; injected options keep it unit-testable. */
 export class WindowDecoration {
     /** Every option is a seam: omit it and the real Shell object is used. */
     constructor(win, options = {}) {

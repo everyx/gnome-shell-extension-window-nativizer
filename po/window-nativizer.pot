@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-02 16:14+0800\n"
+"POT-Creation-Date: 2026-12-02 16:24+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -32,131 +32,131 @@ msgstr ""
 msgid "Resize"
 msgstr ""
 
-#: src/lib/rulePresenter.js:65
+#: src/lib/rulePresenter.js:64
 msgid "Automatic: no corners"
 msgstr ""
 
-#: src/lib/rulePresenter.js:65
+#: src/lib/rulePresenter.js:64
 msgid "Automatic: corners drawn"
 msgstr ""
 
-#: src/lib/rulePresenter.js:68
+#: src/lib/rulePresenter.js:67
 msgid "Automatic: no shadow"
 msgstr ""
 
-#: src/lib/rulePresenter.js:68
+#: src/lib/rulePresenter.js:67
 msgid "Automatic: shadow drawn"
 msgstr ""
 
-#: src/lib/rulePresenter.js:70
+#: src/lib/rulePresenter.js:69
 msgid "Automatic: edges fixed"
 msgstr ""
 
-#: src/lib/rulePresenter.js:70
+#: src/lib/rulePresenter.js:69
 msgid "Automatic: edges draggable"
 msgstr ""
 
-#: src/lib/rulePresenter.js:86
+#: src/lib/rulePresenter.js:85
 msgid "Windows of this kind are never decorated"
 msgstr ""
 
 #. Translators: Shown where a resize control would be, but cannot be used.
-#: src/lib/rulePresenter.js:95
+#: src/lib/rulePresenter.js:94
 msgid "The window frame can already be resized"
 msgstr ""
 
 #. Translators: Shown where a resize control would be, but cannot be used.
-#: src/lib/rulePresenter.js:98
+#: src/lib/rulePresenter.js:97
 msgid "Fixed-size windows have no resize handle"
 msgstr ""
 
-#: src/lib/rulePresenter.js:111
+#: src/lib/rulePresenter.js:110
 msgid "Automatic"
 msgstr ""
 
 #. Translators: A dialog window.
-#: src/lib/rulePresenter.js:117
+#: src/lib/rulePresenter.js:116
 msgid "dialog"
 msgstr ""
 
 #. Translators: A dialog that blocks its parent window.
-#: src/lib/rulePresenter.js:119
+#: src/lib/rulePresenter.js:118
 msgid "modal dialog"
 msgstr ""
 
 #. Translators: A small utility window, such as a palette or a toolbar.
-#: src/lib/rulePresenter.js:121
+#: src/lib/rulePresenter.js:120
 msgid "utility window"
 msgstr ""
 
 #. Translators: A normal, top-level window.
-#: src/lib/rulePresenter.js:126
+#: src/lib/rulePresenter.js:125
 msgid "window"
 msgstr ""
 
-#: src/lib/rulePresenter.js:133
+#: src/lib/rulePresenter.js:132
 msgid "XWayland"
 msgstr ""
 
-#: src/lib/rulePresenter.js:133
+#: src/lib/rulePresenter.js:132
 msgid "Wayland"
 msgstr ""
 
 #. Translators: %s is client type then window type ("Wayland window"); reorder with %2$s %1$s.
-#: src/lib/rulePresenter.js:135
+#: src/lib/rulePresenter.js:134
 #, javascript-format
 msgid "%s %s"
 msgstr ""
 
 #. Translators: The window has no parent window.
-#: src/lib/rulePresenter.js:138
+#: src/lib/rulePresenter.js:137
 msgid "with no parent"
 msgstr ""
 
 #. Translators: The window is attached to its parent window.
-#: src/lib/rulePresenter.js:140
+#: src/lib/rulePresenter.js:139
 msgid "attached to its parent"
 msgstr ""
 
 #. Translators: The window has a parent window it is not attached to.
-#: src/lib/rulePresenter.js:142
+#: src/lib/rulePresenter.js:141
 msgid "with a parent"
 msgstr ""
 
 #. Translators: %s is the width and height of the window, e.g. "fixed-size (360×420)".
-#: src/lib/rulePresenter.js:157
+#: src/lib/rulePresenter.js:156
 #, javascript-format
 msgid "fixed-size (%s)"
 msgstr ""
 
 #. Translators: A window the user cannot resize.
-#: src/lib/rulePresenter.js:160
+#: src/lib/rulePresenter.js:159
 msgid "fixed-size"
 msgstr ""
 
 #. Translators: A window the user can resize.
-#: src/lib/rulePresenter.js:164
+#: src/lib/rulePresenter.js:163
 msgid "resizable"
 msgstr ""
 
 #. Translators: The compositor draws this window's frame, so it owns the resize handles.
-#: src/lib/rulePresenter.js:171
+#: src/lib/rulePresenter.js:170
 msgid "frame drawn by the system"
 msgstr ""
 
 #. Translators: The window declares no shadow margin ring of its own.
-#: src/lib/rulePresenter.js:174
+#: src/lib/rulePresenter.js:173
 msgid "no shadow margins"
 msgstr ""
 
 #. Translators: %s is the entity, parent, frame clause, and size, in that order.
-#: src/lib/rulePresenter.js:179
+#: src/lib/rulePresenter.js:178
 #, javascript-format
 msgid "%s, %s, %s, %s"
 msgstr ""
 
 #. Translators: %s is the entity, parent, and size, in that order.
-#: src/lib/rulePresenter.js:183
+#: src/lib/rulePresenter.js:182
 #, javascript-format
 msgid "%s, %s, %s"
 msgstr ""

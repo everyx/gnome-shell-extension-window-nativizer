@@ -17,7 +17,7 @@ export function extractWindowProperties(reading, wmClassOverride = null) {
 
     const props = {
         wmClass: wmClassOverride || reading.declaredWmClass,
-        // The structural keys come from the rule table, so prefs turns the dictionary back into one key.
+        // The structural keys come from the rule table.
         ...fingerprintProperties(reading),
         isMaximized: boolString(reading.isMaximized),
         isFullscreen: boolString(reading.isFullscreen),

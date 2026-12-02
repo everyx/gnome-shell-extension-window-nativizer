@@ -220,7 +220,7 @@ export function bandParams(containerBox, insets, bounds, scale) {
     return bandParamsInto({frame: null, bounds: null, scale: 1}, containerBox, insets, bounds, scale);
 }
 
-/** The live vfunc_allocate mapping plus the ring, so its sign and scale conventions are tested. */
+/** The live vfunc_allocate mapping plus the ring: its sign and scale conventions. */
 export function bandBoxes(containerBox, insets, bounds, scale, constrainedEdges = null) {
     const params = bandParams(containerBox, insets, bounds, scale);
     return {params, boxes: computeResizeBands({...params, constrainedEdges})};

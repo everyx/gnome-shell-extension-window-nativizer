@@ -341,7 +341,7 @@ export class OverviewDecoration {
         const OverviewShadow = this._OverviewShadowClass;
         if (!this._readings.shadow || !OverviewShadow)
             return;
-        // Keyed on the source: a rebuild replaces it, so a count-only check left clones on the dead actor.
+        // Keyed on the source, because a rebuild replaces it; a count check keeps the old clones.
         if (this._mountedShadowSource !== this._readings.shadow) {
             this._clearShadow();
             this._mountedShadowSource = this._readings.shadow;

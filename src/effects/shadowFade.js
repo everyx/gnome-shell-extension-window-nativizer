@@ -1,4 +1,4 @@
-/** Pure cross-fade state machine and math; no Clutter or GObject, so tests step a fake clock. */
+/** Pure cross-fade state machine and math, with no Clutter or GObject. */
 
 import {ADWAITA_STYLE} from '../lib/adwaitaStyle.generated.js';
 
@@ -109,7 +109,7 @@ export function advanceFadeState(state, nowMs) {
     };
 }
 
-/** Cross-fade state machine for ShadowActor, on an injectable clock so tests stay deterministic. */
+/** Cross-fade state machine for ShadowActor, on an injectable clock. */
 export class ShadowFadeStateMachine {
     constructor(options = {}) {
         this._durationMs = options.durationMs ?? DEFAULT_FADE_DURATION_MS;
