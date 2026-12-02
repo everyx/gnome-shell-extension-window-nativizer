@@ -51,12 +51,12 @@ lazy; until then, the safe move is to push the decision out into a pure function
 `paintPlan()` in `clipParams.js` is that, which is why the gates it holds are spec'd while the
 callback that calls it is not.
 
-**Prose is audited by a skill, not a check.** `.agents/skills/pre-release-audit` runs before a
-release over the diff that is about to ship: it lists the assertions the release touches, requires a
-pointer or a command for each, and reports which of them no longer hold. It reports rather than fixes,
-because the input is a judgement - what counts as an assertion - and the output has to be reviewable
-against the evidence it cites. Rot found twice becomes a mechanical check; rot found three times and
-unmechanisable gets deleted. The rest of the anti-rot rules are the numbers: `check:volume` holds the
+**Prose is audited by the checks, not by a reader.** The pipeline that used to be a pre-release skill is
+what CI already does on every pull request: `check:docs` for a path a document names that is not there,
+`check:volume` and `tools/ego-lint-baseline.txt` for the numbers, and the two end-to-end legs for the
+claims a screenshot can settle. What remains a judgement - whether a sentence still describes the code -
+is what review is for, and rot found twice becomes a mechanical check rather than a note. The rest of the
+anti-rot rules are the numbers: `check:volume` holds the
 code-size and comment-share ceilings from both sides, and `tools/ego-lint-baseline.txt` keeps every
 accepted finding on one line with its reason.
 
