@@ -1,5 +1,51 @@
 # Changelog
 
+## [0.13.0](https://github.com/everyx/gnome-shell-extension-window-nativizer/compare/v0.12.0...v0.13.0) (2026-12-02)
+
+
+### Features
+
+* **detector:** leave a dialog whose corners cannot be seen undecorated ([b0171b4](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/b0171b4aad37e74ec5ba1e987b075a5b13e10ae5))
+* **pick:** report the buffer format in the pick reply ([4caaad9](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/4caaad9c0118159b0dceb652496b3e75dd2ace22))
+* **pick:** report the environment a bug report would otherwise be asked for ([22a7f4a](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/22a7f4afafcc321359475a1c2c3f9a912e6c5637))
+* **prefs:** say what each axis does while its switch is off ([4d887a6](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/4d887a64bb66840a030558d362466598d925bc20))
+* probe corner alpha to auto-decorate opaque fixed-size and dialog windows ([8f805b6](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/8f805b6fad2e9cf5be61abb6cf0046dfdad44a6b))
+
+
+### Bug Fixes
+
+* **ci:** give the image workflow its own defaults outside a workflow call ([a659a7b](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/a659a7b8a6c16e2731564fd13f70e78e96dfd678))
+* **ci:** let the classification report on a release pull request ([5bf58a1](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/5bf58a11aec51b8d103f62118a872a424bbd0441))
+* **clip:** keep a container that cannot cover the frame off the clip ([e53017b](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/e53017b34a200e16493fdce9cbef5a8f133a2993))
+* **clip:** rebuild the offscreen target when the monitor scales change ([de9d4cf](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/de9d4cf5fb2a2e415badd94c550f0396b210a636))
+* **clip:** treat a spent strike budget as a decision, not an undecided settle ([5185bcd](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/5185bcd43d715a0cba247edc6aabd8c69b8bb7d5))
+* **detector:** read a utility window the way a dialog is read ([1a4c739](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/1a4c7393b47d47e1333badb570ab4e7e7f10275c))
+* **detector:** stop standing down a fixed-size window that has no alpha to read ([98302df](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/98302dff6ad59b9ee2ee2dd31a1e8ff8ec285997))
+* **e2e:** adopt a ready session instead of starting a second shell ([85c1df8](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/85c1df882606c0c428854221ba755f859be1b5a2))
+* **e2e:** escalate a stop that SIGTERM does not finish ([20759d9](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/20759d92239627f5e035f0d46f4101ef5abf2dcf))
+* **probe:** do not probe a maximized or fullscreen window ([b48f2bf](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/b48f2bf17ed7597069a6a0fe410069838a0acd20))
+* **probe:** measure a window before our clip is on it, and remember only what decorates ([3fe1d99](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/3fe1d9984a6fdf839b308abebae427d74a0bc7e8))
+* **probe:** read the corners when the transition ends before the connect ([2ae5f8f](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/2ae5f8f42d586002b5e438f5bd8e379c1ed7a97f))
+
+
+### Documentation
+
+* align module map, check chains and stale notes with code ([5a18c2d](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/5a18c2dc23bf762c67f2ebf4961ab16ef6c265d3))
+* **architecture:** write down what each directory may import ([a5dd132](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/a5dd132c24252d77196a69a73bd09701b970b120))
+* **decoration:** record the WeChat case that keeps fixed-size a rule ([04c1f2c](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/04c1f2c5231ebbc982d9a601a325685cc9c85dee))
+* **development:** map a symptom to the one place that decides it ([46815ae](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/46815ae9bfb8c82292dafaf0895a5c0e5ee86298))
+* **development:** name the layer each domain noun belongs to ([ceb3346](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/ceb334607e5d6cea1cf6f74bba366b6e7e50ca96))
+* **development:** point the volume gate at the budget it reads ([f872483](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/f872483e58d140dee6add968dca0b229b8fed0fc))
+* **development:** record the audit the reading's shape survived ([3d98357](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/3d98357be1322ee69c305972ea9932336c477985))
+* **development:** record the grab flag that looks missing and is not ([02df4fe](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/02df4fe3c8a962d3cd65a558ebfcf2fccc150ac3))
+* **development:** restore what an agent must not do ([62cb72e](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/62cb72e48b0c9f53c1c76b5c3984538084704083))
+* **development:** say once how this tree spells "nothing" and "a closed set" ([2c5ca98](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/2c5ca98d2ae20f0682ae38f1c2bfff4765033863))
+* index the decisions the docs argue from, and fix a count ([db09c47](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/db09c4739ee9b021858f299534128fc00f3fee76))
+* name the four actions that are not an agent's to take ([f04134d](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/f04134de958029f5de6547f0d62ae157ff8161a6))
+* settle three claims a reader could not check ([c1bb266](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/c1bb266997205f08dd577327251c1564722f4021))
+* split the decoration notes by the question they answer ([9cf677b](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/9cf677b5a97d14dffd9710868bdff273c4214664))
+* state what the decision reads, and drop the claims a reader cannot check ([25630fb](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/25630fba7dec38d8916f283bbff60b336dee3f3a))
+
 ## [0.12.0](https://github.com/everyx/gnome-shell-extension-window-nativizer/compare/v0.11.2...v0.12.0) (2026-11-19)
 
 
