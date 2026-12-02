@@ -1,5 +1,4 @@
 import Adw from 'gi://Adw';
-import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 import Gtk from 'gi://Gtk';
 import Pango from 'gi://Pango';
@@ -25,11 +24,10 @@ import {
     resolveRuleDisplay,
     setupRuleRowHeader,
 } from './ruleUi.js';
-import {exportToClipboard, importFromClipboard} from './clipboardActions.js';
 import {setupWindowPickerAction} from './windowPicker.js';
 
 // Rebuilt on every change: the row list is the smallest thing that can stay honest.
-function prepareDisplayRows(entries, installedApps, recentImportKeys = null) {
+function prepareDisplayRows(entries, installedApps) {
     const rows = [];
     for (const [key, entry] of Object.entries(entries ?? {})) {
         if (!entry || !entry.state)
@@ -41,18 +39,12 @@ function prepareDisplayRows(entries, installedApps, recentImportKeys = null) {
             key,
             state: entry.state,
             title: entry.title || '',
-            isRecentlyImported: Boolean(recentImportKeys?.has(key)),
             appName,
             appInfo,
         });
     }
 
     rows.sort((a, b) => {
-        const tierA = a.isRecentlyImported ? 0 : 1;
-        const tierB = b.isRecentlyImported ? 0 : 1;
-        if (tierA !== tierB)
-            return tierA - tierB;
-
         const nameCmp = a.appName.localeCompare(b.appName);
         return nameCmp !== 0 ? nameCmp : a.key.localeCompare(b.key);
     });
@@ -97,7 +89,7 @@ function buildUnavailableAxisRow(axis, {decoratable, properties}) {
 
 function buildRuleRow(rowData, ctx, onRefresh) {
     const {settings, installedApps, iconTheme} = ctx;
-    const {key: ruleKey, state, title: sample, isRecentlyImported, appName, appInfo: cachedAppInfo} = rowData;
+    const {key: ruleKey, state, title: sample, appName, appInfo: cachedAppInfo} = rowData;
     const {properties, appInfo: resolvedAppInfo, name: resolvedName} = resolveRuleDisplay(ruleKey, installedApps);
     const appInfo = cachedAppInfo ?? resolvedAppInfo;
     const name = appName || resolvedName;
@@ -112,9 +104,6 @@ function buildRuleRow(rowData, ctx, onRefresh) {
         properties,
         appInfo,
     });
-    if (isRecentlyImported)
-        row.add_css_class('recently-imported');
-
     const removeRuleAndRefresh = () => {
         const entries = readEntries(settings);
         delete entries[ruleKey];
@@ -166,47 +155,8 @@ function buildRuleRow(rowData, ctx, onRefresh) {
     return row;
 }
 
-function buildCorrectionsHeader(pickButton) {
-    const menu = new Gio.Menu();
-    menu.append(_('Import from Clipboard'), 'win.import-clipboard');
-    menu.append(_('Export to Clipboard'), 'win.export-clipboard');
-
-    const menuButton = new Gtk.MenuButton({
-        icon_name: 'view-more-symbolic',
-        menu_model: menu,
-        css_classes: ['flat'],
-        tooltip_text: _('More actions'),
-        valign: Gtk.Align.CENTER,
-    });
-    menuButton.update_property([Gtk.AccessibleProperty.LABEL], [_('More actions')]);
-
-    const headerBox = new Gtk.Box({
-        orientation: Gtk.Orientation.HORIZONTAL,
-        spacing: 6,
-        valign: Gtk.Align.CENTER,
-        margin_start: 18,
-    });
-    headerBox.append(pickButton);
-    headerBox.append(menuButton);
-    return headerBox;
-}
-
-function registerClipboardActions(window, ctx, scheduleRenderRules) {
-    const actionGroup = new Gio.SimpleActionGroup();
-
-    const exportAction = new Gio.SimpleAction({name: 'export-clipboard'});
-    exportAction.connect('activate', () => exportToClipboard(ctx));
-    actionGroup.add_action(exportAction);
-
-    const importAction = new Gio.SimpleAction({name: 'import-clipboard'});
-    importAction.connect('activate', () => importFromClipboard(ctx, scheduleRenderRules));
-    actionGroup.add_action(importAction);
-
-    window.insert_action_group('win', actionGroup);
-}
-
 export function setupCorrectionsGroup(page, ctx) {
-    const {settings, window, installedApps, isWindowAlive} = ctx;
+    const {settings, installedApps, isWindowAlive} = ctx;
 
     const pickButton = new Gtk.Button({
         child: new Adw.ButtonContent({
@@ -221,18 +171,15 @@ export function setupCorrectionsGroup(page, ctx) {
     const rulesGroup = new Adw.PreferencesGroup({
         title: asMarkup(_('Corrections')),
         description: asMarkup(_('Corrections apply per window kind; a switch corrects the automatic decision for one axis')),
-        header_suffix: buildCorrectionsHeader(pickButton),
+        header_suffix: pickButton,
     });
     page.add(rulesGroup);
 
     const rows = [];
 
     let renderScheduled = false;
-    let recentImportKeys = null;
     let pendingFocusKey = null;
-    const scheduleRenderRules = ({importedKeys = null, focusKey = null} = {}) => {
-        if (importedKeys)
-            recentImportKeys = new Set(Array.isArray(importedKeys) ? importedKeys : [importedKeys]);
+    const scheduleRenderRules = ({focusKey = null} = {}) => {
         if (focusKey)
             pendingFocusKey = focusKey;
         if (renderScheduled)
@@ -252,7 +199,7 @@ export function setupCorrectionsGroup(page, ctx) {
         rows.length = 0;
 
         const entries = readEntries(settings);
-        const displayRows = prepareDisplayRows(entries, installedApps, recentImportKeys);
+        const displayRows = prepareDisplayRows(entries, installedApps);
 
         if (displayRows.length === 0) {
             const emptyRow = new Adw.ActionRow({
@@ -272,8 +219,6 @@ export function setupCorrectionsGroup(page, ctx) {
             if (pendingFocusKey && rowData.key === pendingFocusKey) {
                 focusedRow = row;
                 row.set_expanded(true);
-            } else if (rowData.isRecentlyImported && !focusedRow) {
-                focusedRow = row;
             }
         }
         pendingFocusKey = null;
@@ -282,7 +227,6 @@ export function setupCorrectionsGroup(page, ctx) {
             focusedRow.grab_focus();
     };
 
-    registerClipboardActions(window, ctx, scheduleRenderRules);
     setupWindowPickerAction(pickButton, ctx, ruleKey => scheduleRenderRules({focusKey: ruleKey}));
 
     renderRules();

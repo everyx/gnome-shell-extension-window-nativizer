@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: window-nativizer\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-29 17:59+0800\n"
+"POT-Creation-Date: 2026-12-02 16:14+0800\n"
 "PO-Revision-Date: 2026-09-28 14:15+0800\n"
 "Last-Translator: everyx\n"
 "Language-Team: Chinese (Simplified) <i18n-zh@googlegroups.com>\n"
@@ -69,7 +69,7 @@ msgstr "边框由系统绘制，本身可拖动"
 msgid "Fixed-size windows have no resize handle"
 msgstr "尺寸固定的窗口没有可拖动的边缘"
 
-#: src/lib/rulePresenter.js:111 src/prefs/conflictDialog.js:189
+#: src/lib/rulePresenter.js:111
 msgid "Automatic"
 msgstr "自动"
 
@@ -194,125 +194,46 @@ msgstr ""
 "XWayland 窗口，以及少数为保持清晰留成直角的 Wayland 窗口，也画上圆角（代价是"
 "更模糊）"
 
-#: src/prefs/clipboardActions.js:21
-msgid "No corrections to export"
-msgstr "没有可导出的修正"
-
-#: src/prefs/clipboardActions.js:33
-#, javascript-format
-msgid "Exported %d correction to clipboard"
-msgid_plural "Exported %d corrections to clipboard"
-msgstr[0] "已将 %d 条修正导出到剪贴板"
-
-#: src/prefs/clipboardActions.js:70
-#, javascript-format
-msgid "Import failed: %s"
-msgstr "导入失败：%s"
-
-#: src/prefs/clipboardActions.js:94
-msgid "Clipboard is empty or does not contain text"
-msgstr "剪贴板为空或不包含文本"
-
-#: src/prefs/clipboardActions.js:108
-msgid "All rules in clipboard are already up to date"
-msgstr "剪贴板中的规则已是最新"
-
-#: src/prefs/clipboardActions.js:113
-#, javascript-format
-msgid "Imported %d rule successfully"
-msgid_plural "Imported %d rules successfully"
-msgstr[0] "%d 条规则导入成功"
-
-#: src/prefs/conflictDialog.js:10
-msgid "Resolve Import Conflicts"
-msgstr "处理导入冲突"
-
-#: src/prefs/conflictDialog.js:40
-msgid "Cancel"
-msgstr "取消"
-
-#: src/prefs/conflictDialog.js:45
-msgid "Apply"
-msgstr "应用"
-
-#: src/prefs/conflictDialog.js:65
-msgid "Keep"
-msgstr "保留"
-
-#: src/prefs/conflictDialog.js:66
-msgid "Keep existing rules for all conflicts"
-msgstr "每一处冲突都保留现有规则"
-
-#: src/prefs/conflictDialog.js:71
-msgid "Replace"
-msgstr "替换"
-
-#: src/prefs/conflictDialog.js:72
-msgid "Replace existing rules with imported rules for all conflicts"
-msgstr "每一处冲突都换成导入的规则"
-
-#: src/prefs/conflictDialog.js:133
-#, javascript-format
-msgid "%d conflicting rule:"
-msgid_plural "%d conflicting rules:"
-msgstr[0] "%d 条规则有冲突："
-
-#: src/prefs/conflictDialog.js:161
-msgid "Could not apply the changes. Review your selections and try again."
-msgstr "应用失败，请重新检查每一处冲突的处理方式"
-
-#: src/prefs/rulePage.js:64
+#: src/prefs/rulePage.js:56
 msgid "Revert to the automatic decision"
 msgstr "恢复自动判断"
 
-#: src/prefs/rulePage.js:171
-msgid "Import from Clipboard"
-msgstr "从剪贴板导入"
-
-#: src/prefs/rulePage.js:172
-msgid "Export to Clipboard"
-msgstr "导出到剪贴板"
-
-#: src/prefs/rulePage.js:178 src/prefs/rulePage.js:181
-msgid "More actions"
-msgstr "更多操作"
-
 #
-#: src/prefs/rulePage.js:214
+#: src/prefs/rulePage.js:164
 msgid "Pick window…"
 msgstr "选取窗口…"
 
-#: src/prefs/rulePage.js:217
+#: src/prefs/rulePage.js:167
 msgid "The correction applies to every window of its kind"
 msgstr "对所有同类窗口生效"
 
-#: src/prefs/rulePage.js:222
+#: src/prefs/rulePage.js:172
 msgid "Corrections"
 msgstr "误判修正"
 
 #
-#: src/prefs/rulePage.js:223
+#: src/prefs/rulePage.js:173
 msgid ""
 "Corrections apply per window kind; a switch corrects the automatic decision "
 "for one axis"
 msgstr "修正按窗口种类分别生效；打开开关，该轴改为与自动判断相反"
 
-#: src/prefs/rulePage.js:259
+#: src/prefs/rulePage.js:206
 msgid "Use “Pick window…” to correct a window that is decorated incorrectly"
 msgstr "装饰不正确的窗口，点“选取窗口…”添加修正"
 
 #. Translators: Tooltip on a correction switch: turning it on reverses the automatic decision.
-#: src/prefs/ruleUi.js:100
+#: src/prefs/ruleUi.js:97
 msgid "Turn on to correct the automatic decision for this window kind"
 msgstr "打开后，这一轴与自动判断相反"
 
-#: src/prefs/ruleUi.js:129
+#: src/prefs/ruleUi.js:126
 #, javascript-format
 msgid "Picked from the window “%s”"
 msgstr "选自窗口“%s”"
 
 #. Translators: Closes the error dialog.
-#: src/prefs/ruleUi.js:140
+#: src/prefs/ruleUi.js:137
 msgid "Close"
 msgstr "关闭"
 

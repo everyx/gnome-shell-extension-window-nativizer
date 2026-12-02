@@ -29,9 +29,6 @@ export function ensureCustomStyles() {
         return;
     const provider = new Gtk.CssProvider();
     provider.load_from_string(`
-        row.recently-imported {
-            background-color: alpha(@accent_color, 0.08);
-        }
         preferencesgroup.conflict-group label.heading {
             font-weight: normal;
             font-size: 1rem;
