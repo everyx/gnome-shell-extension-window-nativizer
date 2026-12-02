@@ -192,10 +192,23 @@ The pick also records the title of the window it was made on, in the same entry 
 **sample of the kind**, not its name: the
 rule matches every window with the same fingerprint, and the kind can show a different title
 later. The preferences window shows it dimmed beside the app name, and says on
-hover where it came from. Matching never reads it, and only display code does: the rule row, the
-import-conflict dialog, and the clipboard export. Stored titles are folded to one line,
+hover where it came from. Matching never reads it, and only the rule row does. Stored titles are folded to one line,
 and the row ellipsizes them by width - no character cap, which could not know
 the width. The entry goes when the rule goes.
+
+### Moving corrections between machines
+
+There is no import/export UI. The rules are one GSettings key, so they move with `gsettings`:
+
+```
+gsettings get org.gnome.shell.extensions.window-nativizer window-rules > rules.txt
+gsettings set org.gnome.shell.extensions.window-nativizer window-rules "$(cat rules.txt)"
+```
+
+The value is a GVariant dictionary that maps each rule key to a small entry: the state, and the
+window title the pick recorded when there was one. The sanitising that guards the UI guards
+this door too: an unknown axis or a malformed key is dropped when the rules are read, so a hand-edited
+file cannot put the extension into a state it cannot render.
 
 ### Normalization and safety
 

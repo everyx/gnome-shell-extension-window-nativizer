@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-29 17:59+0800\n"
+"POT-Creation-Date: 2026-12-02 16:14+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -16,7 +16,6 @@ msgstr ""
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
 
 #. Translators: One of the three rule axes: rounded window corners.
 #: src/lib/rulePresenter.js:41
@@ -71,7 +70,7 @@ msgstr ""
 msgid "Fixed-size windows have no resize handle"
 msgstr ""
 
-#: src/lib/rulePresenter.js:111 src/prefs/conflictDialog.js:189
+#: src/lib/rulePresenter.js:111
 msgid "Automatic"
 msgstr ""
 
@@ -194,126 +193,44 @@ msgid ""
 "come out blurrier)"
 msgstr ""
 
-#: src/prefs/clipboardActions.js:21
-msgid "No corrections to export"
-msgstr ""
-
-#: src/prefs/clipboardActions.js:33
-#, javascript-format
-msgid "Exported %d correction to clipboard"
-msgid_plural "Exported %d corrections to clipboard"
-msgstr[0] ""
-msgstr[1] ""
-
-#: src/prefs/clipboardActions.js:70
-#, javascript-format
-msgid "Import failed: %s"
-msgstr ""
-
-#: src/prefs/clipboardActions.js:94
-msgid "Clipboard is empty or does not contain text"
-msgstr ""
-
-#: src/prefs/clipboardActions.js:108
-msgid "All rules in clipboard are already up to date"
-msgstr ""
-
-#: src/prefs/clipboardActions.js:113
-#, javascript-format
-msgid "Imported %d rule successfully"
-msgid_plural "Imported %d rules successfully"
-msgstr[0] ""
-msgstr[1] ""
-
-#: src/prefs/conflictDialog.js:10
-msgid "Resolve Import Conflicts"
-msgstr ""
-
-#: src/prefs/conflictDialog.js:40
-msgid "Cancel"
-msgstr ""
-
-#: src/prefs/conflictDialog.js:45
-msgid "Apply"
-msgstr ""
-
-#: src/prefs/conflictDialog.js:65
-msgid "Keep"
-msgstr ""
-
-#: src/prefs/conflictDialog.js:66
-msgid "Keep existing rules for all conflicts"
-msgstr ""
-
-#: src/prefs/conflictDialog.js:71
-msgid "Replace"
-msgstr ""
-
-#: src/prefs/conflictDialog.js:72
-msgid "Replace existing rules with imported rules for all conflicts"
-msgstr ""
-
-#: src/prefs/conflictDialog.js:133
-#, javascript-format
-msgid "%d conflicting rule:"
-msgid_plural "%d conflicting rules:"
-msgstr[0] ""
-msgstr[1] ""
-
-#: src/prefs/conflictDialog.js:161
-msgid "Could not apply the changes. Review your selections and try again."
-msgstr ""
-
-#: src/prefs/rulePage.js:64
+#: src/prefs/rulePage.js:56
 msgid "Revert to the automatic decision"
 msgstr ""
 
-#: src/prefs/rulePage.js:171
-msgid "Import from Clipboard"
-msgstr ""
-
-#: src/prefs/rulePage.js:172
-msgid "Export to Clipboard"
-msgstr ""
-
-#: src/prefs/rulePage.js:178 src/prefs/rulePage.js:181
-msgid "More actions"
-msgstr ""
-
-#: src/prefs/rulePage.js:214
+#: src/prefs/rulePage.js:164
 msgid "Pick window…"
 msgstr ""
 
-#: src/prefs/rulePage.js:217
+#: src/prefs/rulePage.js:167
 msgid "The correction applies to every window of its kind"
 msgstr ""
 
-#: src/prefs/rulePage.js:222
+#: src/prefs/rulePage.js:172
 msgid "Corrections"
 msgstr ""
 
-#: src/prefs/rulePage.js:223
+#: src/prefs/rulePage.js:173
 msgid ""
 "Corrections apply per window kind; a switch corrects the automatic decision "
 "for one axis"
 msgstr ""
 
-#: src/prefs/rulePage.js:259
+#: src/prefs/rulePage.js:206
 msgid "Use “Pick window…” to correct a window that is decorated incorrectly"
 msgstr ""
 
 #. Translators: Tooltip on a correction switch: turning it on reverses the automatic decision.
-#: src/prefs/ruleUi.js:100
+#: src/prefs/ruleUi.js:97
 msgid "Turn on to correct the automatic decision for this window kind"
 msgstr ""
 
-#: src/prefs/ruleUi.js:129
+#: src/prefs/ruleUi.js:126
 #, javascript-format
 msgid "Picked from the window “%s”"
 msgstr ""
 
 #. Translators: Closes the error dialog.
-#: src/prefs/ruleUi.js:140
+#: src/prefs/ruleUi.js:137
 msgid "Close"
 msgstr ""
 

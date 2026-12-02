@@ -8,8 +8,6 @@
 
 extension.js                # entry point; the shell calls it, there is nothing to call it with
 prefs.js                    # prefs entry point; builds the window it would be tested against
-prefs/clipboardActions.js   # Gtk clipboard and results toast
-prefs/conflictDialog.js     # Adw dialog chrome
 prefs/rulePage.js           # Adw preferences page
 prefs/ruleUi.js             # Adw/Gtk row widgets and a CSS provider
 prefs/windowPicker.js       # D-Bus call plus an Adw toast

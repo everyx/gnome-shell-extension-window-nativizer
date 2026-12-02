@@ -70,8 +70,6 @@ tested without a session; the processes only gather inputs and apply results.
 | `platform/windowActor.js` | window actor lookup and allocation reads |
 | `platform/windowPhase.js` | `getWindowSubpixelOffset` mirror and `getAppliedSubpixelPhase` read-back |
 | `prefs.js` | preferences entry point (`ExtensionPreferences`), wires rule page and display switches |
-| `prefs/clipboardActions.js` | clipboard import/export and validation for rules |
-| `prefs/conflictDialog.js` | import-conflict resolution dialog |
 | `prefs/rulePage.js` | `Adw.PreferencesPage` managing rule rows, pick button, and deferred rebuilds |
 | `prefs/ruleUi.js` | `Adw.ExpanderRow` rule row builder with axis switches and bundled symbolic icons |
 | `prefs/windowPicker.js` | D-Bus client calling `PickWindow(false)` with liveness guard |
@@ -366,9 +364,8 @@ attributes into one phrase and the two ring attributes into the frame clause;
 `docs/rule-model.md` has the full grammar. Text for markup-aware widgets is escaped, while
 toasts, alerts and plain labels take plain text.
 
-The pick button and the import/export menu are the group's header suffix (Adwaita's
-group-with-a-suffix pattern): a pick is the primary way a rule comes into being, and importing
-from the clipboard is the other. Rows destroy themselves from inside their own signal handlers,
+The pick button is the group's header suffix (Adwaita's group-with-a-suffix pattern): a pick is
+how a rule comes into being. Rows destroy themselves from inside their own signal handlers,
 so the rebuild is deferred to an idle - one pending idle is enough because it reads the rules
 when it runs. The prefs window may be hidden for the modal picker and still be closed, so a
 liveness guard backs the D-Bus reply; a reply with no rule key is a cancelled pick or a window
