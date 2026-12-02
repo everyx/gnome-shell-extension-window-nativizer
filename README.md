@@ -28,14 +28,13 @@ Rounded corners, an outline, a shadow and resize edges like a libadwaita window'
 - **Looks like libadwaita.** Radius, outline and the three shadow layers are computed from GNOME's own sources, so light, dark and high contrast each follow the system, and focused, backdrop, tiled and maximised states all take the style upstream specifies for them.
 - **Only what is missing.** A window that already draws a libadwaita-style decoration keeps it, and an existing shadow is not stacked on. What is missing is read, not guessed: declared margins, a bare X11 buffer's alpha, and - where geometry says nothing - the window's own corner alpha.
 - **Resizes like a GTK window.** The 0–1 px border a client already has becomes a generous grab margin: the compositor does the grabbing, the cursor is eight-way, and the titlebar, buttons and tabs inside the window are left alone.
-- **Correctable when the guess is wrong.** Where the automatic decision is wrong for a window kind, name the axis - **Corners**, **Shadow** or **Resize** - and the extension does the opposite on it. See [Corrections](#corrections).
 - **Baked once, not re-laid-out.** Each style gets one baked corner-and-shadow texture that a single shader pass draws, so no CSS runs again while you drag a window.
 
 ## Compared to the others
 
 | | Reborn | Window Nativizer |
 | --- | --- | --- |
-| Which windows get rounded | every window, with a blacklist to exclude some | only the ones that aren't GNOME-native, corrected per window kind |
+| Which windows get rounded | every window, with a blacklist to exclude some | only the ones that aren't GNOME-native |
 | Radius and shadow | set by you, squircles included | taken from libadwaita's stylesheet |
 | Resize optimisation | left alone, the edge the window already has | the same resize band GTK's own windows have |
 | Light, dark and high contrast | does not follow the theme, one set of values for every theme | follows the system setting |
@@ -44,9 +43,11 @@ Pick Reborn if you want to set every number yourself; pick this one if you want 
 
 ## Corrections
 
-Most windows need none. When one looks wrong, open the extension's settings and click **Pick window…** under **Corrections**: a correction states which axis the automatic decision got wrong for that window kind, and reversing it is the whole edit. Corrections are stored per window kind (app plus Wayland or XWayland, window type, size, shadow margins), travel between machines via the clipboard, and can also be driven from a script by calling `PickWindow(b debug)` on `org.gnome.Shell.Extensions.WindowNativizer` - pass `false` for an ordinary pick.
+> [!NOTE]
+> **This project's goal is that no window ever needs a correction.** If a window does, the automatic
+> decision was wrong for it, and that is a bug worth fixing. [Open an issue](https://github.com/everyx/gnome-shell-extension-window-nativizer/issues/new?template=bug_report.yml&title=bug%3A%20correction%20needed%20-%20).
 
-One thing is not a judgement: **what a client paints inside its own surface** - a custom titlebar, its own grips. All three axes are about the edge: corners, shadow, resize band. The **shadow Mutter draws outside an opaque bare X11 window** is a judgement, and correcting it stacks our shadow on Mutter's: a double shadow.
+When a window looks wrong, open the extension's settings and click **Pick window…** under **Corrections**: a correction states which axis the automatic decision got wrong for that window kind, and reversing it is the whole edit. Corrections are stored per window kind (app plus Wayland or XWayland, window type, size, shadow margins).
 
 [rule-model.md](docs/rule-model.md) is the full model; the reasoning is in [decoration-boundaries.md](docs/decoration-boundaries.md) § Known boundaries.
 
