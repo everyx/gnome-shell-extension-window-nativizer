@@ -13,13 +13,14 @@ name: CI Image
 #
 # `v1` moves, so the jobs pick up a rebuilt toolchain without a second commit. The `sha-` and
 # `docker-` tags alongside it are pins: point a job at one when a rebuild needs to be deliberate, or
-# when a toolchain regression has to be bisected.
+# when a toolchain regression has to be bisected. There is no schedule: the toolchain moves when the
+# Dockerfile does, or when a maintainer dispatches a rebuild.
 
 on:
-  # The monthly rebuild is what carries Ubuntu security updates into the toolchain without anyone
-  # remembering to; `workflow_dispatch` is how a bisect gets an image for a specific commit.
-  schedule:
-    - cron: '0 6 1 * *'
+  # No schedule, on purpose: the mainline is the newest shell version users run, and when that version
+  # moves is the maintainer's decision, not a cron's. Nothing rebuilds this image on a timer, and the
+  # build cache means a rebuild from an unchanged Dockerfile reuses the package layers - so the
+  # toolchain only advances when the Dockerfile changes or a human dispatches this workflow.
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -63,8 +64,8 @@ jobs:
         id: decide
         run: |
           set -euo pipefail
-          # `inputs` is only populated for a `workflow_call`; the scheduled rebuild and a manual
-          # dispatch have none, so each name falls back to the image this workflow was written for.
+          # `inputs` is only populated for a `workflow_call`; a manual dispatch has none, so each name
+          # falls back to the image this workflow was written for.
           dockerfile="${{ inputs.dockerfile || '.github/docker/Dockerfile' }}"
           image_name="${{ inputs.repository || 'window-nativizer-ci' }}"
           repository="ghcr.io/${{ github.repository_owner }}/${image_name}"
