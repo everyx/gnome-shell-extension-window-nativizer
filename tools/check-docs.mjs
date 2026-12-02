@@ -61,7 +61,7 @@ export function documents(root = ROOT) {
         if (entry.endsWith('.md'))
             found.push(path.join(root, entry));
     }
-    for (const dir of ['docs', '.agents']) {
+    for (const dir of ['docs']) {
         const full = path.join(root, dir);
         if (existsSync(full))
             found.push(...markdownFiles(full));
