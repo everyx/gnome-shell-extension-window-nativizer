@@ -31,6 +31,9 @@ jobs:
   changes:
     # Named after what it is, so the reusable workflow's own job name is not repeated in the check.
     name: Classification
+    # A release pull request carries a version bump, so there is nothing to classify: the jobs that
+    # would read these answers are skipped for it anyway.
+    if: ${{ !startsWith(github.head_ref, 'release-please') }}
     uses: ./.github/workflows/changed-paths.yml
 
   # The pinned leg runs in its own image: a distribution release that keeps its shell's major version,
@@ -40,7 +43,7 @@ jobs:
     needs: changes
     # Built only for a pull request that can change behaviour: the image is a gigabyte and this leg is
     # the expensive half, so a documentation-only pull request builds neither.
-    if: ${{ github.event_name == 'pull_request' && needs.changes.outputs.e2e == 'true' }}
+    if: ${{ github.event_name == 'pull_request' && !startsWith(github.head_ref, 'release-please') && needs.changes.outputs.e2e == 'true' }}
     uses: ./.github/workflows/ci-image.yml
     with:
       dockerfile: .github/docker/Dockerfile.e2e
@@ -334,6 +337,39 @@ jobs:
             /tmp/window-nativizer-dev/*.txt
             /tmp/window-nativizer-dev/*.png
             /tmp/window-nativizer-dev/flat-border/*.png
+
+  lint-pr-title:
+    name: lint-pr-title
+    runs-on: ubuntu-latest
+    # In this workflow rather than its own, because a release pull request's branch never triggered
+    # that one (`pull_request_target` and a token-made branch do not meet), so the required check went
+    # unreported and the release could not merge. It is also the one check a release pull request can
+    # pass: `chore(master): release 0.13.0` satisfies the rules below.
+    if: ${{ github.event_name == 'pull_request' }}
+    permissions:
+      pull-requests: read
+      statuses: write
+    steps:
+      - uses: amannn/action-semantic-pull-request@v6
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          types: |
+            feat
+            fix
+            docs
+            test
+            refactor
+            perf
+            ci
+            chore
+            build
+            style
+          requireScope: false
+          subjectPattern: ^[a-z\u4e00-\u9fa5].+$
+          subjectPatternError: |
+            The subject "{subject}" must start with a lowercase letter or Chinese character.
+            Example: "feat: 支持窗口阴影平滑过渡" or "fix: fix memory leak on window destroy"
 
   pack:
     name: Extension Package Build
