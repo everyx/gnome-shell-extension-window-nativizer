@@ -74,7 +74,7 @@ export class Manager {
             St,
         });
 
-        // A provider answer can land after a window has been decided (see probeAdwaitaLook()).
+        // A provider answer can land after a window has been decided.
         this._classifier.setOnProcessKnown(pid => this._onProcessKnown(pid));
 
         this._inOverview = Boolean(Main.overview.visible);
@@ -369,7 +369,7 @@ export class Manager {
         };
     }
 
-    /** Read-only state snapshot of a tracked window; the E2E and debugging boundary. */
+    /** Read-only state snapshot of a tracked window. */
     stateView(win) {
         const record = this._tracking?.get(win);
         if (!record)

@@ -1,4 +1,4 @@
-/** One baked buffer per style, shared by every window wearing it; geometry: shadowGeometry.js. */
+/** One baked buffer per style, shared by every window wearing it. */
 
 import Cogl from 'gi://Cogl';
 

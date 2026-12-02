@@ -1,7 +1,6 @@
 /**
- * Rect and inset comparisons in one place: a rect is four loose numbers everywhere else, so every
- * caller that compared two of them wrote the field list again. A missing side never equals anything,
- * which is what lets `!rectEquals(a, b)` read as "it moved".
+ * Rect and inset comparisons in one place. A missing side never equals anything, which is what lets
+ * `!rectEquals(a, b)` read as "it moved".
  */
 
 export function rectEquals(first, second) {

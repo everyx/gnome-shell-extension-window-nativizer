@@ -1,4 +1,4 @@
-/** Plain data, so it is testable without GI: the topmost candidate whose frame holds the point. */
+/** The topmost candidate whose frame holds the point. */
 
 /** Candidates run bottom-to-top, so the scan goes backwards; nulls are actors that went away. */
 export function pickTarget(candidates, activeWorkspace, stageX, stageY) {

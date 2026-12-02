@@ -208,11 +208,7 @@ export class CornerProbe {
         this._publish(win, frameRect, kindKey, verdict);
     }
 
-    /**
-     * One answer, one place: the window's own reading, the entry its kind will reuse, and the
-     * reconcile for the window in hand. None of the three is derived from another, so no answer can
-     * arrive with a consumer that never hears about it.
-     */
+    /** One answer, one place: the window's reading, the kind's entry, and this window's reconcile. */
     _publish(win, frameRect, kindKey, verdict) {
         this._winCache.set(win, {width: frameRect.width, height: frameRect.height, value: verdict});
         // Only "safe to clip" is worth an entry, and it is for the next window of the kind: this one
@@ -221,9 +217,8 @@ export class CornerProbe {
             this._kindCache.add(kindKey);
             this._scheduleSave();
         }
-        // Either answer ends the "unknown" the window was drawn under, so both are acted on. A
-        // reconcile is idempotent, and asking whether the decision changed is the analysis that let
-        // two earlier rounds ship a window nobody came back for.
+        // Either answer ends the "unknown" the window was drawn under, so both are acted on, and a
+        // reconcile is idempotent.
         try {
             this._onCornerKnown?.(win);
         } catch (cbError) {

@@ -19,7 +19,7 @@ export function ngettext(msgid, msgidPlural, n) {
     return Gettext.dngettext(DOMAIN, msgid, msgidPlural, n);
 }
 
-/** `String.prototype.format` when present, else a regex `%s` substitution for headless tests. */
+/** `String.prototype.format` when present, else a regex `%s` substitution. */
 export function formatString(template, ...args) {
     if (typeof template.format === 'function')
         return template.format(...args);
@@ -50,9 +50,8 @@ export function axisName(axis) {
 }
 
 /**
- * What the axis does while the switch is off, which is the automatic decision the switch reverses:
- * an "adds" or "removes" label would be a claim about the pair, not the rule. Everything it reads
- * travels in the rule key; null where the key cannot answer.
+ * What the axis does while the switch is off: the automatic decision the switch reverses. Everything
+ * it reads travels in the rule key; null where the key cannot answer.
  */
 export function axisAutomaticState(axis, properties = null) {
     if (!properties)

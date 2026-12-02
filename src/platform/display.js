@@ -21,7 +21,7 @@ export function getMonitorManager() {
         return globalThis.global?.backend?.get_monitor_manager?.() ??
             globalThis.global?.display?.get_monitor_manager?.() ?? null;
     } catch {
-        // Absent outside a live shell session (e.g. unit tests).
+        // Absent outside a live shell session.
         return null;
     }
 }

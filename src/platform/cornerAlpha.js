@@ -31,11 +31,9 @@ export function pixbufAlpha(pixbuf) {
 const CORNER_INSET = 1;
 
 /**
- * Reads 1px alpha at the four corners and the centre of `actor`.
- *
- * One composite per point: `composite_to_stream` takes a rect and returns the pixbuf it rendered,
- * and its `scale` is the surface's device scale - it scales drawing, not the output, so a whole
- * window in one call would be a full-size pixbuf rather than a cheaper one.
+ * Reads 1px alpha at the four corners and the centre of `actor`, one composite per point:
+ * `composite_to_stream`'s `scale` scales drawing, not the output, so a whole window in one call
+ * would be a full-size pixbuf.
  */
 export async function readActorCornerAlpha(actor, frameRect, cancellable = null) {
     if (!actor || typeof actor.paint_to_content !== 'function' ||

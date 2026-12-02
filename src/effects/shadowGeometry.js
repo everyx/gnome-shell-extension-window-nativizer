@@ -1,4 +1,4 @@
-/** Pure geometry without GI imports, so the degenerate-size rules stay unit-testable. */
+/** Pure geometry: the degenerate-size rules, with no GI imports. */
 
 import {rectEquals, sameSize} from '../platform/rect.js';
 import {ADWAITA_STYLE} from '../lib/adwaitaStyle.generated.js';
@@ -14,9 +14,7 @@ export const SHADOW_PAD = ADWAITA_STYLE.shadowPad;
 /** One logical px: above the scale residue, below the whole-pixel defects it separates. */
 export const SHADOW_BODY_TOLERANCE = BODY_SETTLE_TOLERANCE;
 
-// 2px near + 1px far, the shape Clutter's box-enlarge rule gives on an integer box.
-
-/** 2*(pad+radius) square, middle 2*pad; the corner spans 2*pad+radius so the cutline stays C0. */
+/** A 2*(pad+radius) square with a 2*pad middle; the corner spans 2*pad+radius, so the cutline stays C0. */
 export function shadowGeometry(radius) {
     const corner = 2 * SHADOW_PAD + radius;
     const window = 2 * (SHADOW_PAD + radius);
@@ -71,9 +69,7 @@ export function shadowBodyWarning(authority, shadowBox, windowActorBox = null, s
 
 /**
  * Names why the settle could not decide; null when it did, or when the size is unreadable.
- *
- * Spending the strikes is a decision: the body is the actor's and the episode ends. Reported as
- * undecided, a read that corrects itself within a frame became a warning the log audit fails on.
+ * Spending the strikes is a decision: the body is the actor's and the episode ends.
  */
 export function settleUndecidedState({unsettled = false, pairDisagreementStrikes = 0, windowKnown = false} = {}) {
     if (!windowKnown || !unsettled)

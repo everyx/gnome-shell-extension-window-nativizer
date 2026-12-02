@@ -1,4 +1,4 @@
-/** The subpixel-phase mirror of Mutter's surface transform; `check-upstream-mirrors` pins it. */
+/** The subpixel-phase mirror of Mutter's surface transform. */
 
 import {WindowClientType} from '../lib/mutterRules.generated.js';
 import {INTEGRAL_EPSILON, roundHalfAwayFromZero} from './numeric.js';
