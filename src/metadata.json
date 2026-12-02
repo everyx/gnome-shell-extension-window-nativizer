@@ -1,7 +1,7 @@
 {
     "uuid": "window-nativizer@everyx.github.io",
     "name": "Window Nativizer",
-    "description": "Brings Adwaita's corners and GPU-baked shadows, and GTK-width resize edges, to windows that draw their own frame (Qt, Electron, GTK3, Wine). Apps that already look native through libadwaita or libhandy are recognised by the libraries they map, and keep their corners and shadow. Where geometry cannot tell whether a window rounds its own corners, five alpha samples of its own texture decide, cached per window kind in the user cache directory.\nStored in GSettings: your rules, the title each was picked from (shown, never matched on), and two display preferences. Rules cross machines over the clipboard on request. The picker is a session-bus method any local process can call.",
+    "description": "Adds Adwaita's rounded corners, shadow and resize edges to apps that don't look native — Qt, Electron, GTK3, Wine and others.\nIt keeps a cache file of the windows it has already measured, so they are detected faster.",
     "url": "https://github.com/everyx/gnome-shell-extension-window-nativizer",
     "shell-version": [
         "50",

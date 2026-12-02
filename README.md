@@ -21,7 +21,7 @@
 > [!IMPORTANT]
 > This project is developed with LLM assistance (vibe coding). The author uses it daily and has verified it there, and strict automated upstream parity tests act as the quality gate.
 
-Rounded corners, an outline, a shadow and resize edges like a libadwaita window's, for Qt, Electron, GTK3 and Wine, and for any window that draws its own frame.
+Rounded corners, an outline, a shadow and resize edges like a libadwaita window's, for apps that don't already look native — Qt, Electron, GTK3, Wine and others.
 
 ## How it behaves
 

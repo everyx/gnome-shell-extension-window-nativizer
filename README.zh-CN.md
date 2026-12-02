@@ -21,7 +21,7 @@
 > [!IMPORTANT]
 > 本项目用 LLM 辅助开发（Vibe Coding），作者在自己的日常使用环境里实测验证过，并有严格的上游对齐自动化测试作为质量门禁。
 
-给 Qt、Electron、GTK3、Wine，以及任何自己画边框的窗口，补上 libadwaita 窗口那样的圆角、描边、阴影和缩放边缘。
+给 Qt、Electron、GTK3、Wine 等看起来不像原生的应用，补上 libadwaita 窗口那样的圆角、描边、阴影和缩放边缘。
 
 ## 行为方式
 
