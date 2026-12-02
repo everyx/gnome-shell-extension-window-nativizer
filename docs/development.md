@@ -242,9 +242,22 @@ newest one. If no release carries it yet, do not declare that version - a versio
 run is a version nothing has tested.
 
 Neither leg runs after a merge (the same reasoning as every other tree-reading job), and both are
-gated on the change being able to alter what a session does: `src/`, `tools/`, `.github/docker/` or the
-two workflows that start the suite. A pull request that only touches documentation, unit specs or the
-other workflows builds no image and starts no session.
+gated on the change being able to alter what a session does: `src/`, `tools/` or `.github/`. A pull
+request that only touches documentation, unit specs or a dependency builds no image and starts no
+session.
+
+Every job that reads a tree is gated the same way, from one classification in
+`.github/workflows/changed-paths.yml` - one list of patterns, because a second copy would drift from
+the first the moment a path moved:
+
+| job | runs when |
+|---|---|
+| Code Quality & Style | always: it is also the documentation check |
+| EGO Reviewer Compliance | `src/` or `tools/` |
+| Unit Tests | `src/`, `tests/`, `tools/` or a dependency |
+| Extension Package Build | `src/`, `tools/` or a dependency, and always on a release pull request |
+| Code size delta | `src/`, `tests/` or `tools/` |
+| E2E (both legs) | `src/`, `tools/` or `.github/` |
 
 That gate is a job-level `if` and never a `paths` filter - a workflow a path filter skips never reports
 its required checks, which leaves them "Expected" and the pull request unmergeable, while a skipped job

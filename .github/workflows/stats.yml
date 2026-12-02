@@ -13,10 +13,18 @@ permissions:
   pull-requests: write
 
 jobs:
+  changes:
+    # Named apart from `ci.yml`'s call, so the two do not report the same check twice.
+    name: Classification (stats)
+    uses: ./.github/workflows/changed-paths.yml
+
   stats:
     name: Code size delta
     runs-on: ubuntu-latest
-    if: ${{ !startsWith(github.head_ref, 'release-please') }}
+    needs: changes
+    # What the delta measures is src, tests and tools; a documentation-only pull request moves nothing
+    # it reports, so it says so by being skipped.
+    if: ${{ !startsWith(github.head_ref, 'release-please') && (needs.changes.outputs.src == 'true' || needs.changes.outputs.tests == 'true' || needs.changes.outputs.tools == 'true') }}
     steps:
       - name: Check out base
         uses: actions/checkout@v7
