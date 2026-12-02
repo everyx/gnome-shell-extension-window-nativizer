@@ -30,10 +30,12 @@ jobs:
   # below asks the same question of the same list.
   changes:
     # Named after what it is, so the reusable workflow's own job name is not repeated in the check.
+    #
+    # It runs for every pull request, including a release one, and not because its answer is used there:
+    # a job whose `needs` entry is skipped is skipped too, whatever its own `if` says. Skipping this on a
+    # release pull request therefore skipped `Extension Package Build` as well - the one job that has to
+    # run there - without any message saying so.
     name: Classification
-    # A release pull request carries a version bump, so there is nothing to classify: the jobs that
-    # would read these answers are skipped for it anyway.
-    if: ${{ !startsWith(github.head_ref, 'release-please') }}
     uses: ./.github/workflows/changed-paths.yml
 
   # The pinned leg runs in its own image: a distribution release that keeps its shell's major version,
