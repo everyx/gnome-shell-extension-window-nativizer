@@ -264,12 +264,16 @@ the first the moment a path moved:
 | Code size delta | `src/`, `tests/` or `tools/` |
 | lint-pr-title | every pull request, including a release one |
 
-A release pull request carries a version bump, so `Classification` is skipped for it, and with it the
-pinned image and every job that gates on the classification: what runs is the image its packaging needs,
-the packaging itself (the version it writes has to agree with the metadata) and the title check.
-That title check lives in `ci.yml` rather than in a `pull_request_target` workflow of its own, because a
-release branch made by a token never triggered that workflow, so the required check went unreported and
-the release could not merge.
+A release pull request carries a version bump, so almost nothing applies to it: what runs is the image
+the packaging needs and the packaging itself, which checks the new version against the metadata. The
+classification is skipped with it, which is why `pack` carries `always()` - a skipped `needs` entry skips
+the job whatever its own condition says, and that rule once dropped the packaging from a release pull
+request silently.
+
+The title check is skipped there: release-please writes that title from the commits the check already
+enforced, so validating it can only restate the bot's own output. It lives in `ci.yml` rather than in a
+`pull_request_target` workflow of its own, because a release branch made by a token never triggered that
+workflow, so the required check went unreported and the release could not merge.
 | E2E (both legs) | `src/`, `tools/` or `.github/` |
 
 That gate is a job-level `if` and never a `paths` filter - a workflow a path filter skips never reports

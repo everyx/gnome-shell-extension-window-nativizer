@@ -35,7 +35,10 @@ jobs:
     # a job whose `needs` entry is skipped is skipped too, whatever its own `if` says. Skipping this on a
     # release pull request therefore skipped `Extension Package Build` as well - the one job that has to
     # run there - without any message saying so.
+    # A release pull request carries a version bump: nothing to classify, and every job that reads the
+    # answer is skipped for it - except packaging, which states that in its own condition.
     name: Classification
+    if: ${{ !startsWith(github.head_ref, 'release-please') }}
     uses: ./.github/workflows/changed-paths.yml
 
   # The pinned leg runs in its own image: a distribution release that keeps its shell's major version,
@@ -345,9 +348,9 @@ jobs:
     runs-on: ubuntu-latest
     # In this workflow rather than its own, because a release pull request's branch never triggered
     # that one (`pull_request_target` and a token-made branch do not meet), so the required check went
-    # unreported and the release could not merge. It is also the one check a release pull request can
-    # pass: `chore(master): release 0.13.0` satisfies the rules below.
-    if: ${{ github.event_name == 'pull_request' }}
+    # unreported and the release could not merge. Here it reports for every pull request, and skips the
+    # one whose title release-please generated from the commits this check already enforced.
+    if: ${{ github.event_name == 'pull_request' && !startsWith(github.head_ref, 'release-please') }}
     permissions:
       pull-requests: read
       statuses: write
@@ -377,9 +380,11 @@ jobs:
     name: Extension Package Build
     runs-on: ubuntu-latest
     needs: [image, changes]
-    # Same reasoning as the four above; the release workflow builds its own asset from the tag.
-    # The package is the extension plus its manifest and the packing script; a release pull request always packs, because the version it bumps has to agree with the metadata.
-    if: ${{ github.event_name == 'pull_request' && (startsWith(github.head_ref, 'release-please') || needs.changes.outputs.src == 'true' || needs.changes.outputs.tools == 'true' || needs.changes.outputs.deps == 'true') }}
+    # The package is the extension plus its manifest and the packing script, so it runs for the changes
+    # that can alter it - and always for a release pull request, where the version it bumps has to agree
+    # with the metadata. `always()` is what lets it run there: a skipped `needs` entry skips the job
+    # whatever this condition says, and the classification is skipped for a release pull request.
+    if: ${{ always() && github.event_name == 'pull_request' && (startsWith(github.head_ref, 'release-please') || needs.changes.outputs.src == 'true' || needs.changes.outputs.tools == 'true' || needs.changes.outputs.deps == 'true') }}
     container:
       # The system dependencies live here, not in an apt step: installing gnome-shell took 84s, 72s
       # and 723s on three consecutive runs, and the variance was the network. ci-image.yml builds it.
