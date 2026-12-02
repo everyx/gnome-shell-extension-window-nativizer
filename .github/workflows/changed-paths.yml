@@ -1,0 +1,81 @@
+name: Changed paths
+
+# One classification, so every job that can be skipped asks the same question of the same list. A
+# second copy of these patterns would drift from this one the first time a path moved.
+#
+# A job-level `if` and never a `paths` filter: a workflow a path filter skips never reports its
+# required checks, which leaves them "Expected" and the pull request unmergeable, while a skipped job
+# reports `skipped`, which branch protection accepts.
+
+on:
+  workflow_call:
+    outputs:
+      src:
+        description: The extension itself changed.
+        value: ${{ jobs.classify.outputs.src }}
+      tools:
+        description: The harness, the images or this workflow changed.
+        value: ${{ jobs.classify.outputs.tools }}
+      tests:
+        description: Unit specs changed.
+        value: ${{ jobs.classify.outputs.tests }}
+      deps:
+        description: Node dependencies changed.
+        value: ${{ jobs.classify.outputs.deps }}
+      e2e:
+        description: A change that can alter what an end-to-end session does.
+        value: ${{ jobs.classify.outputs.e2e }}
+
+permissions:
+  contents: read
+
+jobs:
+  classify:
+    name: Changed paths
+    runs-on: ubuntu-latest
+    if: ${{ github.event_name == 'pull_request' }}
+    outputs:
+      src: ${{ steps.classify.outputs.src }}
+      tools: ${{ steps.classify.outputs.tools }}
+      tests: ${{ steps.classify.outputs.tests }}
+      deps: ${{ steps.classify.outputs.deps }}
+      e2e: ${{ steps.classify.outputs.e2e }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Classify the changed paths
+        id: classify
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --depth=1 origin "${{ github.base_ref }}"
+          changed="$(git diff --name-only FETCH_HEAD...HEAD)"
+          echo "Changed paths ($(printf '%s\n' "$changed" | grep -c . || true)):"; printf '%s\n' "$changed"
+
+          src=false; tools=false; tests=false; deps=false
+          while IFS= read -r path; do
+            [ -n "$path" ] || continue
+            case "$path" in
+              src/*) src=true ;;
+              tools/*|.github/*) tools=true ;;
+              tests/*) tests=true ;;
+              package.json|pnpm-lock.yaml) deps=true ;;
+            esac
+          done <<< "$changed"
+
+          # The suite is the extension (src), the suite itself and the images it runs in (tools, which
+          # covers .github), and nothing else: a change to a unit spec or a document cannot alter what a
+          # session does.
+          e2e=false
+          { [ "$src" = true ] || [ "$tools" = true ]; } && e2e=true
+
+          {
+            echo "src=${src}"
+            echo "tools=${tools}"
+            echo "tests=${tests}"
+            echo "deps=${deps}"
+            echo "e2e=${e2e}"
+          } >> "$GITHUB_OUTPUT"
+          echo "::notice::src=${src} tools=${tools} tests=${tests} deps=${deps} e2e=${e2e}"
