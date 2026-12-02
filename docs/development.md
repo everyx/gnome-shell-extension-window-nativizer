@@ -236,6 +236,11 @@ The suite runs against two shells, and the pair is what `src/metadata.json` prom
 | newest | `.github/docker/Dockerfile` (Arch, rolling) | whatever the shell will be next | the version users run; it also carries the unit-test toolchain |
 | pinned | `.github/docker/Dockerfile.e2e` (`ubuntu:26.04`) | 50 | a distribution release keeps its shell's major version for its whole life, so this leg is a fixed version and not whatever a mirror served today |
 
+Nothing rebuilds these images on a timer. The mainline advances when its Dockerfile changes or when a
+maintainer dispatches `.github/workflows/ci-image.yml` by hand - the build cache reuses the package
+layers of an unchanged file, so a scheduled rebuild would not have updated anything anyway, and the
+shell version the mainline tests is a decision rather than a drift.
+
 When a new shell is released the rolling leg follows by itself. The pinned leg has to be rotated by
 hand: point it at a distribution release that carries the shell version that just stopped being the
 newest one. If no release carries it yet, do not declare that version - a version the suite does not
