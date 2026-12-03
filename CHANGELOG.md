@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.14.0](https://github.com/everyx/gnome-shell-extension-window-nativizer/compare/v0.13.0...v0.14.0) (2026-12-03)
+
+
+### ⚠ BREAKING CHANGES
+
+* **prefs:** the Corrections page no longer has Import or Export. The rules are one GSettings key, so moving them between machines is `gsettings get`/`set` on `window-rules`, documented in docs/rule-model.md. Nothing already stored is affected.
+
+### Features
+
+* **prefs:** drop the rule import and export ([8b95a88](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/8b95a880a2e2b6df882d7844758d050a3716d063))
+
+
+### Bug Fixes
+
+* **checks:** wait for the subjects to be above the backdrop, not measure the backdrop ([fee7e79](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/fee7e79642b3846d9b1883c90aa2f9389daffc17))
+* **clip:** fold the phase Mutter applied, not a mirrored guess ([b703639](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/b7036392cb5c1f0f27b3c7794aa87a3eb39013eb))
+* **clip:** lay the mask out in the quad Clutter draws ([6a233ca](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/6a233ca4256da534dbc751059339b7f25ce12f66))
+* derive one slice span, and stop the settle count at its budget ([#303](https://github.com/everyx/gnome-shell-extension-window-nativizer/issues/303)) ([8fce231](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/8fce2315eec9febfe88bb1e02d98718a381b9586))
+
+
+### Documentation
+
+* make the corrections section say only what a reader needs ([44aeca9](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/44aeca903d501c1520736cb9d591081e5b550a03))
+* say what the extension does in one sentence ([d19242e](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/d19242ec24cd253f5556ebfbdde71417bdbaf28e))
+* **shell:** say what a 1x1 target is, a clamp rather than an extent ([d1a2551](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/d1a2551355f98c2f49d1eb31633586436b3813bb))
+
 ## [0.13.0](https://github.com/everyx/gnome-shell-extension-window-nativizer/compare/v0.12.0...v0.13.0) (2026-12-02)
 
 
