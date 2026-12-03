@@ -94,7 +94,8 @@ export function settleClipBody(targetSize, windowActorSize, previousBody = null,
                 windowKnown,
             };
         }
-        const strikes = pairDisagreementStrikes + 1;
+        // Spent is a state, not a count: past the budget the number means "gave up" and stops.
+        const strikes = Math.min(INVARIANT_STRIKES, pairDisagreementStrikes + 1);
         if (strikes >= INVARIANT_STRIKES) {
             return {
                 authority,
