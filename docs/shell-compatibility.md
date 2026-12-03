@@ -215,7 +215,9 @@ corners at the requested size. The origin stays the derivation's because Mutter 
 container at the actor's origin - it centres it only for an acked-fullscreen letterbox, which is
 not decorated - so a stale child grows the union right and bottom. Measured over 296 readings before the mask was moved into that
 space, 291 had the FBO larger, the gap tracking the drag at 2 to 61 px; the other five were a 1x1
-target while the actor had no paint volume. Neither reading is a fault to report: the frame and
+target while the actor had no paint volume - a 1x1 target is the texture floor, not an extent: an
+empty allocation skips `_clutter_actor_box_enlarge_for_effects`, the request rounds to zero, and
+`create_texture` clamps it with `MAX (width, 1)`. Neither reading is a fault to report: the frame and
 the content cannot agree before the client commits, and no scale explains the read.
 
 ## Working rules
