@@ -535,13 +535,15 @@ describe('evaluateWindowActions', () => {
         expect(noBand.drawResize).toBeFalse();
     });
 
-    it('degenerate helper surface (wl-clipboard 1x1): no decoration', () => {
+    it('degenerate helper surface (wl-clipboard 1x1): no decoration and no band', () => {
         const res = evaluateWindowActions({
             ...baseWin,
             bufferWidth: 1, bufferHeight: 1, frameWidth: 1, frameHeight: 1,
         });
         expect(res.drawShadow).toBeFalse();
         expect(res.drawClip).toBeFalse();
+        // A ring around a 1x1 surface would take clicks twelve pixels out in every direction.
+        expect(res.drawResize).toBeFalse();
         expect(res.reason).toBe('too-small(1x1)');
     });
 

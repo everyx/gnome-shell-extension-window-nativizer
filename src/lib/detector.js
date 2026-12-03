@@ -233,7 +233,8 @@ export function decideResizeBand({
     // Mutter's frame owns the handles; `win.decorated` is a policy flag and GJS has no frame check.
     if (hasSsd)
         return false;
-    // Sanity bound only (the band must fit the short axis), never native: GTK's input region is free.
+    // Below twice the band the ring is larger than the window: a 1x1 helper surface would take
+    // clicks twelve pixels out in every direction.
     if (!(frameWidth >= MIN_BAND_WINDOW) || !(frameHeight >= MIN_BAND_WINDOW))
         return false;
 
