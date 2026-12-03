@@ -111,13 +111,8 @@ export function shadowLayoutPosition(windowActor, pad = SHADOW_PAD) {
 }
 
 /** Same strategy as the clip, so one source feeds both cuts; null keeps the caller's last phase. */
-export function shadowPhaseOffset(win, phaseInTransform, St = null) {
-    if (phaseInTransform) {
-        const applied = getAppliedSubpixelPhase(win, St);
-        if (applied)
-            return applied;
-    }
-    return getWindowSubpixelOffset(win, St);
+export function shadowPhaseOffset(win, St = null) {
+    return getAppliedSubpixelPhase(win, St) ?? getWindowSubpixelOffset(win, St);
 }
 
 /** Corners at 1:1, edges stretched from a 1px strip, empty middle; sizes clamp at zero. */

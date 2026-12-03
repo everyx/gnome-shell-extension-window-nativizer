@@ -769,26 +769,21 @@ describe('shadowPhaseOffset (the shadow cuts on the clip target\'s phase source)
             expect(mirror.x).toBeCloseTo(-0.2, 6);
             expect(applied.x).toBeCloseTo(mirror.x, 6);
             expect(applied.y).toBeCloseTo(mirror.y, 6);
-            // The shadow's chosen source on the container path is that applied read.
-            expect(shadowPhaseOffset(win, true)).toEqual(applied);
+            expect(shadowPhaseOffset(win)).toEqual(applied);
         });
     });
 
     it('uses the applied phase, not the mirror, when a drag has the two a frame apart', () => {
-        // shadowPhaseOffset on the container path is the drift check: the transform is what was
-        // painted and must win, even though the mirror reads a different (leading) value.
+        // The transform is what was painted, so it wins over the mirror's leading read - on either
+        // path, because the clip folds the same read into its frame.
         const scale = 1.25;
         withDisplay(scale, () => {
             const win = phaseWindow(scale, 241, {x: 0.8, y: 0});
             const mirror = getWindowSubpixelOffset(win);
 
             expect(getAppliedSubpixelPhase(win)).toEqual({x: 0.8, y: 0});
-            expect(shadowPhaseOffset(win, true)).toEqual({x: 0.8, y: 0});
+            expect(shadowPhaseOffset(win)).toEqual({x: 0.8, y: 0});
             expect(mirror.x).not.toBeCloseTo(0.8, 6);
-
-            // On the fallback path the clip folds the mirror into its frame, so the shadow keeps
-            // the mirror too, even though a container transform is readable.
-            expect(shadowPhaseOffset(win, false)).toEqual(mirror);
         });
     });
 
@@ -801,8 +796,7 @@ describe('shadowPhaseOffset (the shadow cuts on the clip target\'s phase source)
             const mirror = getWindowSubpixelOffset(win);
 
             expect(getAppliedSubpixelPhase(win)).toBeNull();
-            expect(shadowPhaseOffset(win, true)).toEqual(mirror);
-            expect(shadowPhaseOffset(win, false)).toEqual(mirror);
+            expect(shadowPhaseOffset(win)).toEqual(mirror);
         });
     });
 
@@ -814,7 +808,7 @@ describe('shadowPhaseOffset (the shadow cuts on the clip target\'s phase source)
             const mirror = getWindowSubpixelOffset(win);
 
             expect(getAppliedSubpixelPhase(win)).toBeNull();
-            expect(shadowPhaseOffset(win, true)).toEqual(mirror);
+            expect(shadowPhaseOffset(win)).toEqual(mirror);
         });
     });
 
@@ -861,7 +855,7 @@ describe('shadowPhaseOffset (the shadow cuts on the clip target\'s phase source)
         let shadowLast = {x: 0, y: 0};
         const step = () => {
             const clip = resolveClipPhase({phaseInTransform: false}, win);
-            const shadow = shadowPhaseOffset(win, false);
+            const shadow = shadowPhaseOffset(win);
             if (clip)
                 clipLast = clip;
             if (shadow)

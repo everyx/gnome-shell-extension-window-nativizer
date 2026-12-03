@@ -513,6 +513,22 @@ describe('clipTarget', () => {
             });
         });
 
+        it('takes the applied phase on the geometry path, so both cuts read one source', () => {
+            // The read-back is what was painted; folding an independently computed mirror into the
+            // frame instead is the 0.25 px a drag's off-grid position invents.
+            const container = {
+                x: 0, y: 0, width: 500, height: 400,
+                get_transform: () => ({
+                    get_x_translation: () => 0.8, get_y_translation: () => 0,
+                    get_x_scale: () => 1, get_y_scale: () => 1,
+                }),
+            };
+            withDisplay(CLIP_SCALE, () => {
+                expect(phase({phaseInTransform: false}, phaseWindow({actorX: 0.5, container})))
+                    .toEqual({x: 0.8, y: 0});
+            });
+        });
+
         it('reads the mirror when the target never resolved, rather than answering zero', () => {
             // `target?.phaseInTransform` on a null target is undefined, so the geometry path runs.
             withDisplay(CLIP_SCALE, () => {

@@ -3,7 +3,7 @@
 import {WindowClientType} from './mutterRules.generated.js';
 import {getSurfaceContainer, isCompatibleSurfaceGeometry, isForeignWidget, isUnallocatedSurfaceBox} from '../platform/surfaceContainer.js';
 import {getWindowClientType} from '../platform/window.js';
-import {getWindowSubpixelOffset} from '../platform/windowPhase.js';
+import {getAppliedSubpixelPhase, getWindowSubpixelOffset} from '../platform/windowPhase.js';
 import {ZERO_PHASE} from './snap.js';
 
 const CLIENT_TYPE_X11 = WindowClientType.X11;
@@ -46,9 +46,12 @@ export function isIntegerAlignedSurfaceBox(candidate) {
     return Number.isInteger(width) && Number.isInteger(height);
 }
 
-/** The container transform carries the phase, the fallback folds the mirror; null keeps last. */
+/**
+ * The container transform carries the phase; the fallback folds the phase Mutter applied, and the
+ * mirror stands in only when that read is unavailable. Null keeps the last good phase.
+ */
 export function resolveClipPhase(target, win, St = null) {
     if (target?.phaseInTransform)
         return ZERO_PHASE;
-    return getWindowSubpixelOffset(win, St);
+    return getAppliedSubpixelPhase(win, St) ?? getWindowSubpixelOffset(win, St);
 }

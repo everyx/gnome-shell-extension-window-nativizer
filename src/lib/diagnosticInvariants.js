@@ -1,12 +1,7 @@
 /** Every diagnostic line: the predicates, the episode latch, and how a message is shaped. */
 
-import {isSubpixelPhase} from '../platform/windowPhase.js';
-
 /** Violating passes before speaking: a geometry change and its allocation settle a pass apart. */
 export const INVARIANT_STRIKES = 2;
-
-/** The misalignment seen is a whole device px; this sits far below it, above float residue. */
-export const PHASE_ALIGNMENT_TOLERANCE = 0.05;
 
 export function freshInvariantState() {
     return {strikes: 0, warned: false};
@@ -59,17 +54,6 @@ export function windowIdentityLabel({wmClass, title, pid} = {}) {
     return 'an unidentified window';
 }
 
-/** A read past the subpixel range is a position, not a phase, so there is nothing to compare. */
-export function phaseAlignmentWarning(mirror, applied, label = windowIdentityLabel()) {
-    if (!isSubpixelPhase(mirror) || !isSubpixelPhase(applied))
-        return null;
-    if (Math.abs(mirror.x - applied.x) <= PHASE_ALIGNMENT_TOLERANCE &&
-        Math.abs(mirror.y - applied.y) <= PHASE_ALIGNMENT_TOLERANCE)
-        return null;
-    return `Fallback subpixel phase ${phaseSummary(mirror)} disagrees with the phase ` +
-        `Mutter applied ${phaseSummary(applied)} for ${label} beyond ${PHASE_ALIGNMENT_TOLERANCE}px`;
-}
-
 /** The capability and geometry refusals only; the caller separates out the "not ready yet" ones. */
 export function overviewMaskRefusalWarning(reason, label = windowIdentityLabel()) {
     return `Overview mask not installed for ${label} although the window was ready: ${reason}`;
@@ -78,10 +62,6 @@ export function overviewMaskRefusalWarning(reason, label = windowIdentityLabel()
 /** The bake retries next paint, so a persistent shortage is one line per episode, not per frame. */
 export function shadowBakeFailureWarning(buffer) {
     return `Could not allocate a ${buffer}x${buffer} shadow buffer`;
-}
-
-function phaseSummary(phase) {
-    return `(${twoDecimals(phase.x)},${twoDecimals(phase.y)})`;
 }
 
 /** Two decimals, so a sub-pixel difference shows in the warning that carries it. */

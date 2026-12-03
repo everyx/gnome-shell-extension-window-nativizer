@@ -3,7 +3,6 @@ import {MIN_DECORABLE_SIZE} from './detector.js';
 import {BodyPlan, readActorSize, windowSizeFrom} from '../effects/bodyPlan.js';
 import {decorationPass} from '../effects/decorationPass.js';
 import {insetsMoved, rectEquals} from '../platform/rect.js';
-import {Diagnostic, phaseAlignmentWarning, windowIdentityLabel} from './diagnosticInvariants.js';
 import {flatSafeInsets} from './frame.js';
 import {journal} from '../platform/journal.js';
 import {normalizeConstrainedEdges} from './resizeBand.js';
@@ -11,9 +10,7 @@ import {OverviewDecoration} from './overviewDecoration.js';
 import {resolveMonitorBounds} from '../platform/display.js';
 import {safeRead} from '../platform/read.js';
 import {getWindowGroup, getDisplay, setActorBelowSibling} from '../platform/display.js';
-import {getSurfaceContainer} from '../platform/surfaceContainer.js';
 import {getWindowActor} from '../platform/window.js';
-import {getAppliedSubpixelPhase, getWindowSubpixelOffset} from '../platform/windowPhase.js';
 
 export class WindowDecoration {
     /** Every option is a seam: omit it and the real Shell object is used. */
@@ -42,11 +39,6 @@ export class WindowDecoration {
         this.clipTarget = null;
         // The resolved target's phase strategy; the clip effect reads it at attach/repin time.
         this.clipPhaseInTransform = true;
-        // The pass's container, so the reads and the clip name one actor; undefined = not supplied.
-        this.surfaceContainer = undefined;
-
-        // Edge-triggered, re-armed on agreement; an episode belongs to a window.
-        this._phaseDiagnostic = new Diagnostic(this._journal);
 
         // Not 1.0: it holds the last good scale for later passes, since unread means unknown.
         this._scale = null;
@@ -166,8 +158,6 @@ export class WindowDecoration {
 
         const resolvedTarget = target ??
             resolveClipTarget(this._win, winActor, this._St, surfaceContainer);
-        // null means this pass found none, which _readPhases must tell apart from undefined.
-        this.surfaceContainer = surfaceContainer;
         // An unallocated container defers: never attach the clip to an unverified actor mid-pass.
         if (resolvedTarget?.defer) {
             if (!this.clipTarget) {
@@ -182,9 +172,6 @@ export class WindowDecoration {
         const rawInsets = inputs.insets;
         // An unreadable scale must not postpone the clip: an unclipped frame is worse than 1.0.
         const readableScale = this._resolveScale(inputs);
-
-        // Judged before anything draws: a pass that throws later must still speak or re-arm.
-        this._checkDiagnosticInvariants(inputs);
 
         // Hand it the plan, not a body: actors are read live at paint, so the cut tracks the frame.
         const windowSize = windowSizeFrom(inputs?.frameRect, inputs?.bufferRect);
@@ -402,34 +389,6 @@ export class WindowDecoration {
     }
 
 
-    /** Judges this pass's invariant; it speaks once per episode, after consecutive strikes. */
-    _checkDiagnosticInvariants(inputs) {
-        const label = windowIdentityLabel(inputs ?? {});
-        // No phase pair is agreement, not a skip: checking null re-arms, skipping leaves it armed.
-        const {mirror, applied} = this.clipPhaseInTransform || !this._win
-            ? {mirror: null, applied: null}
-            : this._readPhases();
-        this._phaseDiagnostic.check(phaseAlignmentWarning(mirror, applied, label));
-    }
-
-    /** Both phase reads in one seam: the mirror is rebuilt, the applied read comes from Mutter. */
-    _readPhases() {
-        // One container for both reads: the pass's when supplied, else the one resolved here.
-        let container = this.surfaceContainer;
-        if (container === undefined) {
-            const actor = getWindowActor(this._win);
-            container = actor ? getSurfaceContainer(actor, this._win, this._St) : null;
-        }
-        // No container means no pair: handing null down would let each reader resolve its own, and
-        // a mirror folded from one actor against another's transform is a phase against a position.
-        if (!container)
-            return {mirror: null, applied: null};
-        return {
-            mirror: getWindowSubpixelOffset(this._win, this._St, container),
-            applied: getAppliedSubpixelPhase(this._win, this._St, container),
-        };
-    }
-
     restack(actor = null) {
         const winActor = this._getActor(actor);
         if (!winActor)
@@ -450,8 +409,6 @@ export class WindowDecoration {
         // The witness goes with the ring: a ring from before the gap must not be held across it.
         this._witness = null;
         this.bodyPlan.reset();
-        // A report describes the pass that ended, so the next episode starts unheard.
-        this._phaseDiagnostic.reset();
         this.overview.drop();
         this._syncClip(false);
         this._syncShadow(false);
