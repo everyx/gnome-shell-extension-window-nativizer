@@ -132,30 +132,24 @@ together on a monitor change, where the mirror's reconstructed highest-scale mon
 different monitor than Mutter's cached pointer. `shadowPhaseOffset`
 (`src/effects/shadowGeometry.js`) is the one place that choice lives.
 
-**The fallback must land on Mutter's applied phase.** On the fallback path the mirror *is* the
-phase the clip folds and the shadow translates by, so a mirror that does not reproduce the phase
-Mutter actually put on the container's transform moves both cuts off the buffer - the
-fractional-scale hairline, and the class of alignment defect that used to be invisible. The pass
-compares the two reads (`phaseAlignmentWarning`, `src/lib/diagnosticInvariants.js`) whenever the
-resolved target's strategy is the fallback, and emits one `[window-nativizer]` WARNING per episode
-naming both phases and the window. The container path does not compare: there the phase comes from
-the transform and the mirror is unused, so a disagreement is not a defect and the check is not
-even read.
+**The fallback takes Mutter's applied phase.** On the fallback path the phase the clip folds and
+the shadow translates by is the read-back of the container's transform - the same number the
+container path lets the transform carry - and the mirror (`getWindowSubpixelOffset`) stands in only
+when that read is unavailable: no container, a non-Wayland client, a NaN transform, or a value past
+the bound below. A mirror computed independently is the wrong primary, because it derives the phase
+from the actor's live layout position: a drag leaves that position off the device grid, and the
+phase it then predicts is one Mutter never applied - measured at 0.25 logical px, a third of a
+device pixel, while dragging at 4/3. With the read first, the two cuts move together by
+construction, which is why the disagreement line this section used to describe is gone.
 
-The pair is only compared when one surface container exists to read from: `_readPhases` resolves it
-once and hands it to both readers, and a pass that resolved none has no pair at all. That is
-structural rather than checked after the fact - an earlier revision tagged each read with its actor
-and refused a mismatched pair, but the tag was dropped whenever the actor was null, which is
-exactly the case the refusal existed for, so it never fired. Without one container there is nothing
-to compare: a mirror folded from one actor against another's transform is a phase against a
-position, the field false positive where a window actor's layout position `(-960,-600)` was
-reported as a phase. A read whose magnitude exceeds
-`PHASE_MAGNITUDE_BOUND` (2 logical px, far above the sub-one-pixel range of a real phase) is
-likewise rejected: the reader answers null and the pass falls back to the mirror. The bound
-is generous: Mutter's `surface_container_apply_transform` shifts a layout coordinate to the nearest
-physical grid line, so a real phase is smaller than half a device px - below `1 / scale`
-logical px, strictly under one logical px at any monitor scale - while a layout position or a
-transform read from the wrong actor is hundreds of pixels.
+A read whose magnitude exceeds `PHASE_MAGNITUDE_BOUND` (2 logical px, far above the sub-one-pixel
+range of a real phase) is rejected: the reader answers null and the mirror stands in. The bound is
+generous: Mutter's `surface_container_apply_transform` shifts a layout coordinate to the nearest
+physical grid line, so a real phase is smaller than half a device px - below `1 / scale` logical px,
+strictly under one logical px at any monitor scale - while a layout position or a transform read
+from the wrong actor is hundreds of pixels. That wrong-actor read is the field false positive this
+section used to compare against: a window actor's layout position `(-960,-600)` reported as a
+phase.
 
 **The ordering that keeps the read fresh is an assumption, not something we own.**
 `ShadowActor`'s own `notify::allocation` handler sees a fresh transform only because Mutter

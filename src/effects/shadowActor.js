@@ -82,7 +82,7 @@ export const ShadowActor = GObject.registerClass({
     _syncGeometry() {
         if (!this._windowActor)
             return;
-        const offset = shadowPhaseOffset(findMetaWindowCached(this._windowActor), this._phaseInTransform, this._St);
+        const offset = shadowPhaseOffset(findMetaWindowCached(this._windowActor), this._St);
         // Null is an unreadable monitor, not zero: keep the last phase instead of hopping to 0.
         if (offset)
             this._lastOffset = offset;

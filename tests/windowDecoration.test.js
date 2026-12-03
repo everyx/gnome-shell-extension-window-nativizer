@@ -516,64 +516,6 @@ describe('WindowDecoration (lifecycle and orchestration)', () => {
         expect(shadow.destroyed).toBeTrue();
     });
 
-    it('reads no phase pair at all when the pass supplied no surface container', () => {
-        // A pass whose tracker read no container must not fall back to two independent resolutions:
-        // a mirror folded from one actor against another's transform is a phase against a position,
-        // which is the class the shared-container rule exists to refuse. No pair, not a comparison.
-        const container = {
-            x: 960, y: 600,
-            get_transform: () => ({
-                get_x_translation: () => 0, get_y_translation: () => 0,
-                get_x_scale: () => 1, get_y_scale: () => 1,
-            }),
-        };
-        const actor = makeEffectActor({get_children: () => [container]});
-        const deco = new WindowDecoration({...mockWin, get_compositor_private: () => actor}, {
-            container: mockContainer,
-            display: mockDisplay,
-            RoundedClipEffect: MockClipEffect,
-            ShadowActor: MockShadowActor,
-            ResizeBand: MockResizeBand,
-        });
-        deco.surfaceContainer = null;
-
-        const {mirror, applied} = deco._readPhases();
-        expect(mirror).toBeNull();
-        expect(applied).toBeNull();
-    });
-
-    it('keeps the container the pass supplied, and forgets it when a pass supplies none', () => {
-        // The tracker reads the surface-container rule once per pass; the decoration consumes that
-        // read so the phase pair names the actor the clip was actually attached to. A pass that
-        // supplies nothing must not leave the previous pass's container behind for the phase reader.
-        const deco = new WindowDecoration(mockWin, {
-            container: mockContainer,
-            display: mockDisplay,
-            RoundedClipEffect: MockClipEffect,
-            ShadowActor: MockShadowActor,
-            ResizeBand: MockResizeBand,
-        });
-        const actions = {
-            drawClip: true,
-            drawRing: false,
-            drawShadow: false,
-            drawResize: false,
-            ring: {clear: false, safeInset: false},
-            style: {radius: 12, outline: null, shadows: []},
-        };
-        const inputs = {insets: {left: 0, top: 0, right: 0, bottom: 0}, monitorScale: 1};
-        const container = makeEffectActor({x: 0, y: 0, width: 800, height: 600});
-
-        deco.apply({actions, inputs, actor: mockActor, target: {defer: true}, surfaceContainer: container});
-        expect(deco.surfaceContainer).toBe(container);
-
-        deco.apply({actions, inputs, actor: mockActor, target: {defer: true}, surfaceContainer: null});
-        expect(deco.surfaceContainer).toBeNull();
-
-        deco.apply({actions, inputs, actor: mockActor, target: {defer: true}});
-        expect(deco.surfaceContainer).toBeUndefined();
-    });
-
     it('hands the clip and the shadow the same St it resolved the target with', () => {
         // The phase readers identify the surface container by this St; the decoration constructs
         // both consumers, so it is the one place the clip's own value has to reach them.
@@ -916,51 +858,6 @@ describe('WindowDecoration (lifecycle and orchestration)', () => {
     });
 
 
-    it('warns once when the fallback phase does not match the phase Mutter applied', () => {
-        // On the fallback path the clip folds the mirror into its geometry; the applied read is
-        // what Mutter actually put on the container. A disagreement is the fractional-scale
-        // hairline. The latch is the same two-pass rule, and the container path never reads the
-        // pair because it uses the applied phase directly.
-        const warn = jasmine.createSpy('warn');
-        const deco = new WindowDecoration(mockWin, {
-            container: mockContainer,
-            display: mockDisplay,
-            RoundedClipEffect: MockClipEffect,
-            ShadowActor: MockShadowActor,
-            ResizeBand: MockResizeBand,
-            journal: new Journal({warn}),
-        });
-        const actions = {
-            drawClip: true,
-            drawRing: false,
-            drawShadow: true,
-            drawResize: false,
-            ring: {clear: false, safeInset: false},
-            style: {radius: 12, outline: null, shadows: []},
-        };
-        const inputs = {insets: {left: 8, top: 8, right: 8, bottom: 8}, monitorScale: 1, wmClass: 'firefox'};
-        const reads = spyOn(deco, '_readPhases').and.returnValue({
-            mirror: {x: 0, y: 0},
-            applied: {x: 1.2, y: 0},
-        });
-        const fallback = {actor: mockActor, phaseInTransform: false};
-
-        deco.apply({actions, inputs, actor: mockActor, target: fallback});
-        expect(warn).not.toHaveBeenCalled();
-        deco.apply({actions, inputs, actor: mockActor, target: fallback});
-        expect(warn).toHaveBeenCalledTimes(1);
-        expect(warn.calls.mostRecent().args[0]).toContain('"firefox"');
-
-        // The container path reads the applied phase from the transform, so it must not spend the
-        // mirror read, and a matching pair stays silent on the fallback path.
-        reads.calls.reset();
-        deco.apply({actions, inputs, actor: mockActor, target: {actor: mockActor, phaseInTransform: true}});
-        expect(reads).not.toHaveBeenCalled();
-        reads.and.returnValue({mirror: {x: 0.5, y: 0}, applied: {x: 0.5, y: 0}});
-        deco.apply({actions, inputs, actor: mockActor, target: fallback});
-        deco.apply({actions, inputs, actor: mockActor, target: fallback});
-        expect(warn).toHaveBeenCalledTimes(1);
-    });
 
     it('hands both cuts the phase strategy the resolved target asked for', () => {
         // The pass is the one thing both cuts read their phase from, so a field that the read
@@ -2750,14 +2647,12 @@ describe('WindowDecoration state lifetimes (what an episode boundary must clear)
         resizeBand: 'resource',
         clipTarget: 'pass',
         clipPhaseInTransform: 'pass',
-        surfaceContainer: 'pass',
         _pass: 'pass',
         _forceOverviewCorners: 'pass',
         _scale: 'window',
         _initialFrameSize: 'window',
         bodyPlan: 'episode',
         _witness: 'episode',
-        _phaseDiagnostic: 'episode',
     };
 
     const fieldsOf = lifetime => Object.keys(LIFETIMES).filter(field => LIFETIMES[field] === lifetime);
@@ -2784,8 +2679,6 @@ describe('WindowDecoration state lifetimes (what an episode boundary must clear)
             windowActorSize: {width: 400, height: 300}, windowSize: {width: 400, height: 300}});
         deco._witness = {buffer: {x: 0, y: 0, width: 400, height: 300},
             ring: {left: 1, top: 2, right: 3, bottom: 4}};
-        deco._phaseDiagnostic.check('a violation');
-        deco._phaseDiagnostic.check('a violation');
         // The seed has to differ from fresh, or the assertion below would pass on an empty episode.
         expect(snapshot(deco, fields)).not.toEqual(snapshot(fresh, fields));
 

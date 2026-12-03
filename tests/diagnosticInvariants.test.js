@@ -5,16 +5,13 @@
  */
 
 import {
-    PHASE_ALIGNMENT_TOLERANCE,
     Diagnostic,
     evaluateInvariant,
     freshInvariantState,
     overviewMaskRefusalWarning,
-    phaseAlignmentWarning,
     shadowBakeFailureWarning,
     windowIdentityLabel,
 } from '../src/lib/diagnosticInvariants.js';
-import {PHASE_MAGNITUDE_BOUND} from '../src/platform/windowPhase.js';
 
 describe('evaluateInvariant (one WARNING per episode, after a sustained violation)', () => {
     const say = 'boom';
@@ -75,41 +72,6 @@ describe('windowIdentityLabel (a journal line names the window)', () => {
         expect(windowIdentityLabel({wmClass: '  ', title: 'Inbox', pid: 42})).toBe('"Inbox"');
         expect(windowIdentityLabel({pid: 42})).toBe('pid 42');
         expect(windowIdentityLabel({})).toBe('an unidentified window');
-    });
-});
-
-describe('phaseAlignmentWarning (the fallback mirror must match Mutter\'s applied phase)', () => {
-    it('is silent when they agree within the tolerance', () => {
-        expect(phaseAlignmentWarning({x: 0.5, y: 0}, {x: 0.5, y: 0}, 'x')).toBeNull();
-        expect(phaseAlignmentWarning({x: 0.5, y: 0},
-            {x: 0.5 + PHASE_ALIGNMENT_TOLERANCE / 2, y: 0}, 'x')).toBeNull();
-    });
-
-    it('warns on a fractional-scale hairline of disagreement', () => {
-        const warning = phaseAlignmentWarning({x: 0.5, y: 0}, {x: 1.3, y: 0}, '"firefox"');
-        expect(warning).toContain('(0.50,0.00)');
-        expect(warning).toContain('(1.30,0.00)');
-        expect(warning).toContain('"firefox"');
-    });
-
-    it('is silent when either read is unavailable', () => {
-        expect(phaseAlignmentWarning(null, {x: 1, y: 0}, 'x')).toBeNull();
-        expect(phaseAlignmentWarning({x: 1, y: 0}, null, 'x')).toBeNull();
-        expect(phaseAlignmentWarning({x: Number.NaN, y: 0}, {x: 1, y: 0}, 'x')).toBeNull();
-    });
-
-    it('ignores a read that is not a phase, which its reader already rejected', () => {
-        // A phase is bounded; -960 is a layout position. The reader answers null for it, so this
-        // comparison never sees it - and it is not a disagreement to report.
-        expect(phaseAlignmentWarning({x: 0, y: 0}, {x: -960, y: -600}, '"telegram"')).toBeNull();
-    });
-
-    it('keeps a disagreement within the subpixel bound as a phase warning', () => {
-        // The magnitude guard only rejects values a phase cannot have; a real fractional-scale
-        // hairline is still a disagreement.
-        const warning = phaseAlignmentWarning({x: 0, y: 0},
-            {x: PHASE_MAGNITUDE_BOUND - 0.1, y: 0}, '"firefox"');
-        expect(warning).toContain('disagrees');
     });
 });
 
