@@ -1,6 +1,5 @@
 /** Every diagnostic line: the predicates, the episode latch, and how a message is shaped. */
 
-import {OFFSCREEN_BOX_TOLERANCE} from './offscreenBox.js';
 import {isSubpixelPhase} from '../platform/windowPhase.js';
 
 /** Violating passes before speaking: a geometry change and its allocation settle a pass apart. */
@@ -79,39 +78,6 @@ export function overviewMaskRefusalWarning(reason, label = windowIdentityLabel()
 /** The bake retries next paint, so a persistent shortage is one line per episode, not per frame. */
 export function shadowBakeFailureWarning(buffer) {
     return `Could not allocate a ${buffer}x${buffer} shadow buffer`;
-}
-
-/** One axis may round a little more than the other; two percent is far above the padding's doing. */
-const SCALE_MATCH_TOLERANCE = 0.02;
-
-/** True when the target is this box at another monitor's scale. A ratio that lands on the declared
- *  scale is drift rather than a transition, because that is the scale the pass already used. */
-function isMonitorTransition(derived, target, declared, scales) {
-    const rx = target.width / derived.width;
-    const ry = target.height / derived.height;
-    if (!(rx > 0) || !(ry > 0) || Math.abs(rx - ry) > Math.max(rx, ry) * SCALE_MATCH_TOLERANCE)
-        return false;
-    const real = rx * declared;
-    if (Math.abs(real - declared) <= declared * SCALE_MATCH_TOLERANCE)
-        return false;
-    return scales.some(scale => Math.abs(real - scale) <= scale * SCALE_MATCH_TOLERANCE);
-}
-
-/** Called only for a pass whose FBO no candidate explained; null when another monitor's did it. */
-export function offscreenBoxWarning(derived, target, context, label = windowIdentityLabel()) {
-    if (!(derived?.width > 0) || !(derived?.height > 0) || !(target?.width > 0) || !(target?.height > 0))
-        return null;
-    const {declared, candidates, scales} = context ?? {};
-    if (scales && isMonitorTransition(derived, target, declared, scales))
-        return null;
-    return `Offscreen box ${extentSummary(derived)} device px is not this box at any monitor ` +
-        `scale, against the ${extentSummary(target)} FBO Clutter allocated beyond ` +
-        `${OFFSCREEN_BOX_TOLERANCE}px for ${label} (scale ${declared}, ` +
-        `candidates ${candidates?.join('|') ?? 'none'})`;
-}
-
-function extentSummary(extent) {
-    return `${twoDecimals(extent.width)}x${twoDecimals(extent.height)}`;
 }
 
 function phaseSummary(phase) {

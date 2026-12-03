@@ -11,16 +11,11 @@ import {resolveClipPhase} from '../lib/clipTarget.js';
 import {ZERO_PHASE} from '../lib/snap.js';
 import {getWindowActor} from '../platform/window.js';
 import {findMetaWindowCached} from '../platform/windowActor.js';
-import {readDeclaredIdentity} from '../lib/window.js';
-import {getAllMonitorScales} from '../platform/monitor.js';
 
 import {clipGeometryChanges, clipParamChanges, paintPlan} from './clipParams.js';
 import {readActorSize, readWindowSize} from './bodyPlan.js';
 import {applyPassToClip} from './decorationPass.js';
 import {PendingSource} from './pendingSource.js';
-import {Diagnostic, offscreenBoxWarning, windowIdentityLabel}
-    from '../lib/diagnosticInvariants.js';
-import {journal} from '../platform/journal.js';
 import {offscreenUniformsStale} from '../lib/offscreenBox.js';
 
 const DECLARATIONS = `
@@ -100,7 +95,7 @@ export const RoundedClipEffect = GObject.registerClass({
     }
 
     /** St is what the decoration resolved the target with, so the fallback needs no global. */
-    _init(St = null, options = {}) {
+    _init(St = null) {
         super._init();
 
         this._St = St;
@@ -125,13 +120,11 @@ export const RoundedClipEffect = GObject.registerClass({
         this._scale = 1.0;
         // Scales the FBO may hold, `ceil` variants included; null when incomplete, paint predicts.
         this._scaleCandidates = null;
+        this._fboScale = null;
         // Last fallback phase folded into the frame: kept while the monitor scan fails, not zeroed.
         this._lastPhase = ZERO_PHASE;
         // Pass plan (reference sizes, no body); null until the first pass, then read live at paint.
         this._bodyPlan = null;
-
-        // Two readings of one extent, one line per episode; rebuilt per episode, nothing to reset.
-        this._boxDiagnostic = new Diagnostic(options.journal ?? journal, 1);
 
         this._quadVec = [0, 0];
         this._offsetVec = [0, 0];
@@ -164,6 +157,7 @@ export const RoundedClipEffect = GObject.registerClass({
             this._scale = changes.scale;
         if (changes.candidates !== undefined) {
             this._scaleCandidates = changes.candidates;
+            this._fboScale = null;
             // A target that predates the actor reaching another monitor's scale paints the body at the
             // older one's fraction; cycling `enabled` is what frees it.
             rebuildTarget(this);
@@ -252,6 +246,7 @@ export const RoundedClipEffect = GObject.registerClass({
             insets: this._insets,
             phase: resolvedPhase ?? this._lastPhase,
             bodyPlan: this._bodyPlan,
+            fboScale: this._fboScale,
         });
         if (plan.suspend) {
             this._suspend();
@@ -263,6 +258,7 @@ export const RoundedClipEffect = GObject.registerClass({
         this.resume();
 
         const {size, frame, box} = plan;
+        this._fboScale = box.fboScale;
         const changes = clipGeometryChanges(this._paint, {scale, width: size.width, height: size.height, frame});
 
         if (changes.scale !== undefined) {
@@ -272,7 +268,6 @@ export const RoundedClipEffect = GObject.registerClass({
         }
 
         // Never cached: it makes one unit one logical px; a stale box drew the arc off edge.
-        this._checkOffscreenBox(box, fbo, scale, win);
         const extent = box.extent;
         // Compare the last written pair, not the actor size: a reallocated FBO moves the origin.
         if (changes.size !== undefined || changes.scale !== undefined ||
@@ -315,14 +310,6 @@ export const RoundedClipEffect = GObject.registerClass({
         if (!(width > 0) || !(height > 0))
             return null;
         return {width, height};
-    }
-
-    /** Two stages, because the second reads the display and this runs per paint. */
-    _checkOffscreenBox(box, target, scale, win) {
-        this._boxDiagnostic.check(box.explained ? null
-            : offscreenBoxWarning(box.predicted, target,
-                {declared: scale, candidates: this._scaleCandidates, scales: getAllMonitorScales()},
-                windowIdentityLabel({wmClass: readDeclaredIdentity(win)})));
     }
 
     /** Clears a suspend the reconcile overrode; a still-degenerate target suspends again later. */

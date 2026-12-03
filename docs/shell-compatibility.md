@@ -187,21 +187,12 @@ defect that fires on a normal path has to be dealt with here rather than worked 
   from Mutter when pinging a client window that has unmapped or severed its Wayland connection during stress
   tests. Counted and reported.
 
-## Diagnostic lines that describe a transient
+## A diagnostic line that describes a transient
 
-Two lines we print ourselves name a state that clears on its own. They are latched per episode -
-one line per run of violating passes, re-armed by a pass that agrees - so the question a repeated
-line asks is not what it means but whether it cleared. Both were measured on a live session before
+One line we print ourselves names a state that clears on its own. It is latched per episode - one
+line per run of violating passes, re-armed by a pass that agrees - so the question a repeated line
+asks is not what it means but whether it cleared. It was measured on a live session before
 anything was changed.
-
-- **`Offscreen box WxH device px is not this box at any monitor scale, against the WxH FBO Clutter
-  allocated`**. The clip paints through an offscreen target, and this says the FBO still has the
-  extent of an earlier, larger actor - 383x718 against 407x718 for a window that had just narrowed,
-  fifteen times in one boot across five applications, with each episode clearing within seconds.
-  The paint goes ahead and Clutter's blit compresses the window for those frames. Suspending
-  instead would trade a one-frame compression for a one-frame blank plus a corner that switches
-  back, which is worse for something this short, so the line stays as it is: it is the only signal
-  that the extent was ever wrong.
 
 - **`Shadow body authority WxH disagrees with the shadow body`**. The clip's body is settled once
   per pass and kept in `BodyPlan`; both cuts then recompute from that plan every paint, without
@@ -209,6 +200,23 @@ anything was changed.
   signal, so nothing produced the second pass that lets the settle give up, and the wrong body
   stayed until something unrelated woke it - a WPS print dialog that only a drag could fix. The
   pass that cannot decide now asks for the one that can, which bounds the episode at two passes.
+
+**The offscreen box is not reported, because the state it names is the compositor's own.**
+`clutter-offscreen-effect.c` sizes the target from the actor's paint volume, which unions the
+actor's allocation with its children's. On a Wayland shrink the actor already carries the size
+Mutter asked for while the child surface still holds the last committed, larger one, so the FBO
+keeps the earlier extent until the client commits. The clip draws that target, not the derivation:
+`real_paint_target` paints a rectangle of the texture's size and `paint_texture` divides it by
+`ceil(real scale)`, so the quad is the FBO's extent and the texture is sampled 1:1.
+`offscreenPaintBox` lays the mask out in that same extent - the target divided by the scale that
+last explained it, holding the derivation while no FBO has answered yet - and keeps the
+body's frame, so a lagging paint crops the stale content at the requested body and puts the
+corners at the requested size. The origin stays the derivation's because Mutter keeps the surface
+container at the actor's origin - it centres it only for an acked-fullscreen letterbox, which is
+not decorated - so a stale child grows the union right and bottom. Measured over 296 readings before the mask was moved into that
+space, 291 had the FBO larger, the gap tracking the drag at 2 to 61 px; the other five were a 1x1
+target while the actor had no paint volume. Neither reading is a fault to report: the frame and
+the content cannot agree before the client commits, and no scale explains the read.
 
 ## Working rules
 
