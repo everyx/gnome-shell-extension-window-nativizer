@@ -189,10 +189,10 @@ defect that fires on a normal path has to be dealt with here rather than worked 
 
 ## Diagnostic lines that describe a transient
 
-Three lines we print ourselves name a state that clears on its own. They are latched per episode -
+Two lines we print ourselves name a state that clears on its own. They are latched per episode -
 one line per run of violating passes, re-armed by a pass that agrees - so the question a repeated
-line asks is not what it means but whether it cleared. All three were measured on a live session
-before anything was changed.
+line asks is not what it means but whether it cleared. Both were measured on a live session before
+anything was changed.
 
 - **`Offscreen box WxH device px is not this box at any monitor scale, against the WxH FBO Clutter
   allocated`**. The clip paints through an offscreen target, and this says the FBO still has the
@@ -203,19 +203,12 @@ before anything was changed.
   back, which is worse for something this short, so the line stays as it is: it is the only signal
   that the extent was ever wrong.
 
-- **`Window buffer WxH at (x,y) disagrees with the window actor allocation`** and
-  **`Shadow body authority WxH disagrees with the shadow body`**. The clip's body is settled once
+- **`Shadow body authority WxH disagrees with the shadow body`**. The clip's body is settled once
   per pass and kept in `BodyPlan`; both cuts then recompute from that plan every paint, without
   advancing the strike count that ends a disagreement. A window that has stopped moving sends no
   signal, so nothing produced the second pass that lets the settle give up, and the wrong body
   stayed until something unrelated woke it - a WPS print dialog that only a drag could fix. The
   pass that cannot decide now asks for the one that can, which bounds the episode at two passes.
-
-- **`Fallback subpixel phase unavailable: mirror (x,y) applied (x,y) exceeds 2px`**. The applied
-  phase is read from a container's matrix translation minus its own layout origin, and for one
-  window that subtraction did not remove the offset: `(-960,-600)` against a 1920x1200 monitor is
-  the layout origin, not a phase. The rule that rejects it now lives in the reader rather than in
-  this report, so the read answers null and every caller falls back to the mirror.
 
 ## Working rules
 

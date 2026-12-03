@@ -5,10 +5,8 @@
  */
 
 import {
-    BUFFER_ACTOR_TOLERANCE,
     PHASE_ALIGNMENT_TOLERANCE,
     Diagnostic,
-    bufferAllocationWarning,
     evaluateInvariant,
     freshInvariantState,
     offscreenBoxWarning,
@@ -24,7 +22,7 @@ describe('evaluateInvariant (one WARNING per episode, after a sustained violatio
     const say = 'boom';
 
     it('stays silent for a single-pass blip and re-arms on agreement', () => {
-        // The pass a resize in flight shows: the buffer and the allocation settle a pass apart.
+        // The pass a resize in flight shows: two reads settle a pass apart.
         let {state, message} = evaluateInvariant(freshInvariantState(), say);
         expect(message).toBeNull();
         expect(state.strikes).toBe(1);
@@ -82,33 +80,6 @@ describe('windowIdentityLabel (a journal line names the window)', () => {
     });
 });
 
-describe('bufferAllocationWarning (the pass\'s two geometry reads must agree)', () => {
-    const buffer = {x: 100, y: 50, width: 800, height: 600};
-
-    it('is silent when the extents agree, including within the tolerance', () => {
-        expect(bufferAllocationWarning(buffer, {...buffer}, 'x')).toBeNull();
-        expect(bufferAllocationWarning(buffer,
-            {...buffer, width: 800 + BUFFER_ACTOR_TOLERANCE / 2}, 'x')).toBeNull();
-    });
-
-    it('names both extents and the window on a real disagreement', () => {
-        const warning = bufferAllocationWarning(buffer, {...buffer, width: 798}, '"firefox"');
-        expect(warning).toContain('800x600');
-        expect(warning).toContain('798x600');
-        expect(warning).toContain('"firefox"');
-    });
-
-    it('ignores the origins, which an animation may legitimately translate', () => {
-        expect(bufferAllocationWarning(buffer, {...buffer, x: 300, y: 200}, 'x')).toBeNull();
-    });
-
-    it('is silent when either read is missing or degenerate', () => {
-        expect(bufferAllocationWarning(null, buffer, 'x')).toBeNull();
-        expect(bufferAllocationWarning(buffer, null, 'x')).toBeNull();
-        expect(bufferAllocationWarning(buffer, {...buffer, width: 0}, 'x')).toBeNull();
-    });
-});
-
 describe('phaseAlignmentWarning (the fallback mirror must match Mutter\'s applied phase)', () => {
     it('is silent when they agree within the tolerance', () => {
         expect(phaseAlignmentWarning({x: 0.5, y: 0}, {x: 0.5, y: 0}, 'x')).toBeNull();
@@ -129,16 +100,10 @@ describe('phaseAlignmentWarning (the fallback mirror must match Mutter\'s applie
         expect(phaseAlignmentWarning({x: Number.NaN, y: 0}, {x: 1, y: 0}, 'x')).toBeNull();
     });
 
-    it('reports an out-of-bound read as unavailable and keeps the raw numbers', () => {
-        // A phase is bounded; -960 is a layout position, not a phase. The message says the read
-        // is unavailable and prints both raw values so the journal still shows what was read.
-        const warning = phaseAlignmentWarning({x: 0, y: 0},
-            {x: -960, y: -600}, '"telegram"');
-        expect(warning).toContain('unavailable');
-        expect(warning).toContain('(-960.00,-600.00)');
-        expect(warning).toContain(`${PHASE_MAGNITUDE_BOUND}px`);
-        expect(warning).toContain('"telegram"');
-        expect(warning).not.toContain('disagrees');
+    it('ignores a read that is not a phase, which its reader already rejected', () => {
+        // A phase is bounded; -960 is a layout position. The reader answers null for it, so this
+        // comparison never sees it - and it is not a disagreement to report.
+        expect(phaseAlignmentWarning({x: 0, y: 0}, {x: -960, y: -600}, '"telegram"')).toBeNull();
     });
 
     it('keeps a disagreement within the subpixel bound as a phase warning', () => {
