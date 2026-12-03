@@ -585,11 +585,17 @@ one-window 150-step resize measured 293 calls, with the assignments and the rela
 costing about 27 us of shell CPU per call. It writes only what changed, so the signals firing twice
 per frame do not restate a value that did not move.
 
-**The slice span must stay exactly `cornerPx`.** `snapSliceRects` snaps the eight quads' positions
-to the physical grid but does not re-derive the span from two independently snapped cutlines.
-`shadowSlices` fixes the sampled UV span to `cornerPx / buffer` in bake px, so the destination span
-has to be exactly `cornerPx` or the corner/edge texture is rescaled instead of mapped 1:1 - up to
-about 0.6% at 1.25x, 1.5x and 1.75x.
+**The slice span is one number.** `cornerSpan` is where it comes from - the corner, or the cast's
+own half where a window is narrower than two corners - and both the destination quads
+(`snapSliceRects`) and the shadow's UVs (`shadowSlices`) are laid out with it, so the corner/edge
+texture is mapped 1:1 at every size rather than rescaled. Where the grid leaves the snapped cast a
+fraction short of two spans, the cast's far edge is grown to fit them instead of the far cutline
+being pulled in: pulling it in rescaled that corner's share of the bake and made the two corners
+show different amounts of it (measured 0.6 px at frame 75, scale 1.25, phase 0.5 - 65.5 against
+64.9). The grown edge is at most half a device px off the grid, on the side where the bake is
+already transparent. The `Math.max` chain is not redundant: two independently rounded cutlines can
+still invert by an ulp on a cast narrower than two corners, which is a fact about floats, not about
+the span.
 
 **The flat safe inset's spare device px.** `flatSafeInsets` covers a 1-logical-px client border
 with `ceil(scale)` device px plus one spare on fractional scales. The geometric cut was verified
