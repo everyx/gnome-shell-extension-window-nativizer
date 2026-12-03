@@ -207,8 +207,9 @@ That decides where a message goes. A problem the user can act on belongs on scre
 row, a toast - because the journal is not a place a user looks, and a line there is at most the
 developer-side trace of the same event. What the user does on purpose is not logged at all: turning
 a setting on, importing a rule file or picking a window is not an event, and a message that narrates
-it is noise for both readers. A log line earns its place only when it reports a fault the code
-cannot show the user, or one it recovered from.
+it is noise for both readers. A log line earns its place only when a user could report the fault
+and the line is what tells us where it happened; a normal intermediate state - a resize in flight,
+a window being re-managed - is not one. The end state is an empty journal.
 
 The warnings that stay on have two shapes. A persistent violation of a design invariant goes
 through a `Diagnostic` (`diagnosticInvariants.js`), which owns the edge-triggered latch: it speaks

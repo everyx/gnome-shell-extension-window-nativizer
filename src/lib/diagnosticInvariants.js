@@ -1,12 +1,10 @@
 /** Every diagnostic line: the predicates, the episode latch, and how a message is shaped. */
 
 import {OFFSCREEN_BOX_TOLERANCE} from './offscreenBox.js';
-import {isSubpixelPhase, PHASE_MAGNITUDE_BOUND} from '../platform/windowPhase.js';
+import {isSubpixelPhase} from '../platform/windowPhase.js';
 
 /** Violating passes before speaking: a geometry change and its allocation settle a pass apart. */
 export const INVARIANT_STRIKES = 2;
-
-export const BUFFER_ACTOR_TOLERANCE = 0.5;
 
 /** The misalignment seen is a whole device px; this sits far below it, above float residue. */
 export const PHASE_ALIGNMENT_TOLERANCE = 0.05;
@@ -62,28 +60,10 @@ export function windowIdentityLabel({wmClass, title, pid} = {}) {
     return 'an unidentified window';
 }
 
-/** Extents only: origins may differ by an animation's translation. Null on a degenerate rect. */
-export function bufferAllocationWarning(bufferRect, actorBox, label = windowIdentityLabel()) {
-    if (!positiveRect(bufferRect) || !positiveRect(actorBox))
-        return null;
-    if (extentsAgree(bufferRect, actorBox, BUFFER_ACTOR_TOLERANCE))
-        return null;
-    return `Window buffer ${rectSummary(bufferRect)} disagrees with the window actor ` +
-        `allocation ${rectSummary(actorBox)} for ${label} beyond ${BUFFER_ACTOR_TOLERANCE}px`;
-}
-
-/** Unavailable, not a disagreement, when a read exceeds the bound; fallback path only. */
+/** A read past the subpixel range is a position, not a phase, so there is nothing to compare. */
 export function phaseAlignmentWarning(mirror, applied, label = windowIdentityLabel()) {
-    if (!finitePhase(mirror) || !finitePhase(applied))
+    if (!isSubpixelPhase(mirror) || !isSubpixelPhase(applied))
         return null;
-
-    // Past the subpixel range a read is a position or stale transform: unavailable, with raw values.
-    if (!isSubpixelPhase(mirror) || !isSubpixelPhase(applied)) {
-        return `Fallback subpixel phase unavailable for ${label}: mirror ` +
-            `${phaseSummary(mirror)} applied ${phaseSummary(applied)} exceeds ` +
-            `${PHASE_MAGNITUDE_BOUND}px`;
-    }
-
     if (Math.abs(mirror.x - applied.x) <= PHASE_ALIGNMENT_TOLERANCE &&
         Math.abs(mirror.y - applied.y) <= PHASE_ALIGNMENT_TOLERANCE)
         return null;
@@ -132,25 +112,6 @@ export function offscreenBoxWarning(derived, target, context, label = windowIden
 
 function extentSummary(extent) {
     return `${twoDecimals(extent.width)}x${twoDecimals(extent.height)}`;
-}
-
-function positiveRect(rect) {
-    return Boolean(rect) &&
-        Number.isFinite(rect.width) && Number.isFinite(rect.height) &&
-        rect.width > 0 && rect.height > 0;
-}
-
-function extentsAgree(a, b, tolerance) {
-    return Math.abs(a.width - b.width) <= tolerance &&
-        Math.abs(a.height - b.height) <= tolerance;
-}
-
-function rectSummary(rect) {
-    return `${rect.width}x${rect.height} at (${rect.x ?? 0},${rect.y ?? 0})`;
-}
-
-function finitePhase(phase) {
-    return Boolean(phase) && Number.isFinite(phase.x) && Number.isFinite(phase.y);
 }
 
 function phaseSummary(phase) {

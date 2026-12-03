@@ -1,5 +1,5 @@
 import {Journal, journal} from '../src/platform/journal.js';
-import {bufferAllocationWarning} from '../src/lib/diagnosticInvariants.js';
+import {phaseAlignmentWarning} from '../src/lib/diagnosticInvariants.js';
 
 /**
  * The prefix belongs to the journal, not to the text: that is the whole point of the module. These
@@ -20,12 +20,12 @@ describe('Journal (one sink, one prefix)', () => {
         // The two halves are what a reader sees on one line: the predicate decides the content, the
         // journal decides the tag. Asserting them apart is how the prefix went missing in a refactor.
         const warn = jasmine.createSpy('warn');
-        const text = bufferAllocationWarning({width: 300, height: 200}, {width: 400, height: 200});
+        const text = phaseAlignmentWarning({x: 0.5, y: 0}, {x: 1.3, y: 0});
 
         new Journal({warn}).warn(text);
 
         expect(warn.calls.mostRecent().args[0])
-            .toMatch(/^\[window-nativizer\] Window buffer \d+x\d+ at \(\d+,\d+\) disagrees/);
+            .toMatch(/^\[window-nativizer\] Fallback subpixel phase \(0\.50,0\.00\) disagrees/);
     });
 
     it('routes a caught error to its own sink with the same tag', () => {

@@ -151,7 +151,7 @@ to compare: a mirror folded from one actor against another's transform is a phas
 position, the field false positive where a window actor's layout position `(-960,-600)` was
 reported as a phase. A read whose magnitude exceeds
 `PHASE_MAGNITUDE_BOUND` (2 logical px, far above the sub-one-pixel range of a real phase) is
-likewise unavailable, but the journal still gets the raw value so the misread is visible. The bound
+likewise rejected: the reader answers null and the pass falls back to the mirror. The bound
 is generous: Mutter's `surface_container_apply_transform` shifts a layout coordinate to the nearest
 physical grid line, so a real phase is smaller than half a device px - below `1 / scale`
 logical px, strictly under one logical px at any monitor scale - while a layout position or a
@@ -265,8 +265,6 @@ A line from them means an invariant was violated, never that the decoration was 
 **The shadow is not resized to match; only its cast follows the authority.** That is deliberate, and it was verified rather than assumed: driving the authority larger than the shadow actor's own allocation in a nested session at 1.3333 (control 700×500; +28 ⇒ +28.5 logical px of visible shadow; +120 ⇒ +120) showed the added area is painted. `ShadowActor` overrides no paint volume, so a custom paint node is not clipped by the allocation, and the extra slices appear.
 
 **A target read that changes in place must schedule a relayout.** `setClipTarget()` compares not only the target reference but the read it was given: the same container resized is a change, and an unknown↔known read is a change too. Without that comparison the shadow kept a stale cast while the clip - which re-reads its size at paint - moved its cut, which is exactly the "shadow edge shifts" symptom on a window whose target resized without the window actor following.
-
-**The pass's own two reads must agree.** The body-authority warning above only fires when the authority has already moved away from the actor, so it is blind to the transient where *the authority itself* is briefly wrong: a Wayland window whose buffer rect lags its window actor allocation (or the reverse) has both cuts faithfully following a body that is 2px narrower, and nothing in the authority comparison can say which of the two reads was behind. Every pass that assembles a decoration reading therefore compares the window's `bufferRect` with the window actor's allocation (`bufferAllocationWarning`, `src/lib/diagnosticInvariants.js`): they are equal in health (`frameRect == bufferRect == windowActorAllocation`), so a disagreement names both extents and the window in one `[window-nativizer]` WARNING. Only the extents are compared - origins may legitimately differ by an animation's translation - and one pass is *not* enough: a resize in flight shows the buffer and the allocation settling one pass apart, so the latch requires `INVARIANT_STRIKES = 2` consecutive violating passes and re-arms on agreement. That keeps a real lagging read (which survives the next pass) loud and every resize silent.
 
 **Reusing a reading is only sound where the consumers accept the same inputs.** Two resolvers in
 one pass can name the same actor and still answer different questions: the clip's target resolution

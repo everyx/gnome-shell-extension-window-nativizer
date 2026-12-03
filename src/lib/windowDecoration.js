@@ -3,12 +3,7 @@ import {MIN_DECORABLE_SIZE} from './detector.js';
 import {BodyPlan, readActorSize, windowSizeFrom} from '../effects/bodyPlan.js';
 import {decorationPass} from '../effects/decorationPass.js';
 import {insetsMoved, rectEquals} from '../platform/rect.js';
-import {
-    Diagnostic,
-    bufferAllocationWarning,
-    phaseAlignmentWarning,
-    windowIdentityLabel,
-} from './diagnosticInvariants.js';
+import {Diagnostic, phaseAlignmentWarning, windowIdentityLabel} from './diagnosticInvariants.js';
 import {flatSafeInsets} from './frame.js';
 import {journal} from '../platform/journal.js';
 import {normalizeConstrainedEdges} from './resizeBand.js';
@@ -50,8 +45,7 @@ export class WindowDecoration {
         // The pass's container, so the reads and the clip name one actor; undefined = not supplied.
         this.surfaceContainer = undefined;
 
-        // Edge-triggered, one per invariant, re-armed on agreement; an episode belongs to a window.
-        this._bufferActorDiagnostic = new Diagnostic(this._journal);
+        // Edge-triggered, re-armed on agreement; an episode belongs to a window.
         this._phaseDiagnostic = new Diagnostic(this._journal);
 
         // Not 1.0: it holds the last good scale for later passes, since unread means unknown.
@@ -190,7 +184,7 @@ export class WindowDecoration {
         const readableScale = this._resolveScale(inputs);
 
         // Judged before anything draws: a pass that throws later must still speak or re-arm.
-        this._checkDiagnosticInvariants(inputs, winActor);
+        this._checkDiagnosticInvariants(inputs);
 
         // Hand it the plan, not a body: actors are read live at paint, so the cut tracks the frame.
         const windowSize = windowSizeFrom(inputs?.frameRect, inputs?.bufferRect);
@@ -408,15 +402,9 @@ export class WindowDecoration {
     }
 
 
-    /** Judges this pass's invariants; each speaks once per episode, after consecutive strikes. */
-    _checkDiagnosticInvariants(inputs, winActor) {
+    /** Judges this pass's invariant; it speaks once per episode, after consecutive strikes. */
+    _checkDiagnosticInvariants(inputs) {
         const label = windowIdentityLabel(inputs ?? {});
-        const bufferRect = inputs?.bufferRect ?? null;
-        const actorBox = winActor
-            ? {x: winActor.x ?? 0, y: winActor.y ?? 0, width: winActor.width, height: winActor.height}
-            : null;
-        this._bufferActorDiagnostic.check(bufferAllocationWarning(bufferRect, actorBox, label));
-
         // No phase pair is agreement, not a skip: checking null re-arms, skipping leaves it armed.
         const {mirror, applied} = this.clipPhaseInTransform || !this._win
             ? {mirror: null, applied: null}
@@ -463,7 +451,6 @@ export class WindowDecoration {
         this._witness = null;
         this.bodyPlan.reset();
         // A report describes the pass that ended, so the next episode starts unheard.
-        this._bufferActorDiagnostic.reset();
         this._phaseDiagnostic.reset();
         this.overview.drop();
         this._syncClip(false);

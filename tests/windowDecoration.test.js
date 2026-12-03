@@ -915,54 +915,6 @@ describe('WindowDecoration (lifecycle and orchestration)', () => {
         expect(deco.bodyPlan.settle).toEqual(afterFirst);
     });
 
-    it('warns once when the buffer and the window actor allocation disagree for two passes', () => {
-        // The transient the journal could not attribute: the buffer reads 798 while the window
-        // actor is 800 wide, so one of the two reads lagged the other in this pass. A single pass
-        // is the skew a resize in flight shows and must stay silent; the second consecutive pass
-        // is the sustained divergence and speaks exactly once.
-        const warn = jasmine.createSpy('warn');
-        const deco = new WindowDecoration(mockWin, {
-            container: mockContainer,
-            display: mockDisplay,
-            RoundedClipEffect: MockClipEffect,
-            ShadowActor: MockShadowActor,
-            ResizeBand: MockResizeBand,
-            journal: new Journal({warn}),
-        });
-        const actions = {
-            drawClip: true,
-            drawRing: false,
-            drawShadow: true,
-            drawResize: false,
-            ring: {clear: false, safeInset: false},
-            style: {radius: 12, outline: null, shadows: []},
-        };
-        const insets = {left: 8, top: 8, right: 8, bottom: 8};
-        const drifting = {
-            insets,
-            monitorScale: 1,
-            wmClass: 'firefox',
-            bufferRect: {x: 0, y: 0, width: 798, height: 600},
-        };
-
-        deco.apply({actions, inputs: drifting, actor: mockActor});
-        expect(warn).not.toHaveBeenCalled();
-
-        deco.apply({actions, inputs: drifting, actor: mockActor});
-        expect(warn).toHaveBeenCalledTimes(1);
-        expect(warn.calls.mostRecent().args[0]).toContain('798x600');
-        expect(warn.calls.mostRecent().args[0]).toContain('"firefox"');
-
-        // The same episode stays one line, and agreement re-arms for the next one.
-        deco.apply({actions, inputs: drifting, actor: mockActor});
-        expect(warn).toHaveBeenCalledTimes(1);
-        deco.apply({actions,
-            inputs: {...drifting, bufferRect: {x: 0, y: 0, width: 800, height: 600}},
-            actor: mockActor});
-        deco.apply({actions, inputs: drifting, actor: mockActor});
-        deco.apply({actions, inputs: drifting, actor: mockActor});
-        expect(warn).toHaveBeenCalledTimes(2);
-    });
 
     it('warns once when the fallback phase does not match the phase Mutter applied', () => {
         // On the fallback path the clip folds the mirror into its geometry; the applied read is
@@ -2805,7 +2757,6 @@ describe('WindowDecoration state lifetimes (what an episode boundary must clear)
         _initialFrameSize: 'window',
         bodyPlan: 'episode',
         _witness: 'episode',
-        _bufferActorDiagnostic: 'episode',
         _phaseDiagnostic: 'episode',
     };
 
@@ -2833,10 +2784,8 @@ describe('WindowDecoration state lifetimes (what an episode boundary must clear)
             windowActorSize: {width: 400, height: 300}, windowSize: {width: 400, height: 300}});
         deco._witness = {buffer: {x: 0, y: 0, width: 400, height: 300},
             ring: {left: 1, top: 2, right: 3, bottom: 4}};
-        for (const diagnostic of [deco._bufferActorDiagnostic, deco._phaseDiagnostic]) {
-            diagnostic.check('a violation');
-            diagnostic.check('a violation');
-        }
+        deco._phaseDiagnostic.check('a violation');
+        deco._phaseDiagnostic.check('a violation');
         // The seed has to differ from fresh, or the assertion below would pass on an empty episode.
         expect(snapshot(deco, fields)).not.toEqual(snapshot(fresh, fields));
 
