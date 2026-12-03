@@ -27,6 +27,14 @@ baseline and moved by ±13 ms between sessions, so a flat guard flaked instead o
 sessions read 0.514-0.681, and a failure inside the 0.06 marginal band exits 2 so the hook measures
 once more before it fails.
 
+**Why the offscreen is not paid down from here.** The framebuffer is filled by Clutter, not by this
+extension: the offscreen effect sizes it from the actor's paint volume and paints the whole actor
+into it, and the one hook we override, `paint_target`, draws the finished texture as a single quad.
+The damage is readable - `Clutter.PaintContext.get_redraw_clip()` returns an `Mtk.Region` and Mtk is
+introspected - but the fill is not ours to scope to it, and the number the guard watches is the
+shell's CPU from schedstat, not the GPU's fill rate. So the per-window cost here has one lever on
+our side, the identity case `nativeLikeCorners.js` takes, and the rest of it is the compositor's.
+
 That per-window cost is what `nativeLikeCorners.js` exists to avoid paying where the
 clip would be an identity - a window already drawn with libadwaita's radius.
 

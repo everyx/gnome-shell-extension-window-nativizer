@@ -74,30 +74,40 @@ export function setActorBox(box, x1, y1, x2, y2) {
     box.init(x1, y1, x2, y2);
 }
 
-/** Writes x0..x3 then y0..y3; the clamp stops an edge inverting on casts under 2 corners. */
+/**
+ * The span both cuts are laid out with: the baked corner, or the cast's own half where a window is
+ * narrower than two of them. One derivation, so the destination boxes and the shadow's UVs cannot
+ * disagree about how much of the bake a corner shows.
+ */
+export function cornerSpan(width, height, corner) {
+    return Math.max(0, Math.min(corner, Math.max(0, width) / 2, Math.max(0, height) / 2));
+}
+
+/**
+ * Writes x0..x3 then y0..y3.
+ *
+ * The far edge is grown to fit two spans, because the grid can leave the snapped cast a fraction
+ * narrower: pulling a cutline in instead rescaled that corner's share of the bake. The clamps are
+ * not redundant - two independently rounded cutlines can still invert by an ulp.
+ */
 function writeSnappedSliceCoords(out, cast, corner, scale) {
     const width = Math.max(0, cast.width);
     const height = Math.max(0, cast.height);
-    const cornerPx = Math.max(0, Math.min(corner, width / 2, height / 2));
+    const span = cornerSpan(width, height, corner);
 
     const x0 = snapCoordToGrid(cast.x, scale, SnapDirection.ROUND);
-    const x3 = snapCoordToGrid(cast.x + width, scale, SnapDirection.ROUND);
-    const x1 = x0 + cornerPx;
-    const x2 = x3 - cornerPx;
-
+    const x3 = Math.max(snapCoordToGrid(cast.x + width, scale, SnapDirection.ROUND), x0 + 2 * span);
     const y0 = snapCoordToGrid(cast.y, scale, SnapDirection.ROUND);
-    const y3 = snapCoordToGrid(cast.y + height, scale, SnapDirection.ROUND);
-    const y1 = y0 + cornerPx;
-    const y2 = y3 - cornerPx;
+    const y3 = Math.max(snapCoordToGrid(cast.y + height, scale, SnapDirection.ROUND), y0 + 2 * span);
 
     out[0] = x0;
-    out[1] = Math.max(out[0], x1);
-    out[2] = Math.max(out[1], x2);
+    out[1] = Math.max(out[0], x0 + span);
+    out[2] = Math.max(out[1], x3 - span);
     out[3] = Math.max(out[2], x3);
 
     out[4] = y0;
-    out[5] = Math.max(out[4], y1);
-    out[6] = Math.max(out[5], y2);
+    out[5] = Math.max(out[4], y0 + span);
+    out[6] = Math.max(out[5], y3 - span);
     out[7] = Math.max(out[6], y3);
 }
 

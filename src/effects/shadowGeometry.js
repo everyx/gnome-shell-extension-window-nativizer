@@ -5,7 +5,7 @@ import {ADWAITA_STYLE} from '../lib/adwaitaStyle.generated.js';
 import {SHADOW_BAKE_ORIGIN as BAKE_ORIGIN, SHADOW_BAKE_EXTRA as BAKE_EXTRA}
     from '../lib/shadowBake.js';
 import {twoDecimals} from '../lib/diagnosticInvariants.js';
-import {clipFrameFor, ZERO_PHASE} from '../lib/snap.js';
+import {clipFrameFor, cornerSpan, ZERO_PHASE} from '../lib/snap.js';
 import {resolvePaintBody, BODY_SETTLE_TOLERANCE} from './clipParams.js';
 import {getAppliedSubpixelPhase, getWindowSubpixelOffset} from '../platform/windowPhase.js';
 
@@ -119,7 +119,8 @@ export function shadowPhaseOffset(win, St = null) {
 export function shadowSlices({corner, window, buffer}, width, height) {
     const safeW = Math.max(0, width);
     const safeH = Math.max(0, height);
-    const c = Math.max(0, Math.min(corner, safeW / 2, safeH / 2));
+    // The span the destination boxes are laid out with, so the bake maps 1:1 at every size.
+    const c = cornerSpan(safeW, safeH, corner);
     const o = BAKE_ORIGIN;
     const near = o / buffer;
     const span = corner / buffer;

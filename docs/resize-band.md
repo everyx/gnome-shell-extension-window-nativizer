@@ -171,15 +171,20 @@ other dimension, and the two drift apart. Wayland offers no ratio to read (`xdg_
 minimum and maximum sizes, not an aspect), so no amount of care in the drag path fixes it, while the
 client's own handle has the ratio and tracks the pointer exactly. That kind reverses the resize axis.
 
-**Why the size floor is 24, and why it says nothing native.** The floor only says the ring has
-to fit: a window thinner than twice the band has no middle once the 12px band is grown on
-both sides, and a strip would come back empty. It is **not** a native boundary. GTK's input
-region is the body grown by `RESIZE_HANDLE_SIZE 12` on every side whatever the window size is
-(`update_realized_window_properties`, `vendor/gtk/gtkwindow.c`), so a native window of 24×24 - or 10×8 -
-still has a full grab ring; ours now reaches down to 24×24, the smallest window whose ring the
-strips can tile, and no further. The earlier floor of 48px - twice the GTK corner reach of 24px -
-existed only because the symmetric partition could not reproduce GTK's first-match order on a
-short side; the direction resolver does, so that floor is gone.
+**Why the size floor is 24, and why it says nothing native.** The floor is not a tiling limit: the
+strips are half-open and the top and bottom take the full width, so they tile at
+10×10 as well as at 400×400 (34×12, 12×10, 34×12, 12×10). It is a decision about size: below twice
+the band's thickness the ring is larger than the window it surrounds, so a 1×1 helper surface - the
+clipboard target this extension does meet - would take clicks twelve pixels out in every direction.
+GTK's region costs it nothing because GTK framed the window itself; we do not know who did. The
+floor also sits below the decoration's (`MIN_DECORABLE_SIZE`, twice the radius), so a window too
+small to decorate can still be resized. It is **not** a native boundary. GTK's input region is the
+body grown by `RESIZE_HANDLE_SIZE 12` on every side whatever the window size is
+(`update_realized_window_properties`, `vendor/gtk/gtkwindow.c`), so a native window of 24×24 - or
+10×8 - still has a full grab ring, and ours draws one from 24×24 up. The earlier floor of 48px -
+twice the GTK corner reach of 24px - existed only because the symmetric partition could not
+reproduce GTK's first-match order on a short side; the direction resolver does, so that floor is
+gone.
 
 ## It is the persistent thing that takes clicks
 
