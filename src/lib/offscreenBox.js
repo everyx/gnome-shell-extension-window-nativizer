@@ -118,30 +118,29 @@ export function offscreenUniformsStale(quad, offset, box) {
         offset[0] !== box.offsetX || offset[1] !== box.offsetY;
 }
 
-/** A read no candidate explains holds the derivation for the pass, so the body stays whole. */
-export function offscreenPaintBox(size, scale, target, candidates = null) {
+export function offscreenPaintBox(size, scale, target, candidates = null, fboScale = null) {
     const s = usableScale(scale);
     const quad = offscreenQuad(size, s);
+    const derived = {width: quad.width, height: quad.height};
+    const box = {scale: s, extent: derived, offsetX: quad.offsetX, offsetY: quad.offsetY, fboScale};
+    if (!Number.isFinite(target?.width) || !Number.isFinite(target?.height) ||
+        !(target.width > 0) || !(target.height > 0))
+        return box;   // An unreadable target says nothing about the FBO's scale, so history survives.
     const pick = resolveOffscreenScale(size, target, s, candidates);
     if (!pick.explained) {
-        return {
-            scale: s,
-            extent: {width: quad.width, height: quad.height},
-            offsetX: quad.offsetX,
-            offsetY: quad.offsetY,
-            predicted: offscreenDeviceExtent(size, s),
-            explained: false,
-        };
+        // `paint_texture` unscales by the scale the FBO was allocated at, not the declared one.
+        if (!isPositiveFinite(fboScale))
+            return {...box, fboScale: null};
+        return {...box, extent: {width: target.width / fboScale, height: target.height / fboScale}};
     }
-    const fboScale = pick.scale;
+    const picked = pick.scale;
     // Reuse the quad when the declared scale explains the FBO; a mismatch re-derives on the FBO's grid.
-    const fboQuad = fboScale === s ? quad : offscreenQuad(size, fboScale);
+    const fboQuad = picked === s ? quad : offscreenQuad(size, picked);
     return {
-        scale: fboScale,
-        extent: offscreenExtent(quad, target, fboScale),
+        scale: picked,
+        extent: offscreenExtent(quad, target, picked),
         offsetX: fboQuad.offsetX,
         offsetY: fboQuad.offsetY,
-        predicted: {width: fboQuad.width * fboScale, height: fboQuad.height * fboScale},
-        explained: true,
+        fboScale: picked,
     };
 }

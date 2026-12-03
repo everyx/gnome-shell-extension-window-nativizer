@@ -6,6 +6,7 @@
 import {BODY_SETTLE_TOLERANCE, clipGeometryChanges, clipParamChanges, outlineVector, paintPlan, resolveBodyAuthority, resolveClipSize, resolvePaintBody, settleClipBody, windowResizedSince} from '../src/effects/clipParams.js';
 
 const insets = (left, top, right, bottom) => ({left, top, right, bottom});
+const MONITOR_SCALE_4_3 = 4 / 3;
 
 /** @returns {object} A cached params state built from raw setParams arguments */
 function state({inset = insets(0, 0, 0, 0), radius = 8, outline = null,
@@ -83,6 +84,18 @@ describe('clipParamChanges', () => {
     it('leaves an invalid scale out of the decisions', () => {
         expect(clipParamChanges(state({scale: 1}), params({scale: 0})).changed).toBe(false);
         expect(clipParamChanges(state({scale: 1}), params({scale: Number.NaN})).changed).toBe(false);
+    });
+
+    it('reports the scale alone when the monitors the buffer reaches do not change', () => {
+        // The target is allocated at the highest scale the buffer reaches, not at the frame's, so a
+        // frame that moves onto another monitor with the same set in reach moves the body's scale
+        // and leaves the FBO's allocation alone - which is why only the candidate set rebuilds it.
+        const reached = [1, MONITOR_SCALE_4_3, 2];
+        const changes = clipParamChanges(
+            {...state({scale: 1}), candidates: reached},
+            {...params({scale: MONITOR_SCALE_4_3}), candidates: reached});
+        expect(changes.scale).toBe(MONITOR_SCALE_4_3);
+        expect(changes.candidates).toBeUndefined();
     });
 });
 
@@ -516,14 +529,15 @@ describe('paintPlan (what one paint acts on, decided as values)', () => {
         expect(plan.suspend).toBeNull();
         expect(plan.size).toEqual({width: 400, height: 300});
         expect(plan.frame).toEqual(jasmine.objectContaining({x: 8, y: 8, width: 384, height: 284}));
-        expect(plan.box.explained).toBeTrue();
+        expect(plan.box.extent).toEqual({width: 403, height: 303});
     });
 
-    it('still plans a paint for a box no scale explains: that is a diagnostic, not a gate', () => {
-        // An FBO allocated for another size compresses one frame. Suspending would blank that frame
-        // and switch the corners back, so the paint goes ahead and the caller journals the read.
-        const plan = paintPlan(reads({fbo: box(460, 303)}));
+    it('still plans a paint for a box no scale explains', () => {
+        // An FBO allocated for another size is not a reason to blank the frame. With the scale that
+        // explained it known, the mask is laid out in the drawn quad; without one, the derivation.
+        const plan = paintPlan(reads({fbo: box(460, 303), fboScale: 1}));
         expect(plan.suspend).toBeNull();
-        expect(plan.box.explained).toBeFalse();
+        expect(plan.box.extent).toEqual({width: 460, height: 303});
+        expect(paintPlan(reads({fbo: box(460, 303)})).box.extent).toEqual({width: 403, height: 303});
     });
 });

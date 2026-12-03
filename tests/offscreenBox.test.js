@@ -309,9 +309,6 @@ describe('offscreenPaintBox: the extent and the origin share the FBO scale', () 
         expect(box.offsetY).toBe(offscreenQuad(BODY, 2).offsetY);
         expect(Math.abs(box.offsetX - offscreenQuad(BODY, MONITOR_SCALE_4_3).offsetX))
             .toBeGreaterThan(0.2);
-        // The predicted device extent is the derivation at the FBO's scale, so the padding rule on
-        // its own raises no warning.
-        expect(box.predicted).toEqual(ceilScaleFbo);
     });
 
     it('re-derives the origin when the declared scale is the wrong monitor', () => {
@@ -321,51 +318,65 @@ describe('offscreenPaintBox: the extent and the origin share the FBO scale', () 
         expect(Math.abs(box.offsetX - offscreenQuad(BODY, 1.0).offsetX)).toBeGreaterThan(0.2);
     });
 
-    it('explains a target one device pixel off, and refuses one two pixels off', () => {
+    it('explains a target one device pixel off, and lays an unexplained one out as drawn', () => {
         // The tolerance is this function's: one edge may carry a phase, two is a different box.
         // BODY derives a 444x284 device extent at 1.0, so one pixel is still the same box.
         const exact = offscreenPaintBox(BODY, 1.0, {width: 445, height: 284}, twoMonitors);
-        expect(exact.explained).toBeTrue();
-        const past = offscreenPaintBox(BODY, 1.0, {width: 446, height: 284}, twoMonitors);
-        expect(past.explained).toBeFalse();
+        expect(exact.extent).toEqual({width: 445, height: 284});
+        const past = offscreenPaintBox(BODY, 1.0, {width: 446, height: 284}, twoMonitors, 1.0);
+        expect(past.extent).toEqual({width: 446, height: 284});
+        // With no scale to reuse, the derivation is held instead of the read.
+        expect(offscreenPaintBox(BODY, 1.0, {width: 446, height: 284}, twoMonitors).extent)
+            .toEqual({width: 444, height: 284});
     });
 
-    it('holds the derivation, and reports the drift, when no candidate explains the read', () => {
-        // Holding the derivation is not "draw nothing": the quad stays the 444x284 box the body
-        // needs, so nothing is masked, and the read-vs-derived disagreement still raises the
-        // invariant. Dividing the 620px read by 1.0 was the old abstention, and it cost the body 176
-        // units of mask.
+    it('lays the mask out in the quad Clutter draws when no candidate explains the read', () => {
+        // The drawn quad is the FBO's extent unscaled by the scale it was allocated at, not the
+        // body's: a body held at 444 inside a 620 quad was stretched by 620/444, taking the corners
+        // and the erase edge with it. The frame stays 444 wide in that space, so the content crops.
         const drifted = {width: 620, height: 400};
-        const held = offscreenPaintBox(BODY, 1.0, drifted, threeMonitors);
+        const held = offscreenPaintBox(BODY, 1.0, drifted, threeMonitors, 1.0);
         expect(held.scale).toBe(1.0);
-        expect(held.extent).toEqual({width: 444, height: 284});
-        expect(held.predicted).toEqual({width: 444, height: 284});
-        // The invariant is reported off this flag: a pass that explained its FBO is agreement.
-        expect(held.explained).toBeFalse();
+        expect(held.extent).toEqual({width: 620, height: 400});
+        expect(held.offsetX).toBe(offscreenQuad(BODY, 1.0).offsetX);
 
         const picked = offscreenPaintBox(BODY, 1.0, realScaleFbo, twoMonitors);
-        expect(picked.explained).toBeTrue();
+        expect(picked.extent.width).toBeGreaterThan(444);
     });
 
-    it('holds the derivation when a stale candidate set cannot explain the FBO', () => {
-        // The pre-seam defect: the client's reserved ring reaches the 4/3 monitor before the frame
-        // does, so the engine sizes the FBO at 4/3 while the reconcile pass still carries only the
-        // frame's scale. Dividing the 593x379 read by 1.0 made the quad 593 units for a 444-unit
-        // body, and the clip masked the body's right and bottom quarter down to its own fraction.
+    it('unscales a stale read by the scale that last explained the FBO', () => {
+        // The frame can still read 1.0 while the buffer has reached the 4/3 monitor, and Clutter
+        // draws at the scale it allocated the target with: the declared scale's ceil would double
+        // the quad in exactly the case this branch exists for.
+        const drifted = {width: 620, height: 400};
+        const box = offscreenPaintBox(BODY, 1.0, drifted, threeMonitors, MONITOR_SCALE_4_3);
+        expect(box.extent.width).toBeCloseTo(620 / MONITOR_SCALE_4_3, 6);
+        expect(box.extent.height).toBeCloseTo(400 / MONITOR_SCALE_4_3, 6);
+        expect(box.fboScale).toBe(MONITOR_SCALE_4_3);
+        // Before any explained paint there is no scale to reuse, so the derivation is held.
+        expect(offscreenPaintBox(BODY, 1.0, drifted, threeMonitors).fboScale).toBeNull();
+    });
+
+    it('holds the derivation until the FBO has answered with a scale', () => {
+        // No explained paint yet, so how Clutter allocated this target is unknowable here; a guessed
+        // scale would size the mask wrong. One frame of the old box is the safe answer.
         const stale = offscreenScaleCandidates([1.0]);
         const box = offscreenPaintBox(BODY, 1.0, realScaleFbo, stale);
         const quad = offscreenQuad(BODY, 1.0);
         expect(box.extent).toEqual({width: quad.width, height: quad.height});
-        expect(box.predicted).toEqual(offscreenDeviceExtent(BODY, 1.0));
+        expect(box.fboScale).toBeNull();
         expect(offscreenExtent(quad, realScaleFbo, 1.0).width).toBe(593);
     });
 
-    it('falls back to the derived box and origin when the FBO extent is unreadable', () => {
-        const box = offscreenPaintBox(BODY, MONITOR_SCALE_4_3, null, threeMonitors);
+    it('keeps the known scale through an unreadable FBO', () => {
+        // A target that cannot be read this paint says nothing about its scale; forgetting the scale
+        // that explained it earlier would make the next stale read guess.
+        const box = offscreenPaintBox(BODY, MONITOR_SCALE_4_3, null, threeMonitors, MONITOR_SCALE_4_3);
         const quad = offscreenQuad(BODY, MONITOR_SCALE_4_3);
         expect(box.extent).toEqual({width: quad.width, height: quad.height});
         expect(box.offsetX).toBe(quad.offsetX);
         expect(box.offsetY).toBe(quad.offsetY);
+        expect(box.fboScale).toBe(MONITOR_SCALE_4_3);
     });
 });
 

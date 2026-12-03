@@ -193,10 +193,10 @@ export function clipGeometryChanges(prev, next) {
     return changes;
 }
 
-/** Per-paint plan; `box.explained` is not a suspend gate because a mismatched FBO only compresses one frame. */
+/** Per-paint plan; a box no scale explains is not a suspend gate: the mask is laid out in the drawn quad. */
 export function paintPlan({
     targetSize = null, windowActorSize = null, windowSize = null, fbo = null,
-    scale = 1.0, candidates = null, insets = null, phase = null, bodyPlan = null,
+    scale = 1.0, candidates = null, insets = null, phase = null, bodyPlan = null, fboScale = null,
 } = {}) {
     // A container can read 0 while its child still paints, so the window actor stands in for it.
     const size = resolveClipSize(targetSize, windowActorSize);
@@ -207,5 +207,5 @@ export function paintPlan({
     const frame = phase ? clipFrameFor(body, insets, scale, phase) : null;
     if (!isPaintableFrame(frame))
         return {suspend: 'no-frame'};
-    return {suspend: null, size, frame, box: offscreenPaintBox(size, scale, fbo, candidates)};
+    return {suspend: null, size, frame, box: offscreenPaintBox(size, scale, fbo, candidates, fboScale)};
 }

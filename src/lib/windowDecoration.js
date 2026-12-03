@@ -318,7 +318,7 @@ export class WindowDecoration {
             if (wanted) {
                 const ClipClass = this._RoundedClipEffect;
                 this.clip = ClipClass
-                    ? new ClipClass(this._St, {journal: this._journal})
+                    ? new ClipClass(this._St)
                     : null;
                 this.clipTarget = clipTarget;
                 this.clipTarget?.add_effect?.(this.clip);
