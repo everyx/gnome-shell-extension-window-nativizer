@@ -286,6 +286,10 @@ describe('shadowSlices', () => {
             const boxes = shadowSlices({corner, window: 2 * arcReach, buffer}, cast, 400);
             const shown = (boxes[0].s2 - boxes[0].s1) * buffer;
             expect(shown).withContext(`frame ${frame}`).toBeCloseTo(Math.min(corner, cast / 2), 6);
+            // Both corners, not just the near one: the span is the same number for both, so a
+            // corner cannot be short of the arc by the amount the grid moved the other one.
+            expect((boxes[1].s2 - boxes[1].s1) * buffer).withContext(`frame ${frame} far`)
+                .toBeCloseTo(shown, 6);
             expect(shown).withContext(`frame ${frame}`).toBeGreaterThanOrEqual(arcReach - 1e-6);
         }
     });
@@ -910,9 +914,10 @@ describe('shadow slice destination span (one derivation from the UV span)', () =
     // The corner/edge texture shows `c / buffer` of the bake (shadowSlices), so the destination
     // quad must span exactly `c` logical px. Snapping both cutlines on its own re-derived the
     // span, scaling the bake by up to ~0.6% instead of mapping 1:1: at 1.25x the corner came out
-    // 71.2 px for a 71 px UV span, 71.33 at 1.5x and 71.43 at 1.75x. This pins the agreement and
-    // would catch a regression to per-cutline snapping.
-    const cornerSpanFor = (index, slices, rects, buffer, axis) => {
+    // 71.2 px for a 71 px UV span, 71.33 at 1.5x and 71.43 at 1.75x. Both cuts read one span, so
+    // the agreement is structural, and a cast under two corners - where the grid leaves the far
+    // end short of two spans - is part of the sweep.
+    const spanFor = (index, slices, rects, buffer, axis) => {
         const s = axis === 'x' ? [slices[index].s1, slices[index].s2] : [slices[index].t1, slices[index].t2];
         const r = axis === 'x' ? [rects[index].x1, rects[index].x2] : [rects[index].y1, rects[index].y2];
         return {uv: (s[1] - s[0]) * buffer, dest: r[1] - r[0]};
@@ -920,20 +925,19 @@ describe('shadow slice destination span (one derivation from the UV span)', () =
 
     it('maps every corner span 1:1 across the scale matrix', () => {
         const geometry = shadowGeometry(ADWAITA_STYLE.window.radius);
-        // Full-size casts only: below two corners the monotonic clamp in snapSliceRects can pull the
-        // far cutline in to stop an inversion, which is a deliberate degenerate-size guard rather
-        // than the rescale this spec pins (the crop for that case is covered in shadowSlices).
         const casts = [
             {x: 0.25, y: 0.2, width: 400, height: 300},
             {x: 12.4, y: -3.6, width: 652, height: 502},
+            {x: 0.4, y: 0.7, width: 89, height: 89},
+            {x: 3.5, y: 1.1, width: 61, height: 200},
         ];
         for (const cast of casts) {
-            const slices = shadowSlices(geometry, cast.width, cast.height);
             for (const scale of [1.0, 1.25, 4 / 3, 1.5, 1.75, 2.0]) {
+                const slices = shadowSlices(geometry, cast.width, cast.height);
                 const rects = snapSliceRects(cast, geometry.corner, scale);
                 for (const index of [0, 1, 2, 3]) {
                     for (const axis of ['x', 'y']) {
-                        const {uv, dest} = cornerSpanFor(index, slices, rects, geometry.buffer, axis);
+                        const {uv, dest} = spanFor(index, slices, rects, geometry.buffer, axis);
                         expect(uv)
                             .withContext(`slice ${index} ${axis} cast ${JSON.stringify(cast)} scale ${scale}`)
                             .toBeCloseTo(dest, 6);
