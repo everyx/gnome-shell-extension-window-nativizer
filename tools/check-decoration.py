@@ -356,30 +356,61 @@ FOCUS_ORDER = ("native", "declared", "bare")
 
 
 def focus_subject(env, name):
-    """Focus one subject, and report every subject's frame rect in that moment."""
+    """Focus one subject, and report every subject's frame rect in that moment.
+
+    Every subject has to be above the backdrop before the frame is taken. The backdrop's own
+    maximize raises it, and that raise can land after the subjects mapped - the frame then holds the
+    backdrop where a subject should be, and a bare reading of pure backdrop came out 29 gray levels
+    from the reference with nothing in the decoration to explain it. A subject found below the
+    backdrop is raised here, and the frame waits for the next pass.
+    """
     js = f"""
     (() => {{
         const windows = global.get_window_actors().map(a => a.meta_window).filter(Boolean);
         const byId = id => windows.find(x => (x.get_gtk_application_id?.() ?? "") === id);
-        const rects = {{}};
-        for (const n of ["native", "declared", "bare"]) {{
-            const w = byId("dev.windownativizer." + n);
-            if (w) {{
-                const f = w.get_frame_rect();
-                const inset = n === "bare" ? 1 : 0;
-                rects[n] = {{ x: f.x + inset, y: f.y + inset,
-                              width: f.width - inset * 2, height: f.height - inset * 2,
-                              scale: global.display.get_monitor_scale(w.get_monitor()) }};
-            }}
-        }}
         const target = byId("dev.windownativizer.{name}");
         if (target)
             target.activate(global.get_current_time());
+        const siblings = global.window_group.get_children();
+        const backdrop = byId("dev.windownativizer.backdrop");
+        const backdropActor = backdrop ? backdrop.get_compositor_private() : null;
+        const backdropIndex = backdropActor ? siblings.indexOf(backdropActor) : -1;
+        // No usable backdrop is a wait, not a pass: every comparison below is anchored on it, and a
+        // missing one would let the stacking test answer "above" with nothing to be above.
+        if (!backdropActor || !backdropActor.mapped || backdropIndex < 0)
+            return JSON.stringify({{wait: true, below: ["backdrop"]}});
+        const below = ["native", "declared", "bare"].filter(n => {{
+            const w = byId("dev.windownativizer." + n);
+            const actor = w ? w.get_compositor_private() : null;
+            return !actor || !actor.mapped || siblings.indexOf(actor) < backdropIndex;
+        }});
+        if (below.length) {{
+            for (const n of below) {{
+                const w = byId("dev.windownativizer." + n);
+                if (w) w.raise();
+            }}
+            return JSON.stringify({{wait: true, below}});
+        }}
+        const rects = {{}};
+        for (const n of ["native", "declared", "bare"]) {{
+            const w = byId("dev.windownativizer." + n);
+            const f = w.get_frame_rect();
+            const inset = n === "bare" ? 1 : 0;
+            rects[n] = {{ x: f.x + inset, y: f.y + inset,
+                          width: f.width - inset * 2, height: f.height - inset * 2,
+                          scale: global.display.get_monitor_scale(w.get_monitor()) }};
+        }}
         return JSON.stringify(rects);
     }})()
     """
-    reply = eval_js(js, env)
-    rects = parse_reply(reply)
+    deadline = time.monotonic() + 5.0
+    while True:
+        rects = parse_reply(eval_js(js, env))
+        if "wait" not in rects:
+            break
+        if time.monotonic() > deadline:
+            raise RuntimeError(f"a subject stayed out of the frame: {rects['below']}")
+        time.sleep(0.2)
     if len(rects) != 3:
         raise RuntimeError(f"expected three subjects on screen, the shell reports {sorted(rects)}")
     return rects
