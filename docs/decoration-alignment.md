@@ -1,3 +1,4 @@
+<!-- audience: developer -->
 # Aligning the decoration with libadwaita
 
 The decoration is meant to be indistinguishable from libadwaita's client-side decoration.
@@ -234,7 +235,7 @@ gdbus call --dest org.gnome.Shell --object-path /org/gnome/Shell \
 ## Where the alignment stands
 
 With clipping enabled and a 440x280 window, profiles outward from the window edge were
-compared against native libadwaita. Two apparent discrepancies were analyzed and resolved:
+compared against native libadwaita. Two apparent discrepancies were analysed and resolved:
 
 ### 1. Right-edge highlight asymmetry (G=133)
 
@@ -243,7 +244,7 @@ compared against native libadwaita. Two apparent discrepancies were analyzed and
   phase (`0.67`), so the rasterizer samples across the boundary between the window body
   and background/shadow, producing an anti-aliasing blend (`G=133`). On the left edge,
   `x=0` is integer-aligned (`G=0`).
-- **Confirmation**: The underlying shader's distance field is mathematically centered and
+- **Confirmation**: The underlying shader's distance field is mathematically centred and
   four-way symmetric. In native libadwaita, decorations are rendered entirely within the
   client's own Wayland surface via GTK4/GSK; in Window Nativizer, the window content and shadow
   live on separate Mutter Clutter actors, subject to Mutter's offscreen clipping and
@@ -351,7 +352,7 @@ To solve this at the root:
      one-device-px artifact appears at negative coordinates.
 5. **Symmetric Physical Margin Snapping**:
    GTK3 CSD windows (e.g. Meld) render a 1px border stroke (`box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.23)`).
-   Because Cairo strokes 1px lines using half-pixel centering (0.5px outside, 0.5px inside), independent
+   Because Cairo strokes 1px lines using half-pixel centring (0.5px outside, 0.5px inside), independent
    absolute coordinate rounding under fractional scaling suffered from parity drift (35px vs 34px), leaving
    stroke residue on one side. `snapActorBodyFrame` symmetrically snaps declared margins per-side to the
    device grid (`round(margin * scale)`). Equal declared margins guarantee identical physical margin cuts
@@ -565,7 +566,8 @@ Four things are asserted, and the split matters when one fails:
 Nothing is stored for later comparison: both witnesses compare live reads of the same session against `libadwaita`, avoiding stale baseline drift.
 
 **This check needs a session.** It runs from the pre-commit hook (`run-checks` skips it only on a
-machine without `gnome-shell`); CI cannot run it, because CI has no session.
+machine without `gnome-shell`). No CI job runs it: the e2e job does create a nested session, so the
+missing piece is a job, not a session.
 
 ### GTK3 CSD Pixel-Level Verification in E2E
 
@@ -574,7 +576,7 @@ corner anti-aliasing are asserted directly in the automated E2E test suite (`too
 A minimal GTK3 client with declared margins (`tools/gtk3-probe.py`) is rendered over a pure white
 backdrop across four subpixel phase positions (x = 240, 241, 242, 243). A continuous radial ray
 scan (19 rays sampled every 5° from top to left shoulder) verifies both minimum intensity thresholds
-and monotonic radial/tangential color transitions, ensuring zero dark stroke bleed, notch artifacts,
+and monotonic radial/tangential colour transitions, ensuring zero dark stroke bleed, notch artifacts,
 or subpixel phase jitter.
 
 ## Costs and covers measured on the hot path

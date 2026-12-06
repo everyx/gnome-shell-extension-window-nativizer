@@ -1,3 +1,4 @@
+<!-- audience: developer -->
 # How a window is drawn in the overview
 
 How a preview is rounded, kept sharp and given a shadow while the overview is open.
@@ -198,8 +199,8 @@ preview's clone of the shadow cannot be mounted under another: `overviewShadow.j
 `window_container`, and overrides `vfunc_allocate()` to expand the thumbnail box by `SHADOW_PAD`
 scaled to the preview. The extension mounts them by walking the stage for every actor carrying
 `metaWindow === win && window_container` (`getOverviewPreviews`), so a window shown on all
-workspaces - one preview per workspace - gets one clone each. The walk visits every actor in the
-scene (2189 of them with five windows open on the machine this was measured on, 3.6ms a call), so
+workspaces - one preview per workspace - gets one clone each. The walk visits the scene down to a
+depth of 16 (2189 actors with five windows open on the machine this was measured on, 3.6ms a call), so
 it runs only while the mounted set is smaller than the window's preview set can be (one, or the
 workspace count for a window on all workspaces): a complete set costs no walk, and a preview built
 after the pass is topped up on the next reconcile while the set is short. Beyond that the entry

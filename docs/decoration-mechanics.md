@@ -1,3 +1,4 @@
+<!-- audience: developer -->
 # The frame the decoration takes over
 
 How the clip, the ring takeover and the Adwaita-look probe treat the frame a window already has,

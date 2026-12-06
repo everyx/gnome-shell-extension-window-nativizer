@@ -271,17 +271,9 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Install pnpm
-        uses: pnpm/action-setup@v6
-
-      - name: Setup Node.js
-        uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: 'pnpm'
-
-      - name: Install Node dependencies
-        run: pnpm install --frozen-lockfile
+      # No Node install: this image carries the session and the suite's clients, not the unit
+      # runner's toolchain. The suite is gjs and python3, and `pnpm install` here needed git to
+      # fetch `eslint-config-gnome` - which the image deliberately does not have.
 
       # A compositor needs somewhere to put a Wayland socket, Xwayland needs `/tmp/.X11-unix`
       # writable or mutter aborts with "Failed to start X Wayland", and the shell opens a proxy on

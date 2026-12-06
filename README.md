@@ -1,3 +1,4 @@
+<!-- audience: user -->
 <div align="center">
 
 <img src="assets/logo.svg" alt="Window Nativizer Logo" width="128">
@@ -21,7 +22,7 @@
 > [!IMPORTANT]
 > This project is developed with LLM assistance (vibe coding). The author uses it daily and has verified it there, and strict automated upstream parity tests act as the quality gate.
 
-Rounded corners, an outline, a shadow and resize edges like a libadwaita window's, for apps that don't already look native — Qt, Electron, GTK3, Wine and others.
+Rounded corners, an outline, a shadow and resize edges like a libadwaita window's, for apps that don't already look native - Qt, Electron, GTK3, Wine and others.
 
 ## How it behaves
 
@@ -48,8 +49,6 @@ Pick Reborn if you want to set every number yourself; pick this one if you want 
 > decision was wrong for it, and that is a bug worth fixing. [Open an issue](https://github.com/everyx/gnome-shell-extension-window-nativizer/issues/new?template=bug_report.yml&title=bug%3A%20correction%20needed%20-%20).
 
 When a window looks wrong, open the extension's settings and click **Pick window…** under **Corrections**: a correction states which axis the automatic decision got wrong for that window kind, and reversing it is the whole edit. Corrections are stored per window kind (app plus Wayland or XWayland, window type, size, shadow margins).
-
-[rule-model.md](docs/rule-model.md) is the full model; the reasoning is in [decoration-boundaries.md](docs/decoration-boundaries.md) § Known boundaries.
 
 ## Display & Rendering
 
@@ -96,12 +95,9 @@ gnome-extensions enable window-nativizer@everyx.github.io
 
 **Below the compositor.** Some limits are not the extension's to fix, and the author maintains a [Mutter patchset](https://gitlab.gnome.org/everyx/mutter/-/tree/everyx?ref_type=heads) covering offscreen effects on HDR windows ([#21](https://github.com/everyx/gnome-shell-extension-window-nativizer/issues/21)), seams under fractional scaling (upstream [MR !5179](https://gitlab.gnome.org/GNOME/mutter/-/merge_requests/5179), [#27](https://github.com/everyx/gnome-shell-extension-window-nativizer/issues/27)), and the 200 ms fade of Mutter's own XWayland shadow. On Arch it is packaged in [archlinuxcn](https://github.com/archlinuxcn/repo/tree/master/archlinuxcn/mutter-everyx) as `mutter-everyx`.
 
-## Docs
+## Documentation
 
-- [What a decorated window is painted with](docs/decoration-painting.md): how a window is drawn, and what it costs
-- [Pixel Precision & Alignment](docs/decoration-alignment.md): libadwaita's curves, measured pixel by pixel
-- [Rule System](docs/rule-model.md): process probes, window types, precedence
-- [Development & Testing](docs/development.md): nested shell, test suites, translations
+How the extension is built, tested and rendered is in [developer documentation](docs/development.md). It is written for people changing the code, not for users.
 
 ## License & Credits
 

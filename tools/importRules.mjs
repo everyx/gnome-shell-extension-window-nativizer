@@ -53,8 +53,10 @@ export function businessViolation(specifier) {
 
 /** Why `specifier`, imported from prefs/, is refused; null when it is allowed. */
 export function prefsViolation(specifier) {
-    if (namesForbiddenNamespace(specifier))
-        return `prefs must not import ${namespaceOf(specifier)} (that is the shell side)`;
+    // Direct, not only through a relative import: a prefs module naming St, Clutter, Meta, Shell or
+    // a shell resource is the same boundary crossed in one edge.
+    if (namesShellProcess(specifier))
+        return `prefs must not import ${specifier} (that is the shell side)`;
     if (!isRelative(specifier))
         return null;
     if (underDirectory(specifier, 'platform'))

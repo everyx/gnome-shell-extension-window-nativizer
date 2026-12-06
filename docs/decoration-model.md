@@ -1,12 +1,13 @@
+<!-- audience: developer -->
 # How a window's decoration is decided
 
 Background for `src/lib/detector.js`. The decisions live in the code; this records
 the model they implement: what may be decorated at all, which evidence each axis
 rests on, and why a rule is the layer that corrects the rest.
 
-> ego-lint warns when a file is more than half comments. `detector.js` is mostly
-> policy, and policy wants reasons, so it sits near that line: rationale the call
-> site does not need belongs here rather than in the module.
+> `detector.js` is mostly policy, and policy wants reasons, so the rationale a call
+> site does not need is written here rather than in the module. The comment share
+> it may spend is `tools/comment-budget.txt`'s, not this file's.
 
 ## Where the rest of the decoration is written down
 
@@ -176,7 +177,7 @@ not get a second pair. Every metadata attribute is identical across all nine exc
 While direct `Cogl.Texture.get_data()` and `Cogl.Framebuffer.read_pixels()` do not fill caller
 buffers in GJS, `Meta.WindowActor.paint_to_content(null)` combined with
 `Shell.Screenshot.composite_to_stream` reads 1x1 RGBA samples 1px inside the four corners and at the
-center after the map transition settles. The question the sample answers is whether **our** cut is
+centre after the map transition settles. The question the sample answers is whether **our** cut is
 safe, not what the client intended: at radius 15 the point 1px in from a corner already lies inside
 the arc we remove. Opaque corners (`alpha` matches interior) mean the clip cuts solid content and the
 window decorates; a corner that drops below `interior - 32` means something was painted there and we
@@ -238,6 +239,6 @@ margins ranging from none to twenty-odd pixels, and they paint borders, grips an
 *inside* their own surface, where no reading of the geometry can see them.
 
 That is why a rule, rather than a better predicate, is the answer for those windows: what they
-draw inside their surface is invisible to us, and the only technique that would see it is
-sampling the alpha of the window's own edge pixels in the offscreen pass - a mechanism of its
-own, with a cache and no unit test behind it, and not part of the current model.
+draw inside their surface is invisible to us. The corner probe samples the four corner pixels the
+clip would cut, which settles whether a corner is solid; it does not find a stroke drawn inside the
+surface, so it does not become a predicate for these windows.

@@ -1,3 +1,4 @@
+<!-- audience: developer -->
 # What each upstream call is for
 
 Every row of the API table in [shell-compatibility.md](shell-compatibility.md) links here. The

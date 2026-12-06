@@ -1,3 +1,4 @@
+<!-- audience: developer -->
 # Development
 
 ## Setup
@@ -17,48 +18,26 @@ meson setup jasmine-gjs/build jasmine-gjs && ninja -C jasmine-gjs/build install
 
 | Command | What it does |
 |---|---|
-| `pnpm run check` | full health check chain before commit: `lint`, `check:style`, `check:volume`, `lint:ego`, `test:tools`, `test`, and `check:decoration` |
-| `pnpm run lint` | ESLint static syntax and style checks for `src/`, `tests/` and `tools/` |
-| `pnpm test` | unit tests, run under gjs (automatically compiles locales via `pretest`) |
-| `pnpm run test:tools` | Node unit tests for generator/audit scripts (`tools/*.test.mjs`) |
-| `pnpm run test:e2e` | headless end-to-end run in a nested session: lifecycle, resize/move stress, overview/popup/pick guards, XWayland and multi-window cases, and a zero-warning audit of the log. Runs as the full three-scale matrix in CI with `WN_STRICT=1`; run it by hand before a change riskier than a pull request can catch |
-| `pnpm run stats` | code size and EGO `quality/code-volume` budget; CI posts the base→head delta as a PR comment |
-| `pnpm run check:volume` | exits 1 when EGO non-blank exceeds 8,000 plus whatever overage the baseline declares (`# accepted-overage: N`); `stats` itself only reports |
-| `pnpm run test:decoration` | measures three windows across multiple frames with alternating focus (a live libadwaita reference, one with declared shadow margins, and a bare one) and prints their outward attenuation profiles |
-| `pnpm run check:decoration` | fidelity guard: exits 1 unless shadows match live libadwaita (0 grey levels unfocused same-frame, 1 grey level focused alternating-frames), each is 4-way symmetric, and zero shadow bleeds inward |
-| `pnpm run test:flat-border` | minimal repro for issue #129: two flat ringless subjects (clean + 1px client border) over the backdrop at a given session scale; prints raw pixel runs per edge. Append `-- --check` to gate: exits 1 unless the clip excised the stroke outright |
-| `pnpm run test:perf` | CPU and memory footprint benchmark for undecorated windows (Disabled vs Enabled) |
-| `pnpm run check:perf` | automated performance budget guard (exits 1 when a budget is exceeded; a lone stress-ratio miss inside the known swing exits 2, which is the tool saying one re-run is worth it) |
-| `node tools/check-docs.mjs` | every document names paths that exist and `pnpm run` scripts that are defined; runs inside `check:style` and, on its own, before the hook that skips code checks for documentation-only commits |
-| `node tools/check-spec-coverage.mjs` | every module under `src/` is imported by a spec or excused with a reason in `tools/spec-coverage-allow.txt`; a stale excuse and a new unexcused module both exit 1 |
-| `pnpm run check:style` | re-derives generated styling, shader, padding, locale and Shell API-table artifacts and fails if they drifted; validates that all version-dependent APIs are owned by `src/platform/` or guarded by a call-site probe (via `check-platform-boundary.mjs`); and fails if `src/metadata.json` claims a Shell version `tools/shell-api.json` has not audited |
-| `pnpm run lint:ego` | the EGO reviewer's linter, compared against `tools/ego-lint-baseline.txt`: a finding that is not in the baseline, one that now appears more often, or a baseline entry that no longer appears all exit 1. `-- --update` rewrites the baseline; `EGO_LINT_DIR` points at a prepared checkout |
-| `pnpm run build` | builds `dist/<uuid>.shell-extension.zip` |
-| `pnpm run install:ext` | builds and force-installs `dist/<uuid>.shell-extension.zip` via `gnome-extensions` |
-| `pnpm run lint:zip` | analyses that zip with shexli |
-| `pnpm run gen:code` | regenerates all transpiled shaders, styling constants, and upstream bindings |
-| `pnpm run gen:preview` | regenerates `assets/preview.webp` before/after comparison image in a nested session |
+| `pnpm run check` | the full chain a commit runs; the hook runs a subset of it (see *Git hooks*) |
+| `pnpm run test:e2e` | a nested session, in the three-scale matrix in CI; run it by hand before a change the pull request cannot catch |
+| `pnpm run check:perf` | a lone stress-ratio miss exits 2 instead of 1: the tool saying one re-run is worth it |
+| `pnpm run check:decoration` | a fidelity guard against live libadwaita; the thresholds are the script's |
+| `node tools/check-docs.mjs` | paths, links and anchors, the two tables that enumerate the tree, README parity and the audience markers; runs before the hook that skips code checks for a documentation-only commit |
+| `node tools/check-prose.mjs` | the documents' lexical house rules (see *House style*) |
 
-**What the unit suite cannot load.** The suite runs on bare gjs - no `St`, `Cogl` or `Main`, and no
-`resource:///` shell modules - so a module that imports those at module scope cannot be loaded at
-all. `tools/spec-coverage-allow.txt` is the list, each row with its reason; `check:style` fails on a
-module that is neither imported by a spec nor excused there.
+Every other script in `package.json` is described by its own name and source. The reasoning for each
+budget lives beside the number it holds.
 
-`src/effects/clipEffect.js` and `src/lib/inspector.js` are the two that cost the most coverage: their
-control flow is covered by the e2e checks above and by reading, not by `pnpm test`: the clip's paint sequence and the
-picker's reply/teardown ordering live there. A spec for either would need those imports to become
-lazy; until then, the safe move is to push the decision out into a pure function beside them -
-`paintPlan()` in `clipParams.js` is that, which is why the gates it holds are spec'd while the
-callback that calls it is not.
+**What the unit suite cannot load.** `src/effects/clipEffect.js` and `src/lib/inspector.js` cost the
+most coverage: their control flow is covered by the e2e checks and by reading, not by `pnpm test` - the
+clip's paint sequence and the picker's reply/teardown ordering live there. A spec for either would
+need those imports to become lazy; until then, the safe move is to push the decision out into a pure
+function beside them - `paintPlan()` in `clipParams.js` is that, which is why the gates it holds are
+spec'd while the callback that calls it is not.
 
-**Prose is audited by the checks, not by a reader.** The pipeline that used to be a pre-release skill is
-what CI already does on every pull request: `check:docs` for a path a document names that is not there,
-`check:volume` and `tools/ego-lint-baseline.txt` for the numbers, and the two end-to-end legs for the
-claims a screenshot can settle. What remains a judgement - whether a sentence still describes the code -
-is what review is for, and rot found twice becomes a mechanical check rather than a note. The rest of the
-anti-rot rules are the numbers: `check:volume` holds the
-code-size and comment-share ceilings from both sides, and `tools/ego-lint-baseline.txt` keeps every
-accepted finding on one line with its reason.
+**Prose rot becomes a check, not a note.** What a machine can settle is already a PR gate; what
+remains a judgement - whether a sentence still describes the code - is what review is for, and rot
+found twice becomes a mechanical check rather than a note.
 
 **A check that reads code reads syntax, not text.** Matching a keyword with a pattern covers the
 forms someone thought of, and every form it misses passes silently - which is how one import scanner
@@ -263,7 +242,7 @@ the first the moment a path moved:
 | Unit Tests | `src/`, `tests/`, `tools/` or a dependency |
 | Extension Package Build | `src/`, `tools/` or a dependency, and always on a release pull request |
 | Code size delta | `src/`, `tests/` or `tools/` |
-| lint-pr-title | every pull request, including a release one |
+| lint-pr-title | every pull request except a release one, whose title release-please generated |
 
 A release pull request carries a version bump, so almost nothing applies to it: what runs is the image
 the packaging needs and the packaging itself, which checks the new version against the metadata. The
@@ -312,7 +291,7 @@ that runs `check:decoration` pays one unless a session is already up.
 
 **Runs queue instead of colliding.** The nested shell, the installed extension path and
 `/tmp/window-nativizer-dev` are one shared resource, and two runs that overlap corrupt each
-other's session: a fidelity check can read a neighbour's frame (`environment witness ... 28 gray
+other's session: a fidelity check can read a neighbour's frame (`environment witness ... 28 grey
 level(s)`) and the e2e can fail purely because a second session is up, and both pass again on a
 quiet re-run. Every tool that drives the session - `tools/devkit.sh`, `tools/dev.sh`,
 `tools/dev-shell.sh`, `tools/test-e2e.sh`, `tools/benchmark-perf.py`,
@@ -564,11 +543,10 @@ describes.
 | the band's strips, its direction resolver or its cost (`lib/resizeBand.js`, `lib/resizeBandActor.js`) | `resize-band.md` |
 | a style value, the state precedence or a transition (`lib/style.js`) | `decoration-boundaries.md` |
 | the overview mask, or a preview's shadow (`effects/overviewMask.js`, `effects/overviewShadow.js`) | `decoration-overview.md` |
-| the rule key, its axes or its identity (`lib/rules.js`) | `rule-model.md` |
 | an upstream call we now make, or one that moved under `src/platform/` | `shell-api.md`, `shell-compatibility.md` |
 | a decision that binds other modules | `decisions.md` |
 
-`README.zh-CN.md` follows `README.md` - it is a translation, and nothing checks that the two agree, so a change to one is a change to both.
+`README.zh-CN.md` follows `README.md`: it is a translation, and a change to one is a change to both.
 
 ## Documents
 
@@ -581,8 +559,8 @@ describes.
 | [decoration-boundaries.md](decoration-boundaries.md) | what the model cannot read or classify, the style a state selects, and how a style change animates |
 | [decoration-overview.md](decoration-overview.md) | the shaped-texture mask, the admitted squares, and the preview shadow clone |
 | [decoration-alignment.md](decoration-alignment.md) | how the decoration is measured against libadwaita, what is verified, and what is still open |
-| [rule-model.md](rule-model.md) | the rule key and state format, the reversed axes, identity resolution |
-| [architecture.md](architecture.md) | modules, the two processes, the actors |
+| [rule-model.md](rule-model.md) | what the key fields mean, the reversed axes and their couplings, identity, the pick heuristic |
+| [architecture.md](architecture.md) | the module map, the directory contracts, the two processes, the lifecycle and the actor map |
 | [decisions.md](decisions.md) | the load-bearing decisions, each pointing at the section that argues it |
 | [shell-compatibility.md](shell-compatibility.md) | the Shell/Mutter API surface and the rules we work by |
 | [shell-api.md](shell-api.md) | what each upstream Shell/Mutter call is for, and why the extension needs it |
@@ -697,23 +675,18 @@ rather than stylistic:
 new string. A string that only ever reaches a person - a `reason`, a diagnostic label - stays a plain
 string, because nothing matches on it.
 
-**Typography.** English prose uses one aside marker, in `docs/` and in comments alike:
+**Typography.** English prose uses one aside marker, ` - `, and `:` for a heading's subtitle. The
+em dash is retired rather than allowed in `docs/` and banned in `src/`: `slop/no-em-dash` already
+rejects it in a comment, so keeping it in prose would make the same author punctuate the same
+sentence differently depending on the file. A numeric range is the only use `–` has, and
+`README.zh-CN.md` keeps Chinese punctuation (`——`, `、`) because it is not English prose.
+`tools/check-prose.mjs` holds the three lexical halves of this; which marker to prefer is the part
+no grep decides.
 
-| Mark | Use | Count before this rule |
-|---|---|---|
-| ` - ` | an aside inside a sentence, a label followed by its gloss | 300 |
-| `–` | a numeric or version range only: `50–51`, `9–16` | 55 |
-| `—` | retired | 106 |
-| `:` | a heading's subtitle: `## Effects: the rounded clip` | - |
-
-The em dash is retired rather than allowed in `docs/` and banned in `src/`: `slop/no-em-dash`
-already rejects it in a comment, so keeping it in prose would make the same author punctuate the
-same sentence differently depending on the file. `README.zh-CN.md` follows Chinese punctuation
-(`——`, `、`) and is not covered by this row.
-
-Spelling is British throughout - `colour`, `behaviour`, `centre`, `cancelled`, `normalise` - which
-is what the tree already used; `color` only ever appears inside a code identifier such as
-`color-scheme`. Scale factors are written `1.25x`, not `1.25×`; `×` stays for multiplication and
+Spelling is British throughout - what the tree already used - and `tools/check-prose.mjs` holds the
+word list; `color` only ever appears inside a code identifier such as `color-scheme`. Scale factors
+are written `1.25x`, not `1.25×`; `×` stays for multiplication and dimensions (`440 × 1.333333`,
+`550×524`, `4.0×4.0`).
 dimensions (`440 × 1.333333`, `550×524`, `4.0×4.0`).
 
 **Voice.** `we` is the maintainers, and it is the default for a decision or a measurement: *we hold
@@ -731,12 +704,9 @@ claim and its evidence got fused into one sentence and became hard to check.
 semicolons. Private members are `_method` and `_field`, which is what the GJS tree around this
 extension does: 77 `_method` declarations, and not one `#field`. Lines aim at 100 characters, and
 an `import` or a call chain may run past it - a width forced there would be won back by an alias
-nobody wants to read. Formatting is not machine-checked here on purpose, but five lexical rules
-are, in `check-style.sh`: a `docs/` pointer, `@param {type}`, a hand-written `.disconnect(`, a
-comment naming a rule id, and a comment naming a checker. Those five are names, not prose - a grep
-for how a comment reads would only teach the tree to write around it. A sixth grep in that script
-belongs to a different rule: the platform-boundary checker may not name a GI namespace itself, so
-every judgement about a specifier stays in `tools/importRules.mjs`.
+nobody wants to read. Formatting is not machine-checked here on purpose, and the lexical rules that
+are belong to `check-style.sh`: they match names, never style, because a grep for how a comment
+reads would only teach the tree to write around it.
 
 ## Code conventions (代码约定)
 

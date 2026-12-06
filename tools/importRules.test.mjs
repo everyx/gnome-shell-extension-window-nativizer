@@ -20,8 +20,9 @@ test('business code may not name Meta or Shell, in any import form', () => {
 });
 
 test('prefs may not reach the shell side, by module or by directory', () => {
-    for (const specifier of ['gi://Meta', '../platform/display.js', '../effects/clipEffect.js',
-        '../lib/manager.js', '../lib/inspector.js']) {
+    for (const specifier of ['gi://Meta', 'gi://St', 'gi://Clutter', '../platform/display.js',
+        '../effects/clipEffect.js', '../lib/manager.js', '../lib/inspector.js',
+        'resource:///org/gnome/shell/ui/main.js']) {
         assert.match(prefsViolation(specifier), /prefs must not/, specifier);
     }
     assert.equal(prefsViolation('gi://Gtk'), null);
