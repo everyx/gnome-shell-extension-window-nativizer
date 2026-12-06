@@ -1,3 +1,4 @@
+<!-- audience: developer -->
 # Decisions
 
 The decisions the rest of `docs/` argues from, one row each. A row is a pointer, not the record: the

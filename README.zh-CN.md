@@ -1,3 +1,4 @@
+<!-- audience: user -->
 <div align="center">
 
 <img src="assets/logo.svg" alt="Window Nativizer 图标" width="128">
@@ -49,8 +50,6 @@
 
 某个窗口看着不对时，打开扩展设置，在**误判修正**里点**选取窗口…**：一次修正只需说清这类窗口是哪个轴判错了，把它反过来即可。修正按窗口种类保存（应用 + Wayland 或 XWayland、窗口类型、尺寸、阴影边距）。
 
-完整的模型见 [rule-model.md](docs/rule-model.md)，推理过程见 [decoration-boundaries.md](docs/decoration-boundaries.md) 的 § Known boundaries。
-
 ## 显示与渲染
 
 确定会损失的地方，不设为默认；只是可能损失的，装饰照旧保留。两个开关都在**扩展设置 › 显示与渲染**，默认关闭。
@@ -99,10 +98,7 @@ gnome-extensions enable window-nativizer@everyx.github.io
 
 ## 文档
 
-- [装饰窗口是怎么画出来的](docs/decoration-painting.md)：一个窗口是怎么画出来的，代价有多大
-- [像素级精度与对齐](docs/decoration-alignment.md)：libadwaita 的曲线，逐像素实测
-- [规则系统](docs/rule-model.md)：进程探针、窗口类型、优先级
-- [开发与测试](docs/development.md)：嵌套 Shell、测试套件、翻译
+扩展是怎么构建、测试和渲染的，见[开发者文档](docs/development.md)。它是写给改代码的人看的，不是给用户看的。
 
 ## 开源协议与致谢
 

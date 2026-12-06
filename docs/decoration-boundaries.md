@@ -1,3 +1,4 @@
+<!-- audience: developer -->
 # Known boundaries, and which style applies
 
 The cases this model cannot read or classify, and the style a window state selects from them.
@@ -86,8 +87,9 @@ the reading being one-sided; the last is simply not verified yet.
 - **Extents of all zeros read as a bare window.** Mutter sets `has_custom_frame_extents`
   for the property alone, zeros included (GTK4 writes `0,0,0,0` whenever the surface has
   a client shadow but no extents to declare, e.g. while maximized), and our margin is
-  then 0x0. On XWayland that lands in the bare case where we decline to paint, so such a
-  window keeps our corners and gets no shadow at all.
+  then 0x0. On XWayland that lands in the bare case, where the buffer's alpha decides the
+  three outcomes: an opaque RGB buffer leaves Mutter's own shadow in place (our corners, no
+  shadow of ours), an RGBA buffer takes ours, and an unreadable one declines both axes.
 - **A client whose own corners are larger than ours** keeps a sliver of its shadow
   just inside our arc, where clearing cannot reach: erasing it would need its measured
   corner radius, which we do not have.
@@ -157,9 +159,11 @@ libadwaita paints around a decorated window - plus, since a style change is not 
 change, whether that change animates and whether the window is drawing the tiled ring. The style
 resolver in `src/lib/style.js` is what returns it and `tools/gen-style.mjs` is where its fields come from. Fullscreen and maximized windows get neither outline nor
 shadows - they are flush with the screen edge, where a shadow would be a line on it.
-Tiled windows drop the outline and rounded corners (radius 0); the 1px tiled ring is still
-drawn on every edge, so the client's own ring is cleared for ours to replace. A tile match only
-drops the shadow decision, never the ring we draw.
+Tiled windows drop the outline and rounded corners (radius 0); while anything of ours is drawn
+there - the clip that carries the outline, the shadow, or the band - the 1px tiled ring is drawn on
+every edge, so the client's own ring is cleared for ours to replace. A tile match only drops the
+shadow decision, never the ring we draw; a rule that reverses the corners (and a tile match that
+takes the shadow) can leave nothing to draw, and then the client's ring is left alone.
 High contrast - upstream's `@media (prefers-contrast: more)` - replaces the shadow set
 and deepens the outline from 7% to 30%.
 Flat ringless windows (`hasRing=false`, `ring.clear=false`, such as WeChat) apply a device-derived safe inward inset (`flatSafeInsets`: `ceil(scale)` device px for the 1px client border plus one spare device px on fractional scales, exactly `FLAT_SAFE_INSET` at integer scales) to excise client-drawn rectangular borders outside the clip body. With the client's rigid rectangular stroke excised, the window receives the native Adwaita inner white outline and box shadow across its entire perimeter, eliminating double-line stroke artifacts, corner seam gaps, and cut-point white fringes.

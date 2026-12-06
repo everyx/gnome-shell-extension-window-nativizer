@@ -1,3 +1,4 @@
+<!-- audience: developer -->
 # The Shell / Mutter API surface we depend on
 
 Audited against the newest patch release of both GNOME lines this extension supports, 50 and 51, with
@@ -186,6 +187,15 @@ defect that fires on a normal path has to be dealt with here rather than worked 
 - **`libmutter-WARNING **: ...: Tried to ping window ... with a bad serial! Not allowed.`**,
   from Mutter when pinging a client window that has unmapped or severed its Wayland connection during stress
   tests. Counted and reported.
+
+- **`gsignal.c:<n>: instance '0x...' has no handler with id '<n>'`**, from the shell's own
+  double-disconnect during teardown. The session can produce one of these: it has one seat, a seat
+  holds one `MetaWaylandTextInput`, and a text input holds one pending cursor id. The audit counts
+  them and allows a ceiling of one.
+
+- **The headless container's missing desktop services**: no logind, colord, accountsservice or
+  gnome-settings-daemon. The shell says so at startup and none of it is this extension's; the
+  audit matches the exact signatures and counts them.
 
 ## A diagnostic line that describes a transient
 

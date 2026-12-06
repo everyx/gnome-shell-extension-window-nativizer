@@ -1,3 +1,4 @@
+<!-- audience: developer -->
 # The resize band
 
 How a decorated window's edge becomes draggable outside the handle its client draws, and what that
@@ -117,8 +118,9 @@ narrowest of the two, and not as the average of a two-sided total: a
 uses (the margin over `buffer_rect - frame_rect`), not a second path; only the per-axis
 aggregation differs (the band takes the narrowest side, the shadow axis the
 widest, because the two ask different questions).
-Below the minimum, at least 24px per side (twice the 12px band) - the bound that keeps the ring
-itself placeable, see below - and a 1×1 helper is not a window.
+Below the minimum, at least 24 px on each axis (twice the 12px band; the frame's width and
+height, not a per-side margin) - the bound that keeps the ring itself placeable, see below - and a
+1×1 helper is not a window.
 
 **What it costs.** Measured by reversing the resize axis against the heuristic on the same window
 in a nested session

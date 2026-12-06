@@ -6,8 +6,8 @@
 # broke it the commit that fixes it - and the rendering is one of those: a shadow or a clip change that
 # misses libadwaita by a level is exactly the kind of thing the unit tests cannot see.
 #
-# The whole-tree checks - ego-lint, and packing the extension the way a user receives it - belong to
-# the push instead: see pre-push. Each check has one hook, and this one does not repeat that one's.
+# The whole-tree checks - ego-lint, and packing the extension the way a user receives it - run in CI;
+# there is no pre-push hook. Each check has one place it runs, and this hook does not repeat CI's.
 #
 # A commit that only writes documentation or assets cannot break any of them, so it runs none: on
 # this repo the chain is 34s, and paying that every time a comment or the README moves is how a hook
@@ -20,11 +20,12 @@ set -e
 
 . "$(dirname "$0")/run-checks"
 
-# Documentation is inert for the checks that read code, but not for the one that reads documents.
-# `check:docs` is the only thing that notices a document naming a path or a script that is gone, and
-# a commit that changes nothing but prose is exactly when that rot arrives. It runs before the
-# short-circuit below, in about 50ms.
+# Documentation is inert for the checks that read code, but not for the two that read documents.
+# `check:docs` notices a document naming a path, link or script that is gone; `check-prose` holds
+# the lexical house rules. A commit that changes nothing but prose is exactly when that rot arrives,
+# so both run before the short-circuit below, in about 100ms.
 pnpm run --silent check:docs
+node tools/check-prose.mjs
 
 if git diff --cached --name-only | inert_paths_only; then
     echo "pre-commit: documentation and assets only, nothing to check"

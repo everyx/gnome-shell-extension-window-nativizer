@@ -20,6 +20,10 @@ if grep -n "gi://" tools/check-platform-boundary.mjs | grep -v '^\s*[0-9]*:\s*\*
 fi
 node tools/check-docs.mjs
 
+# The documents' own lexical rules: one aside marker, numeric ranges only, British spelling. The
+# source-side half is eslint (`slop/no-em-dash`) and the five greps below; prose had no reader at all.
+node tools/check-prose.mjs
+
 # One signal rule that is a grep: every signal the extension connects is torn down through
 # src/lib/subscriptions.js, which holds the [object, id] pair that makes teardown possible. A
 # hand-written disconnect is the shape that module replaced - connect-only sites (a widget's own
@@ -28,6 +32,16 @@ if grep -rn '\.disconnect(' src --include='*.js' \
         | grep -v 'src/lib/subscriptions.js' \
         | grep -vE '\.disconnect(All|Object)\('; then
     echo "[check-style] A signal is disconnected by hand: connect and tear down through lib/subscriptions.js." >&2
+    exit 1
+fi
+
+# One rule that is a grep and has no other reader: outside the picker, the only actor that takes
+# input is the resize band's strips. A new `reactive: true` is a new thing swallowing clicks, and
+# `docs/decisions.md` D15 says it may not exist.
+if grep -rn 'reactive: *true' src --include='*.js' \
+        | grep -v 'src/lib/resizeBandActor.js' \
+        | grep -v 'src/lib/inspector.js'; then
+    echo "[check-style] An actor other than the band's strips takes input: say why in decisions.md first." >&2
     exit 1
 fi
 

@@ -1,3 +1,4 @@
+<!-- audience: developer -->
 # Architecture
 
 One extension process that owns the windows, one preferences process that has none,
@@ -12,6 +13,7 @@ tested without a session; the processes only gather inputs and apply results.
 | `lib/appInfo.js` | application identity helpers (`wmClass`, sandboxed/GTK app id, sibling lookup) |
 | `lib/clipTarget.js` | clip target resolution: surface container vs window actor, skipping foreign widgets, geometry validation |
 | `lib/cornerProbe.js` | async corner-alpha probe, `kindKey` cache, and map-transition wait for ambiguous windows |
+| `lib/cornerReading.js` | what a corner sample means and which windows need one (`isClipSafe`, `needsCornerAlphaProbe`, `cornerProbeKey`; pure) |
 | `lib/detector.js` | decoration eligibility and per-axis baseline + rule + policy decisions (pure) |
 | `lib/diagnosticInvariants.js` | edge-triggered per-episode diagnostic latches and formatting helpers |
 | `lib/frame.js` | body-inside-actor geometry and `flatSafeInsets` (pure) |
@@ -36,6 +38,7 @@ tested without a session; the processes only gather inputs and apply results.
 | `lib/snap.js` | physical grid snapping, `clipFrameFor`, and 8-slice layout math (pure) |
 | `lib/style.js` | window state → decoration style parameters (pure) |
 | `lib/subscriptions.js` | signal subscription bag with tracked disconnect on teardown |
+| `lib/targetRebuild.js` | cycling an offscreen's `enabled` to free the density it was allocated at |
 | `lib/window.js` | `Meta.Window` snapshot reads, identity resolution, monitor scale, `reconcileOutcome` |
 | `lib/windowDecoration.js` | single-window decoration lifecycle: tri-axis actors, phased teardown, `diagnosticsView` |
 | `lib/windowTracking.js` | per-window signal coalescing, burst debounce, and first-frame gate |
@@ -78,11 +81,13 @@ tested without a session; the processes only gather inputs and apply results.
 ## Directory contracts
 
 What each directory may depend on. `tools/check-platform-boundary.mjs` enforces these and
-nothing else: `prefs/` may not import `gi://Meta`, `gi://Shell`, `../platform/`, `../effects/`, the
+nothing else: `prefs/` may not import `gi://Meta`, `gi://Shell`, `gi://St`, `gi://Clutter`, a
+`resource:///org/gnome/shell` module, `../platform/`, `../effects/`, the
 manager or the inspector; `lib/` and `effects/` may not import `gi://Meta` or `gi://Shell`, touch
 `global.display`, `global.stage`, `global.workspace_manager`, `globalThis.global` or `imports.gi`, or
 call the `win.*` window members it lists; a version-dependent member from `tools/shell-api.json`
-must be owned by `platform/` or guarded by a call-site probe; and `platform/` may not import
+must be owned by `platform/` or guarded by a probe in the same file (one guarded call excuses the
+others); and `platform/` may not import
 anything under `lib/` except `mutterRules.generated.js`, nor anything under `effects/`. The rest is
 convention.
 
@@ -244,104 +249,15 @@ window actor's visibility so a minimized window leaves no strip behind, and it i
 the close animation - a band that outlived its window would go on taking clicks. See
 `resize-band.md` for why it exists and what it costs.
 
-## Effects: the rounded clip
+## Effects
 
-**Clip the body, not the actor.** A CSD actor is the body plus the shadow ring the client
-painted, so the effect stores that ring as per-side insets and computes the body at paint time
-from the actor's live size, removing only the four corner caps that lie inside the body's square
-bounds. Reading the geometry in the paint that uses it - after Clutter has sized the offscreen -
-is what lets a resize never show a geometry the actor has already left; the effect's own
-decisions may stay debounced. A degenerate actor (no width or height) skips the pass, because
-the shadow comes from the same actor and there is no visible body to leave square. A degenerate
-*body*, though - insets that outrun the actor for the frame a resize passes through - does not:
-the body falls back to the whole actor, so window content is never dropped. The client-painted
-ring is kept unless the ring we draw is ours.
-
-The corner is a distance field; the anti-alias ramp is confined strictly to the corner arcs and
-the straight edge is cut hard, with the model and the measurements in `decoration-alignment.md`. A 1px inner outline is drawn half a physical
-pixel inside the body, and a zero alpha disables it - which is how overview suppresses it. For flat ringless windows (such as WeChat) that paint client-side rectangular borders right up to the actor boundary, a device-derived safe inward inset (`flatSafeInsets`, 1px at integer scales) excises the client-drawn rectangular border outside the body, allowing the native Adwaita inner outline and box shadow to decorate the entire perimeter consistently without double lines or corner seam artifacts.
-
-Clutter enlarges the offscreen and offsets the actor by fixed amounts, derived from Mutter's
-`_clutter_actor_box_enlarge_for_effects` (`vendor/mutter/clutter-actor-box.c`) rather than typed
-by hand. The clip body is snapped to the physical grid with the same rule the shadow cutlines
-use, so the two stay in phase across fractional scales. The clip's cut and the shadow's cutout are the same body edge, and this extension owns both, so a gap between them is a defect rather than a rounding artefact. The edge is derived twice - here per paint, in the shadow actor per relayout - but both go through `clipFrameFor` in `lib/snap.js`, which requires the phase of the frame it derives. The clip targets the Wayland surface container (see `lib/clipTarget.js`), whose own transform carries the buffer's subpixel phase, so its local frame is phase-free; the shadow actor passes zero and carries the same phase as its translation. That keeps the phase out of the offscreen FBO's box rounding, where clipping the window actor used to leave the hard straight-edge cut a device px inside the frame at 1.25x. The target and its phase strategy are one report (`resolveClipTarget`, `lib/clipTarget.js`); its window-actor fallback folds the phase back into the clip's geometry, where the FBO's box rounding can still part the two cuts. `decoration-alignment.md` owns the model, that residual limitation and the measurements, plus § Five rules this work generalised. Under fractional scaling, the fragment
-shader pushes texture sampling coordinates inward along the boundary normal
-(`max(0.0, d + inset)`), preventing hardware bilinear filtering from
-sampling external stroke bleed on both straight edges and corner arcs.
-
-Upload cost: the effect deduplicates its decisions and repaints only on change, and the paint
-guards its uniform uploads with dirty checks, so a static repaint uploads nothing and a resize
-changes only the pipeline state that actually moved.
-
-In overview the clip is suspended and the corner comes from an A_8 mask on Mutter's shaped
-texture: every Wayland window takes the mask, while XWayland, a window whose corners another
-surface paints, and the fallback cases are the admitted squares, all in `decoration-overview.md`.
-During a window's close transition, Clutter property bindings keep the shadow actor in step with
-the window actor until it is destroyed.
-
-## Effects: shadow baking and slicing
-
-Why eight slices describe a shadow, and why the middle stays empty, is the model in
-`decoration-painting.md`. One baked texture per style is shared by every window of that style, and
-the bake runs the GLSL generated from GTK4's `gskgpuboxshadow.glsl`, so it stays the upstream
-shadow rather than a second rendering.
-
-The canonical bake window is a square with a straight middle that exceeds the blur reach, so a
-strip from the middle is a settled profile. The baked pad is the farthest Gaussian reach over
-every shadow set (`3σ` plus the spread) plus the Cogl offscreen offset - derived, not typed. The
-corner slice is made to reach into the straight edge beyond the geometric arc so that its cutline
-sits where the Gaussian decay has fully settled to the 1D edge profile; that matches Mutter's own
-`inner_border = shape_border + spread` (`meta-shadow-factory.c`) and guarantees $C^0$ continuity
-across the corner and edge slices. A window smaller than the two corners crops the slices
-instead, keeping the 1:1 mapping (`decoration-painting.md` has the reasoning). All sizes are
-logical px.
-
-The bake quad's extra size and top/left offset come from the same Cogl padding Mutter uses. Only
-the per-axis total is an upstream literal; the top/left split is derived from it for an
-integer-aligned box, so the split holds only there while the total always does. The runtime
-geometry and the clip import that one generated source, and the generators read it at generation
-time to bake the shader and style constants, instead of each writing the numbers by hand.
-
-Pipelines are cached by a style key that joins every layer's parameters - including its colour,
-so a light and a dark bake are different textures. Each window gets its own pipeline sharing the
-baked texture, so a cross-fade can animate per-window opacity without re-baking; scaling the
-pipeline alpha is enough because the pipeline colour stays opaque white under Cogl's
-premultiplied blend. A bake that fails to allocate is not cached, so the next paint retries; the
-cache is sealed on disable and re-armed for a new session.
-
-The bake allocates a texture and an offscreen, compiles the generated shader as a fragment-stage
-tail (the same non-replacing form the shell's own GLSL effect uses), clears to transparent - the
-driver texture is not zeroed, and the hollow mask skips interior writes, so uncleared pixels
-would show through the rounded corners - draws and flushes, then wraps the texture in a drawing
-pipeline. The GJS uniform setter is probed once per session for the two signatures it ships.
-
-## Effects: the shadow actor
-
-One shadow actor per drawn shadow, a sibling below the window actor in the window group. Clutter
-bindings carry the map/close/minimize animations and a bind constraint keeps its padded size on the
-window; its position is derived from the window's transform (position, scale, pivot) so the cutout
-lands on the window's visual box at any scale, rather than a layout offset that ignores the actor's
-own scale. The sync is signal-driven and runs no JS per frame.
-
-The shadow is cast by the body, not the actor: the ring between buffer and frame is stored per
-side (null meaning the whole actor), and the cast rect is computed from the actor's live size on
-every paint, so it tracks a resize frame by frame. The slice destination boxes are snapped to the
-physical grid, guaranteeing that adjacent cutlines share identical physical grid lines under
-fractional scaling with no gap or overlap; the layout reuses pre-allocated boxes per physical
-scale, so the hot path allocates nothing.
-
-On paint the actor draws its eight textured rectangles and sets the pipeline opacity, modulating
-the style-transition weights and culling early at zero alpha for no overdraw, so close/minimize
-animations fade the shadow with no per-frame timers. The baked style changes only on a decision:
-the style key ignores window size, so a resize never re-bakes and the actor is not rebuilt.
-
-A style change cross-fades (the transition and why nothing resizes are the model in
-`decoration-boundaries.md` § How a style change is drawn). The fade advances from the paint pass, not
-from a timer: progress is a cubic-bezier curve solved over monotonic time, and a blend still
-running asks for the next frame from inside the paint, so its duration is real time at whatever
-rate the display runs. A mid-fade arrival keeps whichever side is more visible as outgoing and
-carries its weight, so a burst of focus changes reads as one continuous motion rather than a pop.
-The transition parameters come from libadwaita's `$backdrop_transition` (`200ms ease-out`).
+The clip, the shadow bake and the shadow actor are one subject each, and each is written down where
+its decisions live: [decoration-mechanics.md](decoration-mechanics.md) for the clip's body and the
+ring takeover, [decoration-painting.md](decoration-painting.md) for the eight-slice bake, the cast
+and the actor that draws it, and [decoration-alignment.md](decoration-alignment.md) for the
+device-grid alignment and its measurements. What the map needs from them is one invariant: both
+cuts derive from `clipFrameFor` with the phase of the frame they derive, so a gap between them is a
+defect rather than a rounding artefact.
 
 ## Preferences
 

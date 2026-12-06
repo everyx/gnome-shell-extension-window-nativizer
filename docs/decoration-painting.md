@@ -1,3 +1,4 @@
+<!-- audience: developer -->
 # What a decorated window is painted with
 
 What the clip and the shadow are made of, what they cost per window, and how their two cuts stay
@@ -10,7 +11,7 @@ session:
 
 | Part | Where | Size |
 |---|---|---|
-| clip | `clipEffect.js`, on the window actor (surface child on XWayland) | window size + 3px, ~8.3 MB at 1920x1080 (also paints inner outline) |
+| clip | `clipEffect.js`, on the surface container; the window actor (or the X11 surface child on XWayland) when it cannot be resolved | window size + 3px, ~8.3 MB at 1920x1080 (also paints inner outline) |
 | shadow | `shadowTexture.js`, baked once per style | 145x145, ~82 KB, shared by every window (pure Gaussian diffuse shadow) |
 
 The corner-clipping pass is skipped when there is nothing to round (radius 0 and no outline);
@@ -237,8 +238,8 @@ from. So each field has an owner, and only three owners survive a gap. The exten
 (`_journal`, the injected effect classes) and the window's (`_win`, the overview child) were never in
 question. The interesting line is between *pass* state, which the next `apply()` rewrites by
 construction, and *episode* state, which is what a hold or a latch reads back - the settle's reference
-points, the ring hold's buffer witness, the two diagnostic latches - and that is what `undecorate()`
-clears, field by field. Two fields are deliberately kept across a gap: `_scale`, because an unread
+points and the ring hold's buffer witness - and that is what `undecorate()` clears, field by field;
+the diagnostic latches live on the effects, so they go with the actor that owns them. Two fields are deliberately kept across a gap: `_scale`, because an unread
 scale is *unknown* rather than 1.0 and a rebuilt decoration must not read it as "no scaling", and
 `_initialFrameSize`, because the visual floor judges the size the window was first decided at and
 latching it again would move the floor under a drag. The spec
