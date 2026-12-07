@@ -5,14 +5,11 @@ import {journal} from '../platform/journal.js';
 import {readActorCornerAlpha} from '../platform/cornerAlpha.js';
 import {defaultProbeCachePath, loadProbeCache, saveProbeCache} from '../platform/probeCache.js';
 import {ReadLifecycle} from '../platform/readLifecycle.js';
+import {sameSize} from '../platform/rect.js';
 
 const RETRY_DELAYS_MS = [100, 200, 350, 600];
 const TRANSITION_FALLBACK_MS = 400;
 const SAVE_DEBOUNCE_MS = 500;
-
-function sameDimensions(a, b) {
-    return Boolean(a && b && a.width === b.width && a.height === b.height);
-}
 
 function isActorSettled(actor) {
     if (!actor)
@@ -64,7 +61,7 @@ export class CornerProbe {
         if (!win || !frameRect)
             return null;
         const cached = this._winCache.get(win);
-        if (cached && sameDimensions(cached, frameRect))
+        if (cached && sameSize(cached, frameRect))
             return cached.value;
         if (kindKey && this._kindCache.has(kindKey))
             return true;
@@ -80,7 +77,7 @@ export class CornerProbe {
 
         const size = {width: frameRect.width, height: frameRect.height};
         const cached = this._winCache.get(win);
-        if (cached && sameDimensions(cached, size))
+        if (cached && sameSize(cached, size))
             return;
         if (cached)
             this._winCache.delete(win);
@@ -89,13 +86,13 @@ export class CornerProbe {
             return;
 
         const active = this._reads.pending(win);
-        if (active && sameDimensions(active, size))
+        if (active && sameSize(active, size))
             return;
         if (active)
             this._reads.drop(win);
 
         const wait = this._pendingWaits.get(win);
-        if (wait && sameDimensions(wait, size))
+        if (wait && sameSize(wait, size))
             return;
         if (wait)
             this._clearWait(win);

@@ -1,6 +1,7 @@
 // Per-actor pointer cursors on GNOME 50+, where Clutter gained Actor.set_cursor_type.
 
 import {PREFIX} from './journal.js';
+import {safeRead} from './read.js';
 
 /** Resize directions plus the picker crosshair, in band terms rather than Clutter enum names. */
 export const CursorShape = Object.freeze({
@@ -29,17 +30,13 @@ const ENUM_MEMBER = Object.freeze({
     [CursorShape.NORTH_WEST]: 'NW_RESIZE',
 });
 
-function clutterNamespace() {
-    try {
-        return globalThis.imports?.gi?.Clutter ?? null;
-    } catch {
-        // Absent outside a live GJS GI session.
-        return null;
-    }
+/** Absent outside a live GJS GI session, where reading `imports` throws. */
+function clutterCursorTypes() {
+    return safeRead(() => globalThis.imports?.gi?.Clutter?.CursorType ?? null, null);
 }
 
 /** An unknown shape throws, an absent Clutter enum returns null: the two failures stay apart. */
-export function cursorTypeFor(shape, types = clutterNamespace()?.CursorType ?? null) {
+export function cursorTypeFor(shape, types = clutterCursorTypes()) {
     const member = ENUM_MEMBER[shape];
     if (!member)
         throw new Error(`${PREFIX} unknown cursor shape: ${shape}`);

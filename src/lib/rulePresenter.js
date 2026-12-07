@@ -15,10 +15,6 @@ export function _(msgid) {
     return Gettext.dgettext(DOMAIN, msgid);
 }
 
-export function ngettext(msgid, msgidPlural, n) {
-    return Gettext.dngettext(DOMAIN, msgid, msgidPlural, n);
-}
-
 /** `String.prototype.format` when present, else a regex `%s` substitution. */
 export function formatString(template, ...args) {
     if (typeof template.format === 'function')

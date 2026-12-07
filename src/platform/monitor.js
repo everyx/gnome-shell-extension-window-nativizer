@@ -101,10 +101,6 @@ function resolveWindowMonitorScale(win) {
     return monitorScaleAt(index);
 }
 
-export function getAllMonitorScales() {
-    return readMonitorList()?.map(entry => entry.scale).filter(scale => scale > 0) ?? null;
-}
-
 function resolveWindowScaleCandidates(win) {
     const buffer = getWindowBufferRect(win);
     if (!buffer || !(buffer.width > 0) || !(buffer.height > 0))
