@@ -96,6 +96,8 @@ export const ShadowActor = GObject.registerClass({
             this.translation_x = nextX;
         if (this.translation_y !== nextY)
             this.translation_y = nextY;
+        // A resize sets none of the properties above, so nothing else marks this actor dirty.
+        this.queue_redraw();
     }
 
     /** Re-syncs the translation on a flip, so the change is not deferred to the next move. */
