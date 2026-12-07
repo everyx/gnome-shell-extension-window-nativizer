@@ -4,8 +4,6 @@
  */
 
 import {
-    bandBoxes,
-    bandParams,
     bandParamsInto,
     computeResizeBands,
     computeResizeBandsInto,
@@ -755,9 +753,12 @@ describe('decideResizeBand', () => {
     });
 });
 
-describe('bandBoxes', () => {
+describe('the allocate mapping and the ring', () => {
     const zero = {left: 0, top: 0, right: 0, bottom: 0};
     const containerBox = (x1, y1, x2, y2) => ({x1, y1, x2, y2});
+    // The actor keeps one scratch record and writes into it; a caller outside the frame path allocates.
+    const paramsOf = (container, insets, bounds, scale) =>
+        bandParamsInto({frame: null, bounds: null, scale: 1}, container, insets, bounds, scale);
 
     it('writes the mapping into the caller record and reuses its frame and bounds objects', () => {
         const out = {frame: null, bounds: null, scale: 1};
@@ -780,7 +781,7 @@ describe('bandBoxes', () => {
 
     it('maps a live container allocation onto the ring\'s frame', () => {
         const insets = {left: 10, top: 20, right: 30, bottom: 40};
-        const params = bandParams(containerBox(0, 0, 400, 300), insets, null, 1);
+        const params = paramsOf(containerBox(0, 0, 400, 300), insets, null, 1);
         // The container is the window actor grown by RESIZE_BAND per side, so the body
         // starts RESIZE_BAND + the declared inset in from the container origin.
         expect(params.frame).toEqual({
@@ -794,7 +795,8 @@ describe('bandBoxes', () => {
     });
 
     it('places the four strips around the mapped frame', () => {
-        const {params, boxes} = bandBoxes(containerBox(0, 0, 400, 300), zero, null, 1);
+        const params = paramsOf(containerBox(0, 0, 400, 300), zero, null, 1);
+        const boxes = computeResizeBands(params);
         expect(boxes.top).toEqual({
             x: params.frame.x - RESIZE_BAND, y: params.frame.y - RESIZE_BAND,
             width: params.frame.width + 2 * RESIZE_BAND, height: RESIZE_BAND,
@@ -814,13 +816,14 @@ describe('bandBoxes', () => {
     });
 
     it('translates monitor bounds from stage into container coordinates', () => {
-        const params = bandParams(containerBox(100, 50, 500, 350), zero, rect(120, 60, 200, 200), 1);
+        const params = paramsOf(containerBox(100, 50, 500, 350), zero, rect(120, 60, 200, 200), 1);
         expect(params.bounds).toEqual({x: 20, y: 10, width: 200, height: 200});
     });
 
     it('leaves a constrained axis without a strip, the 0x0 the actor writes', () => {
-        const {boxes} = bandBoxes(containerBox(0, 0, 400, 300), zero, null, 1,
-            {top: true, bottom: true, left: false, right: false});
+        const params = paramsOf(containerBox(0, 0, 400, 300), zero, null, 1);
+        const boxes = computeResizeBands({...params,
+            constrainedEdges: {top: true, bottom: true, left: false, right: false}});
         expect(boxes.top).toBeNull();
         expect(boxes.bottom).toBeNull();
         expect(boxes.left).not.toBeNull();

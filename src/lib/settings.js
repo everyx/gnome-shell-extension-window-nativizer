@@ -37,17 +37,6 @@ export function getWindowRules(settings) {
         Object.entries(readEntries(settings)).map(([key, entry]) => [key, entry.state]));
 }
 
-export function getRuleTitles(settings) {
-    return Object.fromEntries(
-        Object.entries(readEntries(settings))
-            .filter(([, entry]) => entry.title)
-            .map(([key, entry]) => [key, entry.title]));
-}
-
-export function setWindowRules(settings, rules) {
-    writeEntries(settings, mergeEntries(readEntries(settings), {rules}));
-}
-
 export function setWindowRule(settings, key, state, title = '') {
     const entries = readEntries(settings);
     const nextEntries = {...entries};
@@ -60,24 +49,6 @@ export function setWindowRule(settings, key, state, title = '') {
 
 export function setAllRuleEntries(settings, entries) {
     writeEntries(settings, entries);
-}
-
-
-/** Read-modify-write over the one key; a rule write keeps the titles of surviving keys. */
-function mergeEntries(entries, {rules = null}) {
-    const merged = {};
-    const keys = new Set([...Object.keys(entries), ...Object.keys(rules ?? {})]);
-    for (const key of keys) {
-        const stored = entries[key];
-        const state = rules ? rules[key] ?? '' : stored?.state ?? '';
-        const title = stored?.title ?? '';
-
-        if (!state)
-            continue;
-
-        merged[key] = {state, title};
-    }
-    return merged;
 }
 
 // Coalesce writes: each write notifies Shell and re-evaluates every window.

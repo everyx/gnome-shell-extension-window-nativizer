@@ -1,5 +1,7 @@
 /** Compositor resize-grab helpers, whose signatures changed across GNOME 50 and 51. */
 
+import {safeRead} from './read.js';
+
 function resolveBackend() {
     const stage = globalThis.global?.stage;
     return stage?.get_context?.()?.get_backend?.() ?? globalThis.global?.backend;
@@ -49,13 +51,9 @@ export function getMoveGrabOp(meta = metaNamespace()) {
     return meta?.GrabOp?.MOVING_UNCONSTRAINED ?? null;
 }
 
+/** Absent outside a live GJS GI session, where reading `imports` throws. */
 function metaNamespace() {
-    try {
-        return globalThis.imports?.gi?.Meta ?? null;
-    } catch {
-        // Absent outside a live GJS GI session.
-        return null;
-    }
+    return safeRead(() => globalThis.imports?.gi?.Meta ?? null, null);
 }
 
 export function getResizeGrabOp(direction, meta = metaNamespace()) {
