@@ -1,5 +1,3 @@
-// Adaptor over the platform window seam: safe reads, identity fallback, and the reading snapshot.
-
 import {WindowType, WindowClientType} from './mutterRules.generated.js';
 import {
     CLIENT_TYPE_TOKEN_WAYLAND,
@@ -17,7 +15,7 @@ import {safeRead, readWindowString} from '../platform/read.js';
 import {offscreenScaleCandidates} from './offscreenBox.js';
 
 
-/** First non-blank source wins; a whitespace-only XWayland class is no identity nor rule key. */
+/** First non-blank source wins; a whitespace-only value is no identity. */
 export function readDeclaredIdentity(win) {
     for (const read of [
         () => win?.get_wm_class?.(),
@@ -68,7 +66,7 @@ export function resolveWindowIdentity(win) {
     return identity;
 }
 
-/** Full snapshot, or null when the window is inaccessible; C-boundary throws are absorbed. */
+/** Full snapshot; null when the window is inaccessible. */
 export function readWindow(win, {classifier = null, cornerProbe = null} = {}) {
     if (!win)
         return null;
@@ -100,8 +98,6 @@ export function readWindow(win, {classifier = null, cornerProbe = null} = {}) {
         return false;
     }, false);
 
-    // Never behind an SSD frame, which would answer for its client; both protocols are asked, since
-    // a window can paint its own edges either way.
     let bufferAlpha = null;
     if (!hasSsd && !hasRing)
         bufferAlpha = safeRead(() => getWindowBufferAlpha(win), null);
@@ -118,7 +114,7 @@ export function readWindow(win, {classifier = null, cornerProbe = null} = {}) {
     const declaredWmClass = safeRead(() => readDeclaredIdentity(win), '');
     const wmClass = declaredWmClass || safeRead(() => resolveWindowIdentity(win), '');
 
-    // Null while read is pending or if classifier fails during teardown.
+    // Null while the read is pending or the classifier fails during teardown.
     const nativeLikeCorners = safeRead(() => {
         if (classifier && typeof classifier.adwaitaLook === 'function')
             return classifier.adwaitaLook(pid);

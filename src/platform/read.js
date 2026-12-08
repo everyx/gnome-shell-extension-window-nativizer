@@ -1,5 +1,3 @@
-/** Read helpers for calls that can throw mid-teardown; platform, because lib may not be imported. */
-
 /** Swallows the throw Mutter raises mid-teardown, so one dead window cannot abort a decision. */
 export function safeRead(getter, fallback) {
     try {

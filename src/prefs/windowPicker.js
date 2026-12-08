@@ -9,18 +9,15 @@ import {PickRefusal, pickVerdict} from '../lib/pickAnswer.js';
 import {readEntries, setWindowRule} from '../lib/settings.js';
 import {resolveRuleDisplay, showError} from './ruleUi.js';
 
-/** Thunks, not strings: this module loads before the process binds the gettext domain. */
 const PICK_REFUSALS = {
     [PickRefusal.UNIDENTIFIABLE]: () => _('No correction added: this window could not be identified'),
     [PickRefusal.NEVER_DECORATED]: () => neverDecorated(),
     // Written as an escape: the msgid keys a translation, so a literal dash would drop it.
     [PickRefusal.NO_SUGGESTION]: () =>
         _('No correction added: the extension did not answer \u2014 restart the session and pick again'),
-    // The one way a correction cannot act: the window is below the size both cuts need to fit.
     [PickRefusal.NO_EFFECT]: () => _('No correction added: this window is too small to decorate'),
 };
 
-/** A reason this build does not know is still a kind nothing acts on: the fallback says so. */
 function pickRefusalText(refusal) {
     return (PICK_REFUSALS[refusal] ?? neverDecorated)();
 }
@@ -71,7 +68,6 @@ function handlePickResult(ctx, onRulePicked, err, props) {
     if (!props || Object.keys(props).length === 0)
         return;
 
-    // One place decides what a pick is worth; only the words for each reason live here.
     const verdict = pickVerdict(props);
     if (verdict.refusal) {
         window.add_toast(new Adw.Toast({title: asMarkup(pickRefusalText(verdict.refusal))}));
@@ -82,7 +78,6 @@ function handlePickResult(ctx, onRulePicked, err, props) {
     const existingEntries = readEntries(settings);
     const isExisting = Object.prototype.hasOwnProperty.call(existingEntries, ruleKey);
 
-    // One write: the rule and the sample it came from are one entry.
     setWindowRule(settings, ruleKey, state,
         typeof props.windowTitle === 'string' ? props.windowTitle : '');
 
@@ -105,7 +100,6 @@ function handlePickResult(ctx, onRulePicked, err, props) {
         title: asMarkup(toastTitle),
     }));
 
-    // A rule outlives transient state, so a pick made mid-state says so.
     if (props.isMaximized === 'true' || props.isFullscreen === 'true' ||
         props.hasTileMatch === 'true') {
         window.add_toast(new Adw.Toast({

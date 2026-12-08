@@ -17,7 +17,7 @@ export const MIN_DECORABLE_SIZE = 2 * ADWAITA_STYLE.window.radius;
 
 const SHADOW_REACH = Math.max(...ADWAITA_STYLE.window.shadows.map(({blur, spread}) => blur + spread));
 
-/** Pill below 2.5× radius, shadow-dominated below 2× reach; read on the size first decided. */
+/** Pill below 2.5× radius, shadow-dominated below 2× reach. */
 export const VISUAL_MIN_DECORABLE_SIZE = Math.max(2.5 * ADWAITA_STYLE.window.radius, 2 * SHADOW_REACH);
 
 export function computeInsets(bufferWidth, bufferHeight, frameWidth, frameHeight) {
@@ -35,7 +35,6 @@ export function isDecoratableWindowType(windowType = WindowType.NORMAL) {
            windowType === WindowType.UTILITY;
 }
 
-/** The same question asked of a pick reply, whose fields are strings. */
 export function isDecoratableKind(properties) {
     return !!properties &&
         isDecoratableWindowType(Number(properties.window_type ?? WindowType.NORMAL));
@@ -51,15 +50,12 @@ export function checkDecorationEligibility({
     if (!isDecoratableWindowType(windowType))
         return {eligible: false, reason: `window-type=${windowType}`};
 
-    // libadwaita: maximized/fullscreen have square corners, no shadow.
     if (isMaximized || isFullscreen)
         return {eligible: false, reason: 'maximized/fullscreen'};
 
-    // Geometric floor on the frame as it is now: below 2*radius the arcs have met, so nothing fits.
     if (frameWidth < MIN_DECORABLE_SIZE || frameHeight < MIN_DECORABLE_SIZE)
         return {eligible: false, reason: `too-small(${frameWidth}x${frameHeight})`};
 
-    // The visual floor reads the size first decided, which no drag flips; 0, NaN, Infinity abstain.
     const initialSize = Number.isFinite(initialFrameWidth) && initialFrameWidth > 0 &&
         Number.isFinite(initialFrameHeight) && initialFrameHeight > 0
         ? {width: initialFrameWidth, height: initialFrameHeight} : null;
@@ -88,11 +84,6 @@ function bareX11ShadowOwner(bufferAlpha) {
 /** The kinds that carry their own chrome: dialogs and utility windows, never a normal window. */
 const UNVERIFIED_KINDS = [WindowType.DIALOG, WindowType.MODAL_DIALOG, WindowType.UTILITY];
 
-/**
- * A dialog or utility window with no declared extents that carries alpha: it may be painting its
- * own corners, and nothing can see whether it does - a format says nothing about pixels. The kind
- * is what keeps this off a normal window, the population the decoration exists for.
- */
 export function isUnverifiedDialog({
     hasSsd = false, windowType = WindowType.NORMAL, sideW = 0, sideH = 0, hasAlpha = false,
 } = {}) {
@@ -101,10 +92,6 @@ export function isUnverifiedDialog({
     return UNVERIFIED_KINDS.includes(windowType);
 }
 
-/**
- * Reason a ringless, non-SSD window must abstain until corner pixels prove it opaque, or null
- * when metadata already settles it. Shared with `CornerProbe` so both agree on which windows probe.
- */
 export function requiresCornerVerification({
     hasSsd = false,
     sideW = 0,
@@ -113,14 +100,13 @@ export function requiresCornerVerification({
     allowsResize = true,
     windowType = WindowType.NORMAL,
 } = {}) {
-    // An opaque buffer cannot hold a transparent corner, so there is nothing left to measure.
     if (bufferAlpha !== false &&
         (!allowsResize || isUnverifiedDialog({hasSsd, windowType, sideW, sideH, hasAlpha: bufferAlpha === true})))
         return 'pending-probe';
     return null;
 }
 
-/** Widest declared margin per axis, logical px; the alpha read answers two questions. */
+/** Widest declared margin per axis, logical px. */
 export function inferDecorationBaseline({
     isX11 = false,
     sideW, sideH,
@@ -138,7 +124,6 @@ export function inferDecorationBaseline({
     let reason = `no-csd(${insets})`;
 
     if (!hasSsd && isX11 && !(sideW > 0 || sideH > 0)) {
-        // Bare X11 only: a depth-24 client in a depth-32 SSD frame reports the frame's alpha.
         const owner = bareX11ShadowOwner(bufferAlpha);
         if (owner === 'mutter') {
             shadow = false;
@@ -146,7 +131,6 @@ export function inferDecorationBaseline({
         } else if (owner === 'ours') {
             reason = 'x11-rgba-shadow-ours';
         } else {
-            // Unknown: no shadow of ours, and no corners: the clip would cut an unrounded body.
             shadow = false;
             corners = false;
             reason = 'x11-shadow-unknown';
@@ -171,7 +155,6 @@ export function inferDecorationBaseline({
     return {shadow, corners, reason};
 }
 
-/** Shared with the picker's rule key so the two cannot disagree; totals when insets are absent. */
 export function clientDeclaredRing({
     hasSsd = false,
     insets = null,
@@ -191,7 +174,6 @@ export function isFractionalScale(scale) {
 export function shouldClipWindow({preferCrispText = false, scale = 1}) {
     if (!preferCrispText)
         return true;
-    // An unknown scale is its own state: clipping it blurs the text this setting protects, so skip.
     if (scale === null || scale === undefined)
         return false;
     return !isFractionalScale(scale);
@@ -217,7 +199,6 @@ export function declaredSides({insets, bufferWidth, bufferHeight, frameWidth, fr
     };
 }
 
-/** Independent of the decoration, so a resize-only rule is valid; reversal skips the GTK4 read. */
 export function decideResizeBand({
     reversed = false,
     allowsResize = true,
@@ -233,12 +214,10 @@ export function decideResizeBand({
     // Mutter's frame owns the handles; `win.decorated` is a policy flag and GJS has no frame check.
     if (hasSsd)
         return false;
-    // Below twice the band the ring is larger than the window: a 1x1 helper surface would take
-    // clicks twelve pixels out in every direction.
+    // Below twice the band the ring is larger than the window: a 1x1 helper would take clicks 12px out.
     if (!(frameWidth >= MIN_BAND_WINDOW) || !(frameHeight >= MIN_BAND_WINDOW))
         return false;
 
-    // Only GTK4 sizes its own handle; GTK3 margins are the theme's shadow, a bare window has none.
     const {narrowestSides} =
         declaredSides({insets, bufferWidth, bufferHeight, frameWidth, frameHeight});
     const hasNativeHandle = hasGtk4Client &&
@@ -286,11 +265,9 @@ export function evaluateWindowActions({
         initialFrameWidth, initialFrameHeight,
     });
 
-    // The shadow axis asks whether either side declares a ring, so it reads the widest margin.
     const {declaringSides} = declaredSides({insets, bufferWidth, bufferHeight, frameWidth, frameHeight});
     const {sideW, sideH} = declaringSides;
 
-    // A reading, not a capability: a rule reverses it on the axis it names; the gates below do not.
     const visuallyFloored = eligibility.reversible === true;
     const baseline = visuallyFloored
         ? {corners: false, shadow: false, reason: eligibility.reason}
@@ -298,7 +275,6 @@ export function evaluateWindowActions({
             isX11, sideW, sideH, hasSsd, bufferAlpha, nativeLikeCorners, clipSafe, allowsResize, windowType,
         });
 
-    // `clientDeclaredRing` stays a pure question; clearing the SSD ring is strategy, handled here.
     const clientOwnRing = clientDeclaredRing({hasSsd, insets, bufferWidth, bufferHeight, frameWidth, frameHeight});
 
     const rule = resolveRule(wmClass, rules, {
@@ -315,20 +291,17 @@ export function evaluateWindowActions({
 
     const corners = resolveAxisValue(rule, RuleAxis.CORNERS, baseline.corners);
 
-    // Clip needs something to draw; radius 0 + no outline would be a wasted offscreen pass.
     const clip = corners && shouldClipWindow({preferCrispText, scale: monitorScale}) &&
         (style.radius > 0 || Boolean(style.outline));
 
     const ssdRing = hasSsd && (sideW > 0 || sideH > 0);
     const ownRing = clientOwnRing || ssdRing;
 
-    // Takeover first: the ring was painted for the corners we replace, so the shadow is ours.
     let shadow = baseline.shadow;
     if (clip && ownRing)
         shadow = true;
     shadow = resolveAxisValue(rule, RuleAxis.SHADOW, shadow);
 
-    // Transient: a tile match says where the window sits now; the rule applies again on restore.
     const shadowBeforeTiling = shadow;
     shadow = shadow && !hasTileMatch;
 
@@ -340,13 +313,11 @@ export function evaluateWindowActions({
         insets, bufferWidth, bufferHeight, frameWidth, frameHeight,
     });
 
-    // A tiled window gets upstream's 1px ring, not a shadow: `style.border` decides drawing it.
     const drawRing = Boolean(style.border) && (clip || shadow || drawResize);
 
     // Clear only the ring drawn by us: erasing one we do not replace would leave no edge.
     const clear = ownRing && (shadow || drawRing);
 
-    // `clear` takes the ring over; `safeInset` clips inside it, flatness read per side, not totals.
     const flat = !insets ||
         (insets.left <= 0 && insets.top <= 0 && insets.right <= 0 && insets.bottom <= 0);
     const ring = {
@@ -362,7 +333,6 @@ export function evaluateWindowActions({
     if (shadowBeforeTiling && !shadow)
         reason = `tile-match(shadow-off,${reason})`;
 
-    // Decoration stops at a structural disqualifier, the band keeps its gates; a dock gets neither.
     if (!eligibility.eligible && !visuallyFloored) {
         return {
             drawShadow: false, drawClip: false, drawRing: false,

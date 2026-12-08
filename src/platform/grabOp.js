@@ -1,5 +1,3 @@
-/** Compositor resize-grab helpers, whose signatures changed across GNOME 50 and 51. */
-
 import {safeRead} from './read.js';
 
 function resolveBackend() {
@@ -38,7 +36,6 @@ export function beginWindowGrabOp(win, op, sprite, time, posHint) {
 /** `GDesktopFocusMode`: 1 sloppy, 2 mouse (gdesktop-enums.h); 0 is click, and 3 is not defined. */
 const POINTER_FOCUS_MODES = [1, 2];
 
-/** Pointer modes already focus the hovered window; unknown modes default to false to avoid stealing focus. */
 export function focusesOnPointer(meta = metaNamespace()) {
     return POINTER_FOCUS_MODES.includes(meta?.prefs_get_focus_mode?.());
 }

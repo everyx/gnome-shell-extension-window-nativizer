@@ -1,16 +1,12 @@
-/** GTK 4.24 GskRectSnap: FLOOR/CEIL equal upstream; ROUND deviates (origin-odd epsilon). */
-
 import {frameFromInsets, ZERO_INSETS} from './frame.js';
 import {isPositiveFinite, snapDirection, SnapDirection} from '../platform/numeric.js';
 
-/** Matches gsk_rect_snap_to_grid's scalar projection; the ROUND edge carries our deviation. */
 export function snapCoordToGrid(value, scale, direction = SnapDirection.ROUND) {
     if (!isPositiveFinite(scale))
         return value;
     return snapDirection(value * scale, direction) / scale;
 }
 
-/** Snaps each outer inset margin separately, so the body frame cannot drift by a fraction. */
 export function snapActorBodyFrame(bufferSize, insets, scale) {
     if (!(scale > 0) || !Number.isFinite(scale)) {
         const size = {
@@ -57,7 +53,6 @@ export function snapActorBodyFrame(bufferSize, insets, scale) {
 
 export const ZERO_PHASE = Object.freeze({x: 0, y: 0});
 
-/** The cut and the shadow's cutout are one edge, so the buffer phase is a required input here. */
 export function clipFrameFor(actorSize, insets, scale, phase) {
     const frame = snapActorBodyFrame(actorSize, insets, scale);
     return {
@@ -69,27 +64,16 @@ export function clipFrameFor(actorSize, insets, scale, phase) {
 }
 
 
-/** Writes a Clutter.ActorBox in place; every caller holds one, so nothing is allocated. */
 export function setActorBox(box, x1, y1, x2, y2) {
     box.init(x1, y1, x2, y2);
 }
 
-/**
- * The span both cuts are laid out with: the baked corner, or the cast's own half where a window is
- * narrower than two of them. One derivation, so the destination boxes and the shadow's UVs cannot
- * disagree about how much of the bake a corner shows.
- */
+/** The baked corner, or the cast's own half where it is narrower than two of them. */
 export function cornerSpan(width, height, corner) {
     return Math.max(0, Math.min(corner, Math.max(0, width) / 2, Math.max(0, height) / 2));
 }
 
-/**
- * Writes x0..x3 then y0..y3.
- *
- * The far edge is grown to fit two spans, because the grid can leave the snapped cast a fraction
- * narrower: pulling a cutline in instead rescaled that corner's share of the bake. The clamps are
- * not redundant - two independently rounded cutlines can still invert by an ulp.
- */
+/** Writes x0..x3 then y0..y3. */
 function writeSnappedSliceCoords(out, cast, corner, scale) {
     const width = Math.max(0, cast.width);
     const height = Math.max(0, cast.height);
@@ -111,7 +95,6 @@ function writeSnappedSliceCoords(out, cast, corner, scale) {
     out[7] = Math.max(out[6], y3);
 }
 
-/** The same slices as plain rects, so the arithmetic can be read as data. */
 export function snapSliceRects(cast, corner, scale) {
     const s = [0, 0, 0, 0, 0, 0, 0, 0];
     writeSnappedSliceCoords(s, cast, corner, scale);
@@ -135,7 +118,6 @@ export function snapSliceBoxesInto(boxes, cast, corner, scale) {
     writeSnappedSliceCoords(SLICE_COORDS, cast, corner, scale);
     const s = SLICE_COORDS;
 
-    // box.init() avoids float ULP seams at slice joins: (float)a + (float)(b - a) != (float)b.
     setActorBox(boxes[0], s[0], s[4], s[1], s[5]);
     setActorBox(boxes[1], s[2], s[4], s[3], s[5]);
     setActorBox(boxes[2], s[0], s[6], s[1], s[7]);

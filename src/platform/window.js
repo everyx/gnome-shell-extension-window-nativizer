@@ -1,5 +1,3 @@
-/** The reads and queries this tree makes of a Meta.Window, one Shell call each. */
-
 import {WindowClientType, WindowType} from '../lib/mutterRules.generated.js';
 import {getStage} from './display.js';
 import {safeRead} from './read.js';
@@ -28,7 +26,6 @@ export function isWindowTiled(win, options = {}) {
         const vMax = isWindowMaximizedVertically(win);
         return (hMax !== vMax) || hasMatch;
     } catch {
-        // Disposed or unmapped Meta.Window cannot be queried as tiled.
         return false;
     }
 }
@@ -56,7 +53,6 @@ export function getWindowActor(win) {
 }
 
 
-/** Every live preview of a window; `_delegate` names only the last card, not all workspaces. */
 export function getOverviewPreviews(win) {
     const found = [];
     const stage = getStage();
@@ -74,7 +70,6 @@ export function getOverviewPreviews(win) {
                 found.push(actor);
             children = actor.get_children?.() ?? [];
         } catch {
-            // A half-destroyed actor: it is not a preview of this pass.
             return;
         }
         for (const child of children)
@@ -150,12 +145,10 @@ export function isWindowDecorated(win) {
     return safeRead(() => Boolean(win?.decorated), false);
 }
 
-// Cogl's texture component counts; the detector must not read a Cogl value itself.
 const COMPONENTS_RGB = 3;
 const COMPONENTS_RGBA = 4;
 
-// Per-actor memo, X11 only: a client's depth is fixed for the actor's whole life, where a Wayland
-// surface may attach a different buffer format on any commit.
+// Per-actor memo, X11 only: its depth is fixed for life, where a Wayland surface may swap format.
 const actorBufferAlphaCache = new WeakMap();
 
 /** Whether the buffer carries alpha; null when unreadable, since a guess decides the shadow. */
@@ -185,7 +178,6 @@ function readBufferAlpha(actor) {
             return false;
         return null;
     } catch {
-        // Unmapped or disposed texture has no readable pixel format; null keeps the shadow undecided.
         return null;
     }
 }

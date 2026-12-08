@@ -1,17 +1,9 @@
-/**
- * What a corner sample means and which windows need one - pure, so the verdicts are testable
- * without a session. The probe that produces the samples is `cornerProbe.js`.
- */
-
 import {requiresCornerVerification} from './detector.js';
 
 const ALPHA_DROP_THRESHOLD = 32;
 import {buildRuleKey} from './rules.js';
 
-/**
- * Whether our corner arc (radius 15) cuts only solid pixels. The sample sits inside the arc, so a
- * corner that dropped means something was painted there. Null before the first frame or unreadable.
- */
+/** Whether our corner arc cuts only solid pixels; null before the first frame or unreadable. */
 export function isClipSafe(sample) {
     if (!sample || !Array.isArray(sample.corners) || sample.corners.length < 4)
         return null;
@@ -25,22 +17,17 @@ export function isClipSafe(sample) {
     return !corners.some(alpha => alpha < interior - ALPHA_DROP_THRESHOLD);
 }
 
-/**
- * True for windows where metadata alone cannot tell an opaque square surface from a self-rounded
- * one (alpha-capable, no SSD, no declared ring, and either fixed-size or unverified dialog/utility).
- */
+/** Whether metadata alone cannot tell an opaque square surface from a self-rounded one. */
 export function needsCornerAlphaProbe(reading) {
     if (!reading?.hasValidGeometry)
         return false;
-    // Mutter answers `allows_resize` false for a maximized or fullscreen window, which otherwise
-    // reads as fixed-size - and neither state is ever decorated, so the probe would be wasted.
+    // Maximized and fullscreen answer allows_resize false, and neither is ever decorated.
     if (reading.isMaximized || reading.isFullscreen)
         return false;
     if (reading.hasSsd || reading.hasRing)
         return false;
     if (reading.bufferAlpha === false || reading.nativeLikeCorners)
         return false;
-    // A ring is what a declared margin looks like from here, and this window has none.
     return requiresCornerVerification({
         hasSsd: reading.hasSsd,
         sideW: 0,
@@ -51,8 +38,6 @@ export function needsCornerAlphaProbe(reading) {
     }) !== null;
 }
 
-/** The kind a correction is written against, so a verdict and a rule name the same window; null for
- * session-scoped `pid-*` identities. */
 export function cornerProbeKey(reading) {
     if (!reading?.hasValidGeometry || !reading.wmClass || reading.wmClass.startsWith('pid-'))
         return null;

@@ -1,6 +1,3 @@
-/** Mask, opacity bypass and shadow clone hang on the client's own actors, not on a preview card. */
-
-/** What the desktop reads before the first setMode: the same defaults setMode normalises to. */
 const NO_READINGS = Object.freeze({
     radius: 0, insets: null, erase: false, scale: 1,
     shadow: null, forceOverviewCorners: false,
@@ -30,7 +27,6 @@ const MIN_MASK_SCALE = 0.05;
 /** Thumbnails never scale past this fraction, which bounds the resolution the mask needs. */
 const OVERVIEW_PREVIEW_MAX_SCALE = 0.95;
 
-/** At 0.7 texels per screen pixel the arc is smooth, so this ceiling only bites past ~4K wide. */
 const OVERVIEW_MASK_MAX_DIMENSION = 2560;
 
 export class OverviewDecoration {
@@ -39,7 +35,6 @@ export class OverviewDecoration {
         this._win = win;
         this._OverviewMask = options.OverviewMask ?? null;
         this._OverviewShadowClass = options.OverviewShadow ?? null;
-        // Only WindowDecoration sets this: it owns the clip that follows the mode a rebuild settles.
         this._onModeChange = options.onModeChange ?? null;
 
         this._inOverview = false;
@@ -49,17 +44,12 @@ export class OverviewDecoration {
         this._bypassContainer = null;
         this._savedBypassOpacity = 255;
         this._hooks = new Subscriptions();
-        // Both hooks or neither: a connect that throws in between must not read as installed.
         this._hooksInstalled = false;
         this._shadows = [];
 
-        // Taken from the last apply(), so a card rebuild can re-read them; nothing else can change them.
         this._canMask = false;
-        // What the last setMode was told, kept as one record: every reader below takes it whole.
         this._readings = NO_READINGS;
-        // The source the mounted clones came from, so a replaced desktop shadow actor re-mounts them.
         this._mountedShadowSource = null;
-        // Past readiness, a refusal is the square-overview defect, latched to one line per episode.
         this._maskRefusalDiagnostic = new Diagnostic(options.journal ?? journal);
     }
 
@@ -76,12 +66,11 @@ export class OverviewDecoration {
         };
     }
 
-    /** XWayland keeps its shape in the mask slot and GJS cannot restore it, so it gets no mask. */
     canApplyMask({drawClip, hasStyle}) {
         if (!drawClip || !hasStyle)
             return false;
         const clientType = getWindowClientType(this._win);
-        // Unreadable means unknown, not "not X11": folding it in would overwrite an unrestorable shape.
+        // Unreadable is unknown, not "not X11": a wrong guess overwrites an unrestorable shape.
         if (clientType === null || clientType === undefined)
             return false;
         return clientType !== WindowClientType.X11;
@@ -106,12 +95,10 @@ export class OverviewDecoration {
         return this._settleMode();
     }
 
-    /** A second surface over the container's box paints corners the one-surface mask cannot reach. */
     _maskReachesCorners() {
         return countSurfaceActorsCoveringBox(getWindowSurfaceContainer(this._win)) < 2;
     }
 
-    /** Both setMode and _refresh settle here, so the mode returned is the one that installed. */
     _settleMode() {
         if (this._destroyed || !this._inOverview) {
             this._release();
@@ -127,7 +114,6 @@ export class OverviewDecoration {
             installed = this._applyMask();
         else
             this._clearMask();
-        // A shadow does not need corners: prefer-crisp-text on a fractional scale has one without them.
         this._applyShadow();
         if (installed)
             return 'mask';
@@ -152,10 +138,6 @@ export class OverviewDecoration {
         this._syncHooks();
     }
 
-    /**
-     * A workspace move rebuilds the card, a resize moves the mask; both re-install, so a retry
-     * starts from an empty pair: a connect that failed in between is not a half install.
-     */
     _syncHooks() {
         if (!this._inOverview) {
             this._hooks.disconnectAll();
@@ -181,16 +163,13 @@ export class OverviewDecoration {
         return `${width}x${height}`;
     }
 
-    /** A missing buffer or allocation is a deferral, not a refusal; the clip checks the same way. */
     _maskReady() {
         const actor = getWindowActor(this._win);
         const stex = actor?.get_texture?.() ?? null;
         return this._textureBufferKey(stex) !== null && isPaintableFrame(actor);
     }
 
-    /** Sampled with the texture's minification filter, so a downscaled thumbnail keeps mipmapping. */
     _applyMask() {
-        // Past readiness a refusal leaves the preview square, so name the gate; the latch caps it at one.
         const buildRoundedMask = this._OverviewMask?.buildRoundedMask;
         if (!buildRoundedMask)
             return this._refuseMask('no mask builder is available');
@@ -214,7 +193,6 @@ export class OverviewDecoration {
         const insets = this._readings.insets ?? ZERO_INSETS;
         const key = this._maskKeyFor(textureWidth, textureHeight, bufferScale);
 
-        // Same mask, same texture: skip the rebuild but re-assert the bypass, or Mutter skips the mask.
         if (this._stex === stex && this._maskKey === key) {
             this._applyOpacityBypass();
             return true;
@@ -243,29 +221,24 @@ export class OverviewDecoration {
         return true;
     }
 
-    /** Mutter clears the mask slot on a destination-size move that reaches us through no signal. */
     _maskKeyFor(textureWidth, textureHeight, bufferScale) {
         const {left = 0, top = 0, right = 0, bottom = 0} = this._readings.insets ?? {};
         return [textureWidth, textureHeight, bufferScale, this._readings.scale, this._readings.radius,
             this._readings.erase, left, top, right, bottom].join(':');
     }
 
-    /** The opaque fast path needs 255; the texture's opacity is this container's times the actor's. */
     _applyOpacityBypass() {
-        // Not the clip's container: its resolver refuses ones the shaped texture still paints through.
         const container = getWindowSurfaceContainer(this._win);
         if (!container)
             return;
         if (container === this._bypassContainer)
             return;
-        // Restore the old actor first: a rebuilt container at 255 makes Mutter's fast path skip the mask.
         this._restoreOpacityBypass();
         try {
             this._savedBypassOpacity = container.get_opacity();
             container.set_opacity(Math.min(BYPASS_OPACITY, this._savedBypassOpacity));
             this._bypassContainer = container;
         } catch {
-            // Gone mid-settle: the next pass retries, and nothing was lowered, so the exit restores nothing.
             this._bypassContainer = null;
         }
     }
@@ -281,9 +254,7 @@ export class OverviewDecoration {
         this._bypassContainer = null;
     }
 
-    /** With forced corners the clip is intended, so a refusal there is not the defect watched for. */
     _refuseMask(reason) {
-        // A leg the user asked for is no refusal: it re-arms the episode like a pass that never refused.
         if (this._readings.forceOverviewCorners) {
             this._maskRefusalDiagnostic.check(null);
             return false;
@@ -294,7 +265,6 @@ export class OverviewDecoration {
         return false;
     }
 
-    /** Sampled in texture coordinates, so it need only resolve what the overview draws on screen. */
     _overviewMaskScale(textureWidth, textureHeight, bufferScale, monitorScale) {
         const longest = Math.max(textureWidth, textureHeight);
         const previewScale = OVERVIEW_PREVIEW_MAX_SCALE * monitorScale / (bufferScale || 1);
@@ -302,7 +272,6 @@ export class OverviewDecoration {
         return Math.min(1, Math.max(scale, MIN_MASK_SCALE));
     }
 
-    /** Re-resolves the previews and re-reads the mask key: the one path no window signal triggers. */
     _refresh() {
         if (!this._inOverview)
             return;
@@ -329,19 +298,16 @@ export class OverviewDecoration {
         this._maskKey = null;
     }
 
-    /** One per workspace shown on; the walk it gates visits every scene actor, so spare it. */
     _expectedPreviewCount() {
         if (!isWindowOnAllWorkspaces(this._win))
             return 1;
         return Math.max(1, getWorkspaceCount());
     }
 
-    /** One per preview: a Clutter.Clone has one parent, and the shadow sits beside the window actor. */
     _applyShadow() {
         const OverviewShadow = this._OverviewShadowClass;
         if (!this._readings.shadow || !OverviewShadow)
             return;
-        // Keyed on the source, because a rebuild replaces it; a count check keeps the old clones.
         if (this._mountedShadowSource !== this._readings.shadow) {
             this._clearShadow();
             this._mountedShadowSource = this._readings.shadow;
@@ -349,7 +315,7 @@ export class OverviewDecoration {
         if (this._shadows.length >= this._expectedPreviewCount())
             return;
 
-        // Read without throwOnError: a throw would escape a Clutter signal handler, not skip this pass.
+        // No throwOnError: a raise would escape the Clutter signal handler instead of skipping this pass.
         const width = getWindowFrameRect(this._win)?.width ?? 0;
         if (!(width > 0))
             return;
@@ -365,7 +331,6 @@ export class OverviewDecoration {
                 const entry = {preview, shadow};
                 this._shadows.push(entry);
                 shadow.connect('destroy', () => {
-                    // The preview destroys it on 'hidden', so drop the entry or teardown touches a disposed actor.
                     const index = this._shadows.indexOf(entry);
                     if (index >= 0)
                         this._shadows.splice(index, 1);

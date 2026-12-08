@@ -6,13 +6,11 @@ export function styleForWindow(winState) {
     const outline = winState.highContrast
         ? window.outline.highContrast : window.outline.normal;
 
-    // Upstream has no shadows or outline when flush with the screen edge.
     if (winState.fullscreen)
         return {...window.fullscreen, outline: null};
     if (winState.maximized)
         return {...window.maximized, outline: null};
     if (winState.tiled) {
-        // Tiled border approximates upstream's currentColor mix using the system colour scheme.
         const color = winState.dark ? [255, 255, 255] : [0, 0, 0];
         return {
             ...window.tiled,
@@ -21,7 +19,6 @@ export function styleForWindow(winState) {
         };
     }
 
-    // Upstream transitions on unfocus only (backdrop); gated by system animation setting.
     const base = winState.focused ? window : window.backdrop;
     const style = {
         radius: base.radius,
@@ -37,7 +34,6 @@ export function styleForWindow(winState) {
     return style;
 }
 
-/** Base transition weight times actor paint opacity, each clamped to [0, 1]. */
 export function pipelineOpacityFor(base, paintOpacity) {
     if (paintOpacity <= 0)
         return 0;

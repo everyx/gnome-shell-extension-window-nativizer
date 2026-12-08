@@ -1,5 +1,3 @@
-/** The shadow is the actor's sibling, not its child, so the preview's clone never carries it. */
-
 import Clutter from 'gi://Clutter';
 import GObject from 'gi://GObject';
 
@@ -21,7 +19,7 @@ export const OverviewShadow = GObject.registerClass({
         preview.insert_child_below(this, container);
     }
 
-    /** Pads the container's box (Shell.WindowPreview clamps `box` to the unscaled source size; unallocated is -Infinity). */
+    /** Pads the box: WindowPreview clamps `box` to the source size, and an unallocated one reads -Infinity. */
     vfunc_allocate(box) {
         const cbox = this.get_parent()?.window_container?.get_allocation_box?.() ?? null;
         const width = cbox && cbox.get_width() > 0 ? cbox.get_width() : box.get_width();

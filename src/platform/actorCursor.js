@@ -1,5 +1,3 @@
-// Per-actor pointer cursors on GNOME 50+, where Clutter gained Actor.set_cursor_type.
-
 import {PREFIX} from './journal.js';
 import {safeRead} from './read.js';
 
@@ -45,7 +43,6 @@ export function cursorTypeFor(shape, types = clutterCursorTypes()) {
     return types[member] ?? null;
 }
 
-/** An actor with no per-actor cursor leaves the pointer alone: the band still resizes, silently. */
 export function setActorCursor(actor, shape, types = undefined) {
     const cursorType = cursorTypeFor(shape, types);
     if (cursorType === null || typeof actor?.set_cursor_type !== 'function')

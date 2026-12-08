@@ -1,5 +1,3 @@
-/** From the FBO's own extent each paint: patched and unpatched mutter size the box differently. */
-
 import {isPositiveFinite, roundHalfAwayFromZero} from '../platform/numeric.js';
 
 /** Upstream's rounding margin before the `ceilf` (0.75f). */
@@ -20,7 +18,6 @@ function roundTo256ths(value) {
     return Math.round(value * 256) / 256;
 }
 
-/** A positive usable scale, or 1.0 for anything else: the box cannot divide by zero. */
 function usableScale(scale) {
     return isPositiveFinite(scale) ? scale : 1.0;
 }
@@ -58,7 +55,6 @@ export function offscreenDeviceExtent(size, scale = 1.0) {
 /** One px of slack: FBO edges carry subpixel phase, so an edge may move a pixel. */
 export const OFFSCREEN_BOX_TOLERANCE = 1;
 
-/** Each scale and its `ceil`: only the FBO's extent tells patched mutter from unpatched. */
 export function offscreenScaleCandidates(scales) {
     if (!Array.isArray(scales))
         return null;
@@ -78,11 +74,9 @@ function extentDistance(a, b) {
     return Math.max(Math.abs(a.width - b.width), Math.abs(a.height - b.height));
 }
 
-/** Nothing in tolerance means the candidates lag the engine, so the caller holds the derivation. */
 export function resolveOffscreenScale(size, target, scale, candidates = null) {
     // Never `get_resource_scale()`: its `ceilf` makes 1.25 and 4/3 both 2, drawing the body at 62.5%.
     const declared = usableScale(scale);
-    // An incomplete set still offers the declared scale, so the read can test that one.
     const offers = Array.isArray(candidates) && candidates.length ? candidates : [declared];
     if (!Number.isFinite(target?.width) || !Number.isFinite(target?.height) ||
         !(target.width > 0) || !(target.height > 0))
@@ -104,7 +98,6 @@ export function resolveOffscreenScale(size, target, scale, candidates = null) {
     return {scale: best, explained: true};
 }
 
-/** The FBO's read wins, divided by the scale that produced it, not the clip's declared scale. */
 export function offscreenExtent(derived, target, scale) {
     if (!Number.isFinite(target?.width) || !Number.isFinite(target?.height))
         return {width: derived.width, height: derived.height};
@@ -112,7 +105,6 @@ export function offscreenExtent(derived, target, scale) {
     return {width: target.width / s, height: target.height / s};
 }
 
-/** The origin is compared too: a reallocated FBO can move it while the read extent stays put. */
 export function offscreenUniformsStale(quad, offset, box) {
     return quad[0] !== box.extent.width || quad[1] !== box.extent.height ||
         offset[0] !== box.offsetX || offset[1] !== box.offsetY;
@@ -134,7 +126,6 @@ export function offscreenPaintBox(size, scale, target, candidates = null, fboSca
         return {...box, extent: {width: target.width / fboScale, height: target.height / fboScale}};
     }
     const picked = pick.scale;
-    // Reuse the quad when the declared scale explains the FBO; a mismatch re-derives on the FBO's grid.
     const fboQuad = picked === s ? quad : offscreenQuad(size, picked);
     return {
         scale: picked,

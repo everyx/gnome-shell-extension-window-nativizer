@@ -7,7 +7,6 @@ export function getFocusWindow(display = null) {
     try {
         return (display ?? getDisplay())?.focus_window ?? null;
     } catch {
-        // Focus may be unreachable during shell startup or teardown.
         return null;
     }
 }
@@ -21,12 +20,11 @@ export function getMonitorManager() {
         return globalThis.global?.backend?.get_monitor_manager?.() ??
             globalThis.global?.display?.get_monitor_manager?.() ?? null;
     } catch {
-        // Absent outside a live shell session.
         return null;
     }
 }
 
-/** Default 0 is the historical loop bound; `strict` tells "no monitors" from "could not read". */
+/** 0 unless `strict`; `strict` returns null to tell "no monitors" from "could not read". */
 export function getMonitorCount({strict = false} = {}) {
     const display = getDisplay();
     try {
@@ -52,7 +50,7 @@ function readMonitorGeometry(display, monitorIndex) {
     return display.get_monitor_geometry(monitorIndex);
 }
 
-/** Default 1.0 hides an unreadable scale; `strict` returns null so a caller need not fold it in. */
+/** 1.0 unless `strict`; `strict` returns null, since a guessed scale is worse than none. */
 export function getMonitorScale(monitorIndex, {strict = false} = {}) {
     const display = getDisplay();
     try {
@@ -71,12 +69,11 @@ export function getMonitorGeometry(monitorIndex) {
     try {
         return readMonitorGeometry(getDisplay(), monitorIndex);
     } catch {
-        // Unreadable monitor geometry during hotplug or teardown.
         return null;
     }
 }
 
-/** Bounds win.get_monitor() against the count: a stale index outruns the list after an unplug. */
+/** Bounds `win.get_monitor()` against the count: a stale index outruns the list after an unplug. */
 export function resolveMonitorBounds(display, win) {
     const disp = display ?? getDisplay();
     try {
@@ -88,13 +85,12 @@ export function resolveMonitorBounds(display, win) {
     return null;
 }
 
-/** 3 is Meta.TabList.NORMAL_ALL; the bare number is that enum's value, not an arbitrary pick. */
+/** 3 is `Meta.TabList.NORMAL_ALL`, the enum's value rather than an arbitrary pick. */
 export function getTabList(type = 3, workspace = null) {
     const display = getDisplay();
     try {
         return display?.get_tab_list?.(type, workspace) ?? [];
     } catch {
-        // Display may be tearing down when enumerating windows.
         return [];
     }
 }
@@ -121,18 +117,16 @@ export function getWindowActors() {
     try {
         return globalThis.global?.get_window_actors?.() ?? [];
     } catch {
-        // Window group may be unavailable during shell teardown.
         return [];
     }
 }
 
-/** 1 never over-states: the count sizes how many overview cards a window gets. */
+/** A floor of 1: the count sizes how many overview cards a window gets. */
 export function getWorkspaceCount() {
     try {
         const count = globalThis.global?.workspace_manager?.n_workspaces ?? 1;
         return count > 0 ? count : 1;
     } catch {
-        // Workspace manager unavailable outside a live shell.
         return 1;
     }
 }
@@ -141,7 +135,6 @@ export function getActiveWorkspace() {
     try {
         return globalThis.global?.workspace_manager?.get_active_workspace?.() ?? null;
     } catch {
-        // Workspace manager unavailable outside a live shell.
         return null;
     }
 }
@@ -158,7 +151,6 @@ export function getStageDimensions() {
             height: stage?.height ?? 0,
         };
     } catch {
-        // Stage may be disposed during shutdown.
         return {width: 0, height: 0};
     }
 }

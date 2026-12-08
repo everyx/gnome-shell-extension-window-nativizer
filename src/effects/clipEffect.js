@@ -1,5 +1,3 @@
-/** Clips the body to a rounded rect with optional outline; geometry is read live each paint. */
-
 import GObject from 'gi://GObject';
 import GLib from 'gi://GLib';
 import Cogl from 'gi://Cogl';
@@ -27,7 +25,6 @@ uniform vec4 uOutline;    // Inner outline r,g,b in [0,1], a in [0,1]; a=0 disab
 uniform float uErase;       // 1 erases outer bounding rect and ring, 0 keeps ring
 uniform float uClearStroke; // 1 pushes sampling coords inward to erase client CSD stroke, 0 samples 1:1
 uniform float uScale;       // Device px per shader unit, not FBO px
-// Blit averages FBO oversampling to monitor size, so 1px widths convert with monitor scale, not FBO scale.
 
 float sdRoundedBox(vec2 p, vec2 b, float r) {
     vec2 q = abs(p) - b + r;
@@ -48,7 +45,6 @@ const CODE = `
     vec2 q = abs(fromCenter) - frameHalf + effR;
     bool isCorner = q.x > 0.0 && q.y > 0.0;
 
-    // Push sampling coords inward along boundary normal to avoid fractional bilinear stroke bleed:
     vec2 sampleP = p;
     if (uClearStroke > 0.5) {
         float maxInset = max(0.0, min(frameHalf.x, frameHalf.y) - 0.5);
@@ -72,7 +68,6 @@ const CODE = `
         cogl_color_out.a = m + cogl_color_out.a * (1.0 - m);
     }
 
-    // Physical 1px anti-aliasing transition on corner arcs:
     float corner = 1.0 - clamp(d * uScale + 0.5, 0.0, 1.0);
     float keep = min(corner + 1.0 - inSquare, 1.0);
     float straight = mix(1.0, inSquare, uErase);
@@ -94,23 +89,19 @@ export const RoundedClipEffect = GObject.registerClass({
         };
     }
 
-    /** St is what the decoration resolved the target with, so the fallback needs no global. */
     _init(St = null) {
         super._init();
 
         this._St = St;
         this._insets = ZERO_INSETS;
-        // Suspended: the target had no paint-able body; a valid frame or a reconcile clears it.
         this._suspended = false;
         this._disable = null;
-        // A Wayland surface container carries the phase in its transform; a fallback does not.
         this._phaseInTransform = true;
         this._radius = undefined;
         this._outlineVec = [0, 0, 0, 0];
         this._erase = undefined;
         this._clearStroke = undefined;
 
-        // Cached geometry and reusable arrays: no per-frame allocations, no redundant uploads.
         this._paint = {
             scale: -1,
             width: 0,
@@ -118,14 +109,10 @@ export const RoundedClipEffect = GObject.registerClass({
             frame: {x: -1, y: -1, width: -1, height: -1},
         };
         this._scale = 1.0;
-        // Scales the FBO may hold, `ceil` variants included; null when incomplete, paint predicts.
         this._scaleCandidates = null;
         this._fboScale = null;
-        // Last fallback phase folded into the frame: kept while the monitor scan fails, not zeroed.
         this._lastPhase = ZERO_PHASE;
-        // Pass plan (reference sizes, no body); null until the first pass, then read live at paint.
         this._bodyPlan = null;
-        // What the last paint drew from, for the decoration's parity check between the two cuts.
         this._lastCut = {windowSize: null, body: null};
 
         this._quadVec = [0, 0];
@@ -137,7 +124,6 @@ export const RoundedClipEffect = GObject.registerClass({
         this._clearStrokeVec = [0];
     }
 
-    /** Stores the styling decisions only; geometry is re-read from the actor on every paint. */
     setParams({insets, radius, outline, erase = false, clearStroke = false, scale = 1.0, scaleCandidates = null}) {
         const changes = clipParamChanges({
             insets: this._insets,
@@ -160,8 +146,6 @@ export const RoundedClipEffect = GObject.registerClass({
         if (changes.candidates !== undefined) {
             this._scaleCandidates = changes.candidates;
             this._fboScale = null;
-            // A target that predates the actor reaching another monitor's scale paints the body at the
-            // older one's fraction; cycling `enabled` is what frees it.
             rebuildTarget(this);
         }
 
@@ -192,7 +176,6 @@ export const RoundedClipEffect = GObject.registerClass({
         this.queue_repaint();
     }
 
-    /** Sets the phase strategy; a flip invalidates the cached frame so the next paint redoes it. */
     setPhaseInTransform(phaseInTransform) {
         const next = Boolean(phaseInTransform);
         if (this._phaseInTransform === next)
@@ -202,17 +185,14 @@ export const RoundedClipEffect = GObject.registerClass({
         this.queue_repaint();
     }
 
-    /** Hands the paint the reference sizes it settles against; the shadow gets the same plan. */
     setBodyPlan(plan) {
         const next = plan ?? null;
         if (this._bodyPlan === next)
             return;
         this._bodyPlan = next;
-        // Only a paint nothing else queued could miss the moved edge; the repaint is not redundant.
         this.queue_repaint();
     }
 
-    /** What the last paint drew from; a reader gets its own copy, as `diagnosticsView` does. */
     get lastCutBody() {
         const {windowSize, body} = this._lastCut;
         if (!windowSize || !body)
@@ -220,18 +200,15 @@ export const RoundedClipEffect = GObject.registerClass({
         return {windowSize: {...windowSize}, body: {...body}};
     }
 
-    /** What this effect knows about itself, for the debug reply; the decoration composes it. */
     get diagnosticsView() {
         return {
             phaseInTransform: this._phaseInTransform,
-            // A copy: the frame is a live uniform array, and no reader may steer the next paint.
             frame: [...this._frameVec],
             scale: this._scale,
             suspended: this._suspended,
         };
     }
 
-    /** One handoff per decoration pass; the order is `applyPassToClip`'s invariant. */
     applyPass(pass) {
         applyPassToClip(this, pass);
     }
@@ -239,9 +216,7 @@ export const RoundedClipEffect = GObject.registerClass({
     vfunc_paint_target(node, paintContext) {
         const actor = this.get_actor();
         const win = findMetaWindowCached(actor);
-        // Phase comes from the resolved target: in-transform on Wayland, into geometry otherwise.
         const phaseWin = this._phaseInTransform ? null : win;
-        // Unreadable fallback phase: keep the last good one, as the shadow does, so cuts agree.
         const resolvedPhase = resolveClipPhase({phaseInTransform: this._phaseInTransform}, phaseWin, this._St);
 
         const scale = this._scale ?? 1.0;
@@ -263,13 +238,11 @@ export const RoundedClipEffect = GObject.registerClass({
             this._suspend();
             return;
         }
-        // Stored only by a paint that draws: a suspended one says nothing about the phase.
         if (resolvedPhase)
             this._lastPhase = resolvedPhase;
         this.resume();
 
         const {size, frame, box} = plan;
-        // The paint clock, not the pass: what the two cuts are compared on is what they last drew.
         this._lastCut.windowSize = windowSize;
         this._lastCut.body = plan.body ?? null;
         this._fboScale = box.fboScale;
@@ -281,9 +254,7 @@ export const RoundedClipEffect = GObject.registerClass({
             this._paint.scale = changes.scale;
         }
 
-        // Never cached: it makes one unit one logical px; a stale box drew the arc off edge.
         const extent = box.extent;
-        // Compare the last written pair, not the actor size: a reallocated FBO moves the origin.
         if (changes.size !== undefined || changes.scale !== undefined ||
             offscreenUniformsStale(this._quadVec, this._offsetVec, box)) {
             this._quadVec[0] = extent.width;
@@ -314,7 +285,6 @@ export const RoundedClipEffect = GObject.registerClass({
         super.vfunc_paint_target(node, paintContext);
     }
 
-    /** The FBO extent Clutter allocated, or null when unreadable; `get_target_size` needs paint. */
     _readTargetSize() {
         const read = this.get_target_size?.();
         if (!read?.[0])
@@ -326,15 +296,12 @@ export const RoundedClipEffect = GObject.registerClass({
         return {width, height};
     }
 
-    /** Clears a suspend the reconcile overrode; a still-degenerate target suspends again later. */
     resume() {
         this._disable?.cancel();
         this._suspended = false;
     }
 
-    /** Disables the effect so the actor paints directly, not via an offscreen target drawing 0. */
     _suspend() {
-        // Only the transition schedules a disable: a degenerate target must not queue per paint.
         if (this._suspended)
             return;
         this._suspended = true;
@@ -343,14 +310,12 @@ export const RoundedClipEffect = GObject.registerClass({
             callback => GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, callback),
             id => GLib.Source.remove(id));
         this._disable.queue(() => {
-            // A valid frame may have landed since this idle queued: disable only while suspended.
             if (this._suspended)
                 this.set_enabled(false);
             return GLib.SOURCE_REMOVE;
         });
     }
 
-    /** Drops a queued disable; teardown calls this so the idle cannot reach a destroyed effect. */
     cancelPendingDisable() {
         this._disable?.cancel();
     }

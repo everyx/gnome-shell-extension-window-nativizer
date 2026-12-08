@@ -1,5 +1,3 @@
-/** Adapts Clutter.ShaderEffect (51+) and Shell.GLSLEffect (50); subclasses supply the source. */
-
 import Clutter from 'gi://Clutter';
 import Cogl from 'gi://Cogl';
 import Shell from 'gi://Shell';
@@ -32,7 +30,7 @@ export const ShaderEffect = Shell?.GLSLEffect
 
         /** The 50 API takes a uniform location, so the name is resolved through a cache. */
         set_uniform_float(name, n_components, value) {
-            // The map is created in _init, which build_pipeline() can run before; keep it optional.
+            // `_init` may not have run: `build_pipeline()` can call this first.
             const cache = this._uniformLocMap ??= new Map();
             const loc = resolveUniformLocation(cache, name, n => this.get_uniform_location(n));
             if (loc !== -1)

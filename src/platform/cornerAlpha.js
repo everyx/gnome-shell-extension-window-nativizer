@@ -30,18 +30,13 @@ export function pixbufAlpha(pixbuf) {
 
 const CORNER_INSET = 1;
 
-/**
- * Reads 1px alpha at the four corners and the centre of `actor`, one composite per point:
- * `composite_to_stream`'s `scale` scales drawing, not the output, so a whole window in one call
- * would be a full-size pixbuf.
- */
+/** One composite per point: `scale` scales drawing, not the output, so a whole window is a full-size pixbuf. */
 export async function readActorCornerAlpha(actor, frameRect, cancellable = null) {
     if (!actor || typeof actor.paint_to_content !== 'function' ||
         !frameRect || frameRect.width < 32 || frameRect.height < 32)
         return null;
 
-    // GNOME Shell animates new windows with scale + opacity around the centre; a mid-animation
-    // paint shrinks the body away from the actor's corners and reads alpha 0.
+    // The map animation scales and fades around the centre, so its paint reads alpha 0 at the corners.
     if ((actor.opacity ?? 255) < 255 ||
         Math.abs((actor.scale_x ?? 1) - 1) > 1e-3 ||
         Math.abs((actor.scale_y ?? 1) - 1) > 1e-3)
@@ -73,7 +68,7 @@ export async function readActorCornerAlpha(actor, frameRect, cancellable = null)
     return {corners: alphas.slice(0, 4), interior: alphas[4]};
 }
 
-/** One point, one composite; the stream is the call's required sink and its contents go unread. */
+/** One point, one composite; the stream is the call's required sink, and unread. */
 async function readPixelAlpha(deps, texture, x, y) {
     const {Gio, Shell} = deps;
     const stream = Gio.MemoryOutputStream.new_resizable();
@@ -88,7 +83,6 @@ async function readPixelAlpha(deps, texture, x, y) {
             if (!stream.is_closed())
                 stream.close(null);
         } catch {
-            // Stream may already be closed or cancelled during teardown.
         }
     }
 }

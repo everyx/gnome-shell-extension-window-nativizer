@@ -1,8 +1,10 @@
 # Comment-only lines as a share of non-blank lines, in percent. `pnpm run check:volume` reads it.
 #
-# The numbers come from the tree, not from taste: at the time of writing the whole of src/ measured
-# 10.3% and the heaviest file 26.2%. A ceiling above the measurement is a licence to grow into it, so
-# the total is a ratchet - falling more than two points under it fails until the number comes down.
+# The numbers come from the tree, not from taste: after the comment pass described at the bottom the
+# whole of src/ measures 3.75% and the heaviest authored file 15.9% (`lib/rulePresenter.js`, whose
+# comments are the `// Translators:` markers the catalogue is extracted from). A ceiling above the
+# measurement is a licence to grow into it, so the total is a ratchet - falling more than two points
+# under it fails until the number comes down.
 # The per-file ceiling does not ratchet, because a ratio moves with every edit and a rule that fires
 # on arithmetic teaches people to ignore it.
 #
@@ -15,7 +17,10 @@
 #            comment without carrying prose nobody needs)
 # The total moved from 11 to 12 when the rule import/export removal took 459 code lines out of src:
 # the same comments against less code measured 11.14%, after every comment-rule violation the tree had
-# was fixed. Whole numbers only, so 12 is the smallest value that does not sit below the tree.
-total 12
+# was fixed. It moved from 12 to 4 when every comment in src/ was read against the line rule once more:
+# 880 comment-only lines became 266, and what survives is units, the meaning of a literal or a constant,
+# upstream traps and the "why" of a guard that reads as arbitrary on its own. Whole numbers only, so 4
+# is the smallest value that does not sit below the tree.
+total 4
 file 30
 min-lines 20

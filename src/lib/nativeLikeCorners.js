@@ -1,12 +1,9 @@
-/** The look comes from a mapped provider, not the theme; the same read says whether it is GTK4. */
-
 import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
 import {journal} from '../platform/journal.js';
 import {ReadLifecycle} from '../platform/readLifecycle.js';
 
-// The first is the only GTK4 one: the band can prove its own resize handle from a window's ring.
 const GTK4_PROVIDER = 'libadwaita-1.so';
 const ADWAITA_PROVIDERS = [
     GTK4_PROVIDER,
@@ -15,10 +12,9 @@ const ADWAITA_PROVIDERS = [
 
 const NO_PROVIDER = Object.freeze({adwaitaLook: false, gtk4: false});
 
-/** Bounded so a transient EIO is retried and a persistent EACCES is not hammered. */
+/** Bounded: a transient EIO is retried, a persistent EACCES is not hammered. */
 const RETRY_DELAYS_MS = [1000, 2000, 4000];
 
-/** Async so the read runs off the main loop: a synchronous /proc read stalls the shell. */
 function readMaps(pid, done, cancellable) {
     Gio.File.new_for_path(`/proc/${pid}/maps`).load_contents_async(cancellable, (file, res) => {
         try {
@@ -34,7 +30,6 @@ function isValidPid(pid) {
     return typeof pid === 'number' && Number.isInteger(pid) && pid > 0;
 }
 
-/** @returns whether an Adwaita provider is mapped, and whether that provider is the GTK4 one */
 export function classifyProcess(mapsText) {
     if (!mapsText || typeof mapsText !== 'string')
         return {...NO_PROVIDER};
@@ -44,7 +39,6 @@ export function classifyProcess(mapsText) {
     };
 }
 
-/** Classification and probe lifecycle, held by Manager so no module-level state leaks. */
 export class ProcessClassifier {
     constructor(options = {}) {
         this._processCache = new Map();
@@ -75,7 +69,6 @@ export class ProcessClassifier {
             return;
         if (this._processCache.has(pid) || this._reads.pending(pid))
             return;
-        // An explicit probe starts a fresh failure episode; let its bounded retries run again.
         this._reads.resetRetries(pid);
         this._startRead(pid, deps.readMaps ?? this._readMaps);
     }
@@ -86,7 +79,6 @@ export class ProcessClassifier {
     }
 
     _onMaps(pid, reader, mapsText, error) {
-        // A failed read is unknown, not a verdict: caching it would outlive the failure.
         if (error || typeof mapsText !== 'string') {
             this._reads.retry(pid, () => this._startRead(pid, reader));
             return;
@@ -100,7 +92,6 @@ export class ProcessClassifier {
         }
     }
 
-    /** Tri-state: true, false, or null while the read is in flight. */
     adwaitaLook(pid) {
         if (!isValidPid(pid))
             return false;
@@ -108,7 +99,6 @@ export class ProcessClassifier {
         return this._processCache.get(pid)?.adwaitaLook ?? null;
     }
 
-    /** Same tri-state: null until the read lands; only a landed answer may take a band away. */
     hasGtk4Client(pid) {
         if (!isValidPid(pid))
             return false;
@@ -120,7 +110,6 @@ export class ProcessClassifier {
         this._reads?.forget(pid);
     }
 
-    /** Fires when an answer lands, so the caller re-decides what it left alone; null clears it. */
     setOnProcessKnown(cb) {
         this._onProcessKnown = cb;
     }

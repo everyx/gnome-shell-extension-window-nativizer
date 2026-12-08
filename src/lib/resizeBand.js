@@ -1,5 +1,3 @@
-// Resize band geometry for the compositor grab: the edge a point takes, and the ring's four strips.
-
 import {RESIZE_HANDLE_SIZE, RESIZE_HANDLE_CORNER_SIZE} from './gtkRules.generated.js';
 
 export const RESIZE_BAND = RESIZE_HANDLE_SIZE;
@@ -25,7 +23,6 @@ export function normalizeConstrainedEdges({
     };
 }
 
-/** A stage point as the band sees it: the actor's own origin removed, then the ring decides. */
 export function edgeForStagePoint(frame, coords, origin, constrainedEdges = null) {
     const [x, y] = coords ?? [];
     const [originX, originY] = origin ?? [];
@@ -88,7 +85,6 @@ export function edgeForPoint(frame, x, y, {
     return null;
 }
 
-/** Clears one region in place, reporting whether it held a band. */
 function clearBand(bands, region) {
     if (!bands[region])
         return false;
@@ -96,7 +92,6 @@ function clearBand(bands, region) {
     return true;
 }
 
-/** Reuses the region's rect so a steady ring allocates nothing; a constrained edge clears it. */
 function clipValuesInto(bands, region, rx, ry, rw, rh, bounds, constrained) {
     if (constrained || !(rw > 0) || !(rh > 0))
         return clearBand(bands, region);
@@ -127,8 +122,6 @@ function clipValuesInto(bands, region, rx, ry, rw, rh, bounds, constrained) {
     return changed;
 }
 
-/** What a press means, once the focus is given: mutter focuses every press it handles, then looks
- * at the modifiers (`meta_window_handle_ungrabbed_event()`). */
 export function pressIntent({state, grabMods, raiseOnClick, allowsResize, allowsMove}) {
     const unmodified = (state & grabMods) === 0;
     const grabbing = grabMods !== 0 && (state & grabMods) === grabMods;
@@ -157,7 +150,6 @@ export function computeResizeBandsInto(bands, {
     maximizedHorizontally = false,
     maximizedVertically = false,
 } = {}) {
-    // Unknown bounds, an unusable scale or frame: nothing to place, so clear every strip.
     if (boundsUnknown || !Number.isFinite(scale) || scale <= 0 ||
         !frame || !Number.isFinite(frame.x) || !Number.isFinite(frame.y) ||
         !(frame.width > 0) || !(frame.height > 0)) {

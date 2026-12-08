@@ -1,5 +1,3 @@
-// One decoration pass as both cuts read it: resolved style, worn ring, settle plan, clip target.
-
 import {ZERO_INSETS} from '../lib/frame.js';
 
 /** readableScale stays null while no scale was read: the clip cannot be handed the 1.0 default. */
@@ -14,7 +12,6 @@ export function decorationPass({
     };
 }
 
-/** A draw-nothing pass still states radius 0 and no outline, so no pass inherits a stale corner. */
 export function clipParamsFrom(pass) {
     return {
         insets: pass.ring?.insets ?? ZERO_INSETS,
@@ -27,18 +24,16 @@ export function clipParamsFrom(pass) {
     };
 }
 
-/** The shadow radius follows the corner the clip draws: a pass clipping nothing shows it square. */
 export function shadowStyleFrom(pass) {
     return {...pass.style, radius: pass.drawClip ? pass.style.radius : 0};
 }
 
-/** One handoff per pass, in the clip's own order: params then plan, never half. */
 export function applyPassToClip(effect, pass) {
     effect.setParams(clipParamsFrom(pass));
     effect.setBodyPlan(pass.bodyPlan);
 }
 
-/** Applies pass to shadow; setter order is the actor's invariant (style last). */
+/** Setter order is the actor's invariant: style last. */
 export function applyPassToShadow(actor, pass) {
     actor.setPhaseInTransform(pass.phaseInTransform);
     actor.setClipTarget(pass.clipTarget);

@@ -51,7 +51,6 @@ export function setAllRuleEntries(settings, entries) {
     writeEntries(settings, entries);
 }
 
-// Coalesce writes: each write notifies Shell and re-evaluates every window.
 function writeEntries(settings, entries) {
     const clean = sanitizeEntries(entries);
     const value = new GLib.Variant('a{sa{ss}}', clean);

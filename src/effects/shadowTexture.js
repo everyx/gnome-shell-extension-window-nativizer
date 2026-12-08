@@ -1,5 +1,3 @@
-/** One baked buffer per style, shared by every window wearing it. */
-
 import Cogl from 'gi://Cogl';
 
 import {CODE, DECLARATIONS, SHADOW_LAYER_COUNT, SHADOW_UNIFORMS} from './shadowShader.generated.js';
@@ -48,15 +46,12 @@ function shadowPipeline(context, radius, shadows) {
     if (cached)
         return cached;
 
-    // No gate: a failed bake is retried by the next paint, which is what Clutter's own
-    // ClutterOffscreenEffect does when its framebuffer cannot be allocated.
     const pipeline = bake(context, radius, shadows);
     if (pipeline)
         pipelines.set(key, pipeline);
     return pipeline;
 }
 
-/** Per-window pipeline over the shared baked texture, so each cross-fades its own opacity. */
 export function shadowPipelineFor(context, radius, shadows) {
     const source = shadowPipeline(context, radius, shadows);
     if (!source)
@@ -83,12 +78,11 @@ function bake(context, radius, shadows) {
 
     const texture = Cogl.Texture2D.new_with_size(context, buffer, buffer);
     const framebuffer = Cogl.Offscreen.new_with_texture(texture);
-    // `cogl_framebuffer_allocate` takes a GError, so GJS raises on failure instead of returning
-    // false; the throw has to be caught here or it escapes the actor's paint.
+    // It takes a GError, so GJS raises: catch it here or it escapes the actor's paint.
     try {
         framebuffer.allocate();
     } catch {
-        // No pass-apart settle here: an allocation either succeeds or not, so one failure speaks.
+        // One failure speaks: an allocation either succeeds or not, so there is no pass-apart settle.
         bakeDiagnostic.check(shadowBakeFailureWarning(buffer));
         return null;
     }

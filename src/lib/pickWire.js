@@ -1,9 +1,6 @@
-/** The picker's D-Bus wire format: the names, the interface, and the flag that selects the reply. */
-
 export const INSPECTOR_DBUS_NAME = 'org.gnome.Shell.Extensions.WindowNativizer';
 export const INSPECTOR_DBUS_PATH = '/org/gnome/Shell/Extensions/WindowNativizer';
 
-/** Kept as data, so reading the key needs no St or Main module. */
 export const INSPECTOR_DBUS_IFACE_XML = `
 <node>
   <interface name="${INSPECTOR_DBUS_NAME}">
