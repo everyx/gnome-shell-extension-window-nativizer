@@ -1705,6 +1705,43 @@ describe('WindowDecoration (lifecycle and orchestration)', () => {
         expect(deco.clip.enabled).toBe(true);
     });
 
+    it('seeds the area from the actor it attaches to, so a fresh clip cannot start on', () => {
+        // An adversarial round removed both seeds and the suite stayed green: nothing distinguished a
+        // clip that starts "on" from one that starts on the box it was actually attached to.
+        const deco = new WindowDecoration(mockWin, {
+            container: mockContainer,
+            display: mockDisplay,
+            RoundedClipEffect: MockClipEffect,
+            ShadowActor: MockShadowActor,
+            ResizeBand: MockResizeBand,
+        });
+        const zero = makeEffectActor({width: 0, height: 0});
+        const actions = {
+            drawClip: true, drawRing: false, drawShadow: true, drawResize: false,
+            ring: {clear: false, safeInset: false},
+            style: {radius: 12, outline: null, shadows: []},
+        };
+        const inputs = {
+            insets: {left: 0, top: 0, right: 0, bottom: 0}, monitorScale: 1,
+            frameRect: {x: 0, y: 0, width: 800, height: 600},
+            bufferRect: {x: 0, y: 0, width: 800, height: 600},
+            bufferWidth: 800, bufferHeight: 600, frameWidth: 800, frameHeight: 600,
+        };
+
+        deco.apply({actions, inputs, actor: mockActor, target: {actor: zero, phaseInTransform: false}});
+        expect(zero.effects).toContain(deco.clip);
+        expect(deco.clip.enabled).toBe(false);
+
+        // The next pass moves the clip to a 0x600 actor: the verdict has to follow it there.
+        const flat = makeEffectActor({width: 0, height: 600});
+        deco.apply({actions, inputs, actor: mockActor, target: {actor: flat, phaseInTransform: false}});
+        expect(deco.clip.enabled).toBe(false);
+
+        const whole = makeEffectActor({width: 800, height: 600});
+        deco.apply({actions, inputs, actor: mockActor, target: {actor: whole, phaseInTransform: false}});
+        expect(deco.clip.enabled).toBe(true);
+    });
+
     it('repaints both cuts from one clock, because both read the window at paint', () => {
         // The pair this guards: a change that repaints the clip and forgets the cast (or the other
         // way round) shows as a cutline and its shadow parting on the frame the window moved.

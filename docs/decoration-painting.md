@@ -42,7 +42,7 @@ culls it out, but a clone or an off-stage paint skips that culling and reaches t
 So the pass is declined from the allocation clock instead, which arrives before the paint and outside
 it: `repaintCuts()` - the one place both allocation observers already call - reports the area of the
 actor the effect is attached to, and the effect merges that with the paint's own suspension and with
-whether anything wants the clip at all (`clipEnabled`, `clipParams.js`) into the single `enabled` it
+whether anything wants the clip at all (`clipShouldRun`, `clipParams.js`) into the single `enabled` it
 writes. A disabled clip paints the actor directly, which is what a clip with nothing to cut wants.
 Overriding `vfunc_pre_paint` was tried first and does not work here: `super.vfunc_pre_paint()` does not
 chain through this GJS subclass, so the override returned false on every frame and the clip stopped
