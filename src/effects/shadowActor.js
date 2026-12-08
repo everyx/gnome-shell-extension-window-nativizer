@@ -54,6 +54,8 @@ export const ShadowActor = GObject.registerClass({
         });
         // Keyed by the style object the fade owns; mid-cross-fade it holds two, so not one slot.
         this._derived = new WeakMap();
+        // What the last relayout drew from, for the decoration's parity check between the two cuts.
+        this._lastCut = {windowSize: null, body: null};
 
         // Bind pins window - PAD; x/y on an unallocated actor warns, so translate instead.
         for (const [coordinate, offset] of [
@@ -137,6 +139,14 @@ export const ShadowActor = GObject.registerClass({
     /** Same plan the clip gets, so cast and cut derive one body; it carries no resolved body. */
     setBodyPlan(plan) {
         this._bodyPlan = plan ?? null;
+    }
+
+    /** What the last relayout drew from; a reader gets its own copy, as `diagnosticsView` does. */
+    get lastCutBody() {
+        const {windowSize, body} = this._lastCut;
+        if (!windowSize || !body)
+            return null;
+        return {windowSize: {...windowSize}, body: {...body}};
     }
 
     /** Live reads only, for the debug reply. */
@@ -274,12 +284,16 @@ export const ShadowActor = GObject.registerClass({
 
     /** shadowLayout owns the decision; this owns only the Clutter boxes reused per scale. */
     _relayout(derived, scale) {
+        const bodySource = {
+            ...readBodySizes(this._clipTarget, this._windowActor,
+                findMetaWindowCached(this._windowActor)),
+            bodyPlan: this._bodyPlan,
+        };
         const layout = shadowLayout(derived, {width: this.width, height: this.height},
-            this._insets ?? ZERO_INSETS, scale, {
-                ...readBodySizes(this._clipTarget, this._windowActor,
-                    findMetaWindowCached(this._windowActor)),
-                bodyPlan: this._bodyPlan,
-            });
+            this._insets ?? ZERO_INSETS, scale, bodySource);
+        // The paint clock, not the pass: what the two cuts are compared on is what they last drew.
+        this._lastCut.windowSize = bodySource.windowSize ?? null;
+        this._lastCut.body = layout.body ?? null;
         // Called on every pass, decided or not: a decided pass re-arms the one-strike latch.
         this._reportBodyDisagreement(layout);
 
