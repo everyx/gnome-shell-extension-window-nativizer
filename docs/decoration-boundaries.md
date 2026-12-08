@@ -33,6 +33,31 @@ ours on top - a double shadow, and what a user who wants the focus fade is askin
 remain ours in that case: a square shadow beside a rounded body is the mismatch this entry
 records.
 
+**That shadow also stays put through a resize, and the ring it leaves is what the user sees.** While an
+interactive resize is in flight, Mutter **freezes** the X11 window actor, and both paths that would ask
+for a repaint return before they queue one: `invalidate_shadow()` returns on
+`meta_window_actor_is_frozen()` ahead of its `clutter_actor_queue_redraw()` and
+`clutter_actor_invalidate_paint_volume()`, and `meta_window_actor_x11_update_shape()` returns there
+too. With no queued redraw, Clutter never adds the previous and the current extent to the damage
+(`add_actor_to_redraw_clip()`, `clutter-actor.c`, runs only `if (priv->needs_redraw)`), so the band
+outside the new actor box keeps what it had: the edge and the halo of the size the drag started at.
+
+Measured on the machine that reported it: the band stands at the pre-drag rectangle for the whole
+drag, sits outside the body, reads as a pale outline over a light desktop, and vanishes on release,
+when the thaw runs `handle_updates()` -> `invalidate_shadow()` and the old ∪ new extent is repainted
+once. A screenshot or a screen recording cannot capture it: both paint the whole stage into their own
+framebuffer, and `clutter_stage_paint_to_framebuffer()` sets the requested rectangle as the redraw
+clip, so a full repaint is all they ever see. An on-screen photograph is the evidence.
+
+The attribution was measured rather than assumed, on the two windows that reported it: both answer
+`hasRing=false`, `bufferAlpha=false`, `hasSsd=false` with `clientType=x11`, which is the bare opaque
+case `bareX11ShadowOwner()` puts on Mutter, and the pick reply then reads `shadowWidth: unavailable`
+and `shadowCast: unavailable` - no shadow actor of ours is attached. So a wrong halo during a resize
+on such a window is not this extension's to fix, and the convincing lever remains the one above
+(reverse the shadow axis, at the cost of two halos). What the extension owns on those windows is the
+clip - its cut, its radius and the ring band it erases - which are resolved on the geometry clock
+(`decoration-painting.md`).
+
 **Why that question is X11-only.** Every gate above comes from one function, `has_shadow()` in
 `compositor/meta-window-actor-x11.c`: it refuses maximized and fullscreen windows, tile matches,
 windows behind a frames client, **non-opaque (ARGB32) buffers** - "we can't easily generate shadows
