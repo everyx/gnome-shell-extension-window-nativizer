@@ -180,12 +180,13 @@ for the actor's scale and pivot, which a fixed offset cannot (see `shadowLayoutP
 
 `effect.set_enabled()` - the offscreen-pass toggle a `Clutter.ActorMeta` effect exposes. A real
 method (`clutter_actor_meta_set_enabled`), not something GJS derives from the property of the same
-name; the effect inherits it from `Clutter.ActorMeta`. The extension writes it in exactly one place,
-`_applyEnabled()` in `effects/clipEffect.js`, which merges three reasons - the paint's own suspension,
-the allocation clock's area verdict, and whether the overview wants the clip at all - and
-`tools/check-effect-writers.mjs` fails on a second write inside that file. `lib/targetRebuild.js`
-also cycles it, on purpose and through the same merge, to free an offscreen target's allocated
-density.
+name; the effect inherits it from `Clutter.ActorMeta`. Inside the clip effect the write happens in one
+place only, `_applyEnabled()`, which merges three reasons - the paint's own suspension, the allocation
+clock's area verdict, and whether the overview wants the clip at all - and
+`tools/check-effect-writers.mjs` fails on any other write in that file. `lib/targetRebuild.js` is the
+second site and a different kind: it turns the flag off and back on to free an offscreen target's
+allocated density, which is why those two writes are the mechanism, and then ends on the merge rather
+than replaying the value it found.
 
 ## actor_meta_enabled
 

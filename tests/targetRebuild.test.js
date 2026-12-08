@@ -1,6 +1,7 @@
 /** The offscreen-target rebuild: a cycle of `enabled` that ends on the effect's own verdict. */
 
 import {rebuildTarget} from '../src/lib/targetRebuild.js';
+import {clipShouldRun} from '../src/effects/clipParams.js';
 
 /** A port that merges its inputs like the real effect, so the cycle's end is observable. */
 function port(enabled, {wanted = enabled, area = true, suspended = false} = {}) {
@@ -15,8 +16,10 @@ function port(enabled, {wanted = enabled, area = true, suspended = false} = {}) 
             calls.push(value);
             state.enabled = value;
         },
+        // The production merge, not a copy of it: a spec that retypes the conjunction cannot disagree
+        // with the code about what it means.
         _applyEnabled() {
-            const next = Boolean(state.wanted) && Boolean(state.area) && !state.suspended;
+            const next = clipShouldRun({wanted: state.wanted, hasArea: state.area, suspended: state.suspended});
             if (state.enabled !== next)
                 this.set_enabled(next);
         },
