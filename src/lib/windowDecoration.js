@@ -1,7 +1,7 @@
 import {resolveClipTarget} from './clipTarget.js';
 import {MIN_DECORABLE_SIZE} from './detector.js';
 import {BodyPlan, readActorSize, windowSizeFrom} from '../effects/bodyPlan.js';
-import {cutsParted, cutParityWarning} from '../effects/clipParams.js';
+import {cutsParted, cutParityWarning, hasOffscreenArea} from '../effects/clipParams.js';
 import {decorationPass} from '../effects/decorationPass.js';
 import {insetsMoved, rectEquals} from '../platform/rect.js';
 import {flatSafeInsets} from './frame.js';
@@ -66,6 +66,12 @@ export class WindowDecoration {
     }
 
     repaintCuts() {
+        // Not from the paint: a zero-area actor makes Clutter lay out a 0x0 target and
+        // `cogl_framebuffer_set_viewport()` asserts inside `pre_paint`, before the effect itself runs.
+        // The actor the effect is attached to is the box Clutter sizes from; an unreadable one is
+        // unknown, and the effect keeps the verdict it had.
+        const actor = safeRead(() => this.clip?.get_actor?.() ?? null, null);
+        this.clip?.setPaintedArea(hasOffscreenArea(readActorSize(actor)));
         this.clip?.queue_repaint();
         this.shadow?.queue_redraw();
     }
@@ -271,10 +277,11 @@ export class WindowDecoration {
     _syncOverviewClip(mode) {
         if (!this.clip)
             return;
-        const enabled = this.overview.inOverview ? mode === 'clip' : true;
-        if (enabled)
+        const wanted = this.overview.inOverview ? mode === 'clip' : true;
+        if (wanted)
             this.clip.resume?.();
-        this.clip.set_enabled(enabled);
+        // A reason, not the flag: this pass may not override the paint's suspension or a zero area.
+        this.clip.setWanted?.(wanted);
         this._pushPass();
     }
 
@@ -290,6 +297,8 @@ export class WindowDecoration {
                     : null;
                 this.clipTarget = clipTarget;
                 this.clipTarget?.add_effect?.(this.clip);
+                // Seed the area from the actor just attached: "nothing read yet" must not read as on.
+                this.repaintCuts();
             } else {
                 this._removeClipEffect();
                 this.clip = null;
@@ -300,6 +309,8 @@ export class WindowDecoration {
                 this._removeClipEffect();
                 this.clipTarget = clipTarget;
                 this.clipTarget?.add_effect?.(this.clip);
+                // Seed the area from the actor just attached: "nothing read yet" must not read as on.
+                this.repaintCuts();
             }
         }
         if (this.clip)

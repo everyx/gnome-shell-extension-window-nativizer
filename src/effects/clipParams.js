@@ -29,6 +29,24 @@ export function resolveClipSize(targetSize, windowActorSize) {
     return null;
 }
 
+/**
+ * Whether Clutter can lay out a non-empty offscreen target for this actor.
+ *
+ * `_clutter_actor_box_enlarge_for_effects()` returns early on a zero-area box and pads every other
+ * one by 3px, so a zero on either axis is the whole condition: a sub-pixel axis is padded, not lost.
+ * A null read is unknown, and the caller keeps its last verdict.
+ */
+export function hasOffscreenArea(actorSize = null) {
+    if (!actorSize)
+        return null;
+    return actorSize.width > 0 && actorSize.height > 0;
+}
+
+/** The one verdict the effect's `enabled` follows: three clocks, none of which may override another. */
+export function clipShouldRun({wanted = true, hasArea = true, suspended = false} = {}) {
+    return Boolean(wanted) && Boolean(hasArea !== false) && !suspended;
+}
+
 /** One logical px: above the `buffer / scale` residue, below the whole-pixel defects. */
 export const BODY_SETTLE_TOLERANCE = 1.0;
 

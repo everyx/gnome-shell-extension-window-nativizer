@@ -28,6 +28,26 @@ baseline and moved by ±13 ms between sessions, so a flat guard flaked instead o
 sessions read 0.514-0.681, and a failure inside the 0.06 marginal band exits 2 so the hook measures
 once more before it fails.
 
+**A frame with no area is not redirected.** `ClutterOffscreenEffect` sizes its target from the actor's
+paint volume - or its allocation when there is none - through `_clutter_actor_box_enlarge_for_effects()`,
+which returns early on a box whose area is zero and pads every other one by 3px. So a zero on either
+axis is the whole condition (a sub-pixel axis is padded, not lost): the texture is clamped to 1x1
+(`MAX (size, 1)`) and the framebuffer's viewport is set to that 1x1 when it is allocated, so what fails
+is the effect's own request for a 0x0 viewport - its `g_return_if_fail (width > 0 && height > 0)`,
+logged as a CRITICAL from inside `pre_paint` while the frame is drawn through the 1x1 viewport, before
+any effect's `paint_target()` runs. A mapped actor with
+a zero on one axis is still painted; with a zero on both its paint volume is empty and an ordinary pass
+culls it out, but a clone or an off-stage paint skips that culling and reaches the same place.
+
+So the pass is declined from the allocation clock instead, which arrives before the paint and outside
+it: `repaintCuts()` - the one place both allocation observers already call - reports the area of the
+actor the effect is attached to, and the effect merges that with the paint's own suspension and with
+whether anything wants the clip at all (`clipEnabled`, `clipParams.js`) into the single `enabled` it
+writes. A disabled clip paints the actor directly, which is what a clip with nothing to cut wants.
+Overriding `vfunc_pre_paint` was tried first and does not work here: `super.vfunc_pre_paint()` does not
+chain through this GJS subclass, so the override returned false on every frame and the clip stopped
+applying altogether.
+
 **Why the offscreen is not paid down from here.** The framebuffer is filled by Clutter, not by this
 extension: the offscreen effect sizes it from the actor's paint volume and paints the whole actor
 into it, and the one hook we override, `paint_target`, draws the finished texture as a single quad.

@@ -1,6 +1,6 @@
 import {WindowDecoration} from '../src/lib/windowDecoration.js';
 import {Journal} from '../src/platform/journal.js';
-import {resolvePaintBody} from '../src/effects/clipParams.js';
+import {clipShouldRun, resolvePaintBody} from '../src/effects/clipParams.js';
 import {readBodySizes} from '../src/effects/bodyPlan.js';
 import {applyPassToClip, applyPassToShadow, decorationPass} from '../src/effects/decorationPass.js';
 import {OverviewDecoration} from '../src/lib/overviewDecoration.js';
@@ -30,6 +30,32 @@ describe('WindowDecoration (lifecycle and orchestration)', () => {
 
         set_enabled(val) {
             this.enabled = val;
+        }
+
+        // The fake runs the same pure merge the effect does, so it cannot disagree with it about what
+        // a pass, an allocation or a suspension means for `enabled`.
+        setPaintedArea(hasArea) {
+            if (hasArea === null || hasArea === undefined)
+                return;
+            this.paintedArea = hasArea;
+            this._mergeEnabled();
+        }
+
+        setWanted(wanted) {
+            this.wanted = Boolean(wanted);
+            this._mergeEnabled();
+        }
+
+        resume() {
+            this.suspended = false;
+            this._mergeEnabled();
+        }
+
+        _mergeEnabled() {
+            this.set_enabled(clipShouldRun({
+                wanted: this.wanted ?? true, hasArea: this.paintedArea ?? true,
+                suspended: this.suspended ?? false,
+            }));
         }
 
         queue_repaint() {
@@ -1602,6 +1628,83 @@ describe('WindowDecoration (lifecycle and orchestration)', () => {
         });
     });
 
+    it('keeps the clip off while the target it cuts from has no area', () => {
+        // Clutter sizes its offscreen from the target's box: 0x0 makes cogl_framebuffer_set_viewport
+        // assert inside pre_paint, before the effect runs. `notify::allocation` is the early enough
+        // clock, and outside the paint.
+        const deco = new WindowDecoration(mockWin, {
+            container: mockContainer,
+            display: mockDisplay,
+            RoundedClipEffect: MockClipEffect,
+            ShadowActor: MockShadowActor,
+            ResizeBand: MockResizeBand,
+        });
+        const actions = {
+            drawClip: true, drawRing: false, drawShadow: true, drawResize: false,
+            ring: {clear: false, safeInset: false},
+            style: {radius: 12, outline: null, shadows: []},
+        };
+        const inputs = {
+            insets: {left: 0, top: 0, right: 0, bottom: 0}, monitorScale: 1,
+            frameRect: {x: 0, y: 0, width: 800, height: 600},
+            bufferRect: {x: 0, y: 0, width: 800, height: 600},
+            bufferWidth: 800, bufferHeight: 600, frameWidth: 800, frameHeight: 600,
+        };
+        deco.apply({actions, inputs, actor: mockActor});
+        // The effect's own actor is the box Clutter sizes the offscreen from; the mock models Clutter's
+        // back-reference, so this is the same field `add_effect()` would set.
+        deco.clip._actor = {width: 800, height: 600};
+        deco.repaintCuts();
+        expect(deco.clip.enabled).toBe(true);
+
+        deco.clip._actor = {width: 800, height: 0};
+        deco.repaintCuts();
+        expect(deco.clip.enabled).toBe(false);
+
+        deco.clip._actor = {width: 800, height: 600};
+        deco.repaintCuts();
+        expect(deco.clip.enabled).toBe(true);
+    });
+
+    it('a pass cannot re-enable a clip the area clock took out', () => {
+        // The bug an adversarial pass found first: the overview sync used to write `enabled` directly
+        // at the end of every pass, so the next pass undid the allocation clock's verdict. Driven
+        // through the two writers rather than through a full attach, which would legitimately move the
+        // clip to another actor and make the assertion about a different box.
+        const deco = new WindowDecoration(mockWin, {
+            container: mockContainer,
+            display: mockDisplay,
+            RoundedClipEffect: MockClipEffect,
+            ShadowActor: MockShadowActor,
+            ResizeBand: MockResizeBand,
+        });
+        deco.apply({
+            actions: {
+                drawClip: true, drawRing: false, drawShadow: true, drawResize: false,
+                ring: {clear: false, safeInset: false},
+                style: {radius: 12, outline: null, shadows: []},
+            },
+            inputs: {
+                insets: {left: 0, top: 0, right: 0, bottom: 0}, monitorScale: 1,
+                frameRect: {x: 0, y: 0, width: 800, height: 600},
+                bufferRect: {x: 0, y: 0, width: 800, height: 600},
+                bufferWidth: 800, bufferHeight: 600, frameWidth: 800, frameHeight: 600,
+            },
+            actor: mockActor,
+        });
+        deco.clip._actor = {width: 800, height: 0};
+        deco.repaintCuts();
+        expect(deco.clip.enabled).toBe(false);
+
+        // The writer a pass reaches, wanting the clip like any desktop pass does.
+        deco.setOverviewMode(false);
+        expect(deco.clip.enabled).toBe(false);
+
+        deco.clip._actor = {width: 800, height: 600};
+        deco.repaintCuts();
+        expect(deco.clip.enabled).toBe(true);
+    });
+
     it('repaints both cuts from one clock, because both read the window at paint', () => {
         // The pair this guards: a change that repaints the clip and forgets the cast (or the other
         // way round) shows as a cutline and its shadow parting on the frame the window moved.
@@ -1628,10 +1731,13 @@ describe('WindowDecoration (lifecycle and orchestration)', () => {
             target: mockActor,
         });
 
+        const repaints = deco.clip.repaints ?? 0;
+        const redraws = deco.shadow.redraws ?? 0;
         deco.repaintCuts();
 
-        expect(deco.clip.repaints).toBe(1);
-        expect(deco.shadow.redraws).toBe(1);
+        // Deltas: `apply()` itself seeds the clip's area, so the counters are not at zero by then.
+        expect(deco.clip.repaints).toBe(repaints + 1);
+        expect(deco.shadow.redraws).toBe(redraws + 1);
     });
 
     it('applies overview mode settings through apply() contract', () => {

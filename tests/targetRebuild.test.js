@@ -1,10 +1,11 @@
-/** The offscreen-target rebuild: a cycle of `enabled` that leaves the owner's state as it was. */
+/** The offscreen-target rebuild: a cycle of `enabled` that ends on the effect's own verdict. */
 
 import {rebuildTarget} from '../src/lib/targetRebuild.js';
 
-function port(enabled) {
+/** A port that merges its inputs like the real effect, so the cycle's end is observable. */
+function port(enabled, {wanted = enabled, area = true, suspended = false} = {}) {
     const calls = [];
-    const state = {enabled};
+    const state = {enabled, wanted, area, suspended};
     return {
         calls,
         get enabled() {
@@ -13,6 +14,11 @@ function port(enabled) {
         set_enabled(value) {
             calls.push(value);
             state.enabled = value;
+        },
+        _applyEnabled() {
+            const next = Boolean(state.wanted) && Boolean(state.area) && !state.suspended;
+            if (state.enabled !== next)
+                this.set_enabled(next);
         },
     };
 }
@@ -28,7 +34,22 @@ describe('rebuildTarget', () => {
     it('leaves a disabled effect disabled, which is what overview and suspend set', () => {
         const p = port(false);
         expect(rebuildTarget(p)).toBeFalse();
+        // The cycle turns it on, and the verdict turns it off again: three calls, not a replay.
         expect(p.calls).toEqual([false, true, false]);
+        expect(p.enabled).toBeFalse();
+    });
+
+    it('ends on the verdict, not on a replayed flag: a suspended clip stays off', () => {
+        // The cycle drops the FBO, so the restore has to ask the effect again; replaying `enabled`
+        // would turn on a clip the paint had suspended (a blank frame until the next pass).
+        const p = port(true, {suspended: true});
+        rebuildTarget(p);
+        expect(p.enabled).toBeFalse();
+    });
+
+    it('ends on the verdict for an actor with no area too', () => {
+        const p = port(true, {area: false});
+        rebuildTarget(p);
         expect(p.enabled).toBeFalse();
     });
 });

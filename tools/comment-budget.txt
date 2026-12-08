@@ -1,8 +1,12 @@
 # Comment-only lines as a share of non-blank lines, in percent. `pnpm run check:volume` reads it.
 #
-# The numbers come from the tree, not from taste: after the comment pass described at the bottom the
-# whole of src/ measures 3.75% and the heaviest authored file 15.9% (`lib/rulePresenter.js`, whose
-# comments are the `// Translators:` markers the catalogue is extracted from). A ceiling above the
+# The numbers come from the tree, not from taste: the comment pass described at the bottom left src/ at
+# 3.88%, and the clip's no-area guard accounts for the whole of the rise to 4.07% - fifteen comment-only
+# lines carrying the effect's three inputs, its single writer, and the upstream arithmetic that says a
+# zero area is the condition. Raising the ceiling rather than squeezing the reason out of the code is a
+# deliberate loss against the ratchet below, and the next comment pass owes that point back. The
+# heaviest authored file is 15.9% (`lib/rulePresenter.js`, whose comments are the `// Translators:`
+# markers the catalogue is extracted from). A ceiling above the
 # measurement is a licence to grow into it, so the total is a ratchet - falling more than two points
 # under it fails until the number comes down.
 # The per-file ceiling does not ratchet, because a ratio moves with every edit and a rule that fires
@@ -20,7 +24,8 @@
 # was fixed. It moved from 12 to 4 when every comment in src/ was read against the line rule once more:
 # 880 comment-only lines became 266, and what survives is units, the meaning of a literal or a constant,
 # upstream traps and the "why" of a guard that reads as arbitrary on its own. Whole numbers only, so 4
-# is the smallest value that does not sit below the tree.
-total 4
+# is the smallest value that does not sit below the tree. 5, at 4.07%: whole numbers cannot express the
+# measured value, and 4 would sit below it.
+total 5
 file 30
 min-lines 20
