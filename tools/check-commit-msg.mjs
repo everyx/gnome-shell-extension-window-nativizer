@@ -23,6 +23,13 @@
  * that happens to sit in a JS file are both legitimate, so it constrains the types that claim
  * behaviour rather than the paths that carry the others.
  *
+ * An `--amend` is judged by the commit it would produce, not by the delta it stages: `git diff
+ * --cached` holds only the edits being folded in, so a `fix(clip)` commit that gains a paragraph of
+ * documentation would look like a docs-only commit and be refused. `GIT_REFLOG_ACTION` carries
+ * `"commit (amend)"` for exactly that case, and the produced commit is the index against the parent
+ * HEAD records - against the empty tree only when there is no parent at all, and an unreadable parent
+ * is an error rather than a root commit.
+ *
  * Usage:
  *   node tools/check-commit-msg.mjs <message-file>   # the commit-msg hook: staged paths against it
  *   node tools/check-commit-msg.mjs --last           # by hand, against HEAD
@@ -90,6 +97,38 @@ function stagedPaths() {
     }
 }
 
+/** The empty tree, asked of git rather than hardcoded, so a SHA-256 repository works too. */
+function emptyTree() {
+    return execFileSync('git', ['hash-object', '-t', 'tree', '/dev/null'], {encoding: 'utf8'}).trim();
+}
+
+/**
+ * The parent HEAD records, or null for a commit that really is a root.
+ *
+ * Read from the commit object, because every revision walk honours the shallow boundary and reports a
+ * shallow HEAD as a root: `rev-list --parents` prints no parent there, while `cat-file` shows the line
+ * the object carries. That is the difference between "this commit is the root" and "this clone cannot
+ * read its parent" - and diffing the index against the empty tree in the second case counts every
+ * tracked file as added, which would pass a docs-only `fix` amend.
+ */
+function headParent() {
+    const object = execFileSync('git', ['cat-file', '-p', 'HEAD'], {encoding: 'utf8'});
+    const line = object.split('\n').find(entry => entry.startsWith('parent '));
+    return line ? line.slice('parent '.length).trim() : null;
+}
+
+/** The paths this amend would commit: the index against the parent of the commit it replaces. */
+function amendedPaths() {
+    try {
+        const base = headParent() ?? emptyTree();
+        return execFileSync('git', ['diff', '--cached', base, '--name-only', '--diff-filter=ACMR'],
+            {encoding: 'utf8'}).split('\n').filter(Boolean);
+    } catch (error) {
+        // No fallback: a parent this clone cannot read is unanswerable, not a root commit.
+        return {error: String(error.message ?? error)};
+    }
+}
+
 function lastCommit() {
     try {
         const message = execFileSync('git', ['log', '-1', '--format=%B'], {encoding: 'utf8'});
@@ -121,7 +160,8 @@ if (args[0] === '--last') {
         console.error(`check-commit-msg: cannot read ${args[0]}: ${error.message}`);
         process.exit(2);
     }
-    const staged = stagedPaths();
+    const amending = /\bamend\b/i.test(process.env.GIT_REFLOG_ACTION ?? '');
+    const staged = amending ? amendedPaths() : stagedPaths();
     if (staged.error) {
         console.error(`check-commit-msg: cannot read the index: ${staged.error}`);
         process.exit(2);
