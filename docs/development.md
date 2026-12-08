@@ -125,6 +125,20 @@ both would only make the second run slow, so the split follows what a check guar
   one skips it and says so rather than blocking every commit there - on a machine that has one it
   runs, and it took the place of a stored baseline that was found to have been failing unnoticed for
   a week;
+- **every message** runs `tools/check-commit-msg.mjs` (`commit-msg` hook, also `pnpm run lint:commit`
+  against HEAD). The subject's type is a claim about what changed, and the staged paths settle it:
+  `fix`, `feat`, `refactor` and `perf` say the extension behaves differently - release-please turns
+  them into a user-facing changelog entry - so they require at least one product path under `src/`
+  (all of `src/**` except `src/locale/**` and `*.generated.js|mjs`, which are generated from a vendored
+  upstream and a catalogue). Everything else is a statement about another layer and passes: `test` for
+  checks and specs under `tools/` and `tests/`, `ci` for workflows and hooks, `build` for packaging and
+  generation, `docs` for prose, `chore` for the rest. Mixed commits are normal - `src/` plus its specs
+  and docs - so the rule asks for one product path, not for only one. It is one-directional on purpose:
+  a `chore` sweep of comments inside `src/` and a `docs` sentence that sits in a JS file are both
+  legitimate, so the rule constrains the types that claim behaviour rather than the paths that carry
+  the others. This is not pedantry about labels: a check repaired in `tools/` has landed in a
+  release's Bug Fixes list twice (`fee7e79`, `77178fc`), neither of them observable to a user of the
+  extension;
 - **no hook runs on push.** `test:e2e` used to - it is the check that guards a lifecycle or a resize
   band - but CI runs the same three-scale matrix with `WN_STRICT=1` on every pull request, on an image
   whose shell version matches `src/metadata.json`, so a second local run bought the same verdict twice
@@ -140,7 +154,9 @@ master requires the eight CI contexts, so the checks a push no longer runs are t
 cannot skip.
 
 A commit made with `--no-verify` therefore reaches CI unchecked; that is the trade for not running
-the same checks twice on every push. Either hook can be skipped the same way.
+the same checks twice on every push. Any hook can be skipped the same way, the `commit-msg` one
+included - and unlike the checks, a wrong type that slips through is what a release's changelog then
+records as a fix.
 
 A check's output goes to a file rather than straight to the terminal, so that the one that fails can
 be printed whole. A failure or an interrupt keeps that file and names its path, because a hook that
