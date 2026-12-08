@@ -22,6 +22,7 @@
     "test:flat-border": "python3 tools/flat-border-runs.py",
     "test:perf": "python3 tools/benchmark-perf.py",
     "lint": "eslint src/ tests/ tools/",
+    "lint:commit": "node tools/check-commit-msg.mjs --last",
     "lint:ego": "bash tools/ego-lint.sh",
     "lint:zip": "tools/lint-zip.sh",
     "check": "pnpm run lint && pnpm run check:style && pnpm run check:volume && pnpm run lint:ego && pnpm run test:tools && pnpm test && pnpm run check:decoration",

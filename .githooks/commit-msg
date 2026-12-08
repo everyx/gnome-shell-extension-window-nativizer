@@ -1,0 +1,12 @@
+#!/bin/sh
+#
+# The subject's type against the paths it carries: `fix`, `feat`, `refactor` and `perf` all claim the
+# extension behaves differently, and release-please turns them into a user-facing changelog entry, so a
+# check repaired under `tools/` cannot use one. The rule and its two real misses are in
+# `tools/check-commit-msg.mjs`.
+#
+# Bypass with `git commit --no-verify` when that is what you mean, the same as the pre-commit hook.
+
+set -e
+
+node "$(dirname "$0")/../tools/check-commit-msg.mjs" "$1"
