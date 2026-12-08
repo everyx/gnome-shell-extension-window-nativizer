@@ -122,7 +122,11 @@ export class WindowTracking {
             if (record.wiredContainer)
                 this._unwatch(record, record.wiredContainer);
             record.wiredContainer = container;
-            record.subscriptions.connect(container, 'notify::allocation', () => this.touch(win), {lenient: true});
+            record.subscriptions.connect(container, 'notify::allocation', () => {
+                // The same pair as the actor's: the cuts read this live, the decision waits for the burst.
+                record.decoration.repaintCuts();
+                this.touch(win);
+            }, {lenient: true});
         }
     }
 
@@ -188,6 +192,9 @@ export class WindowTracking {
         const record = this._windows.get(win);
         if (!record)
             return;
+
+        // The pass is debounced; the frame the user is dragging is not.
+        record.decoration.repaintCuts();
 
         if (record.firstFrameDone || actor.width <= 0 || actor.height <= 0) {
             this.touch(win);

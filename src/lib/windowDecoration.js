@@ -73,6 +73,12 @@ export class WindowDecoration {
         return Boolean(this.resizeBand);
     }
 
+    /** Both cuts read the window live at paint, so one geometry change repaints both of them. */
+    repaintCuts() {
+        this.clip?.queue_repaint();
+        this.shadow?.queue_redraw();
+    }
+
     /** The size the window was first decided at, or null while the latch is open. */
     get initialFrameSize() {
         return this._initialFrameSize;
