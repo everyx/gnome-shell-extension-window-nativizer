@@ -10,7 +10,7 @@ import {ZERO_PHASE} from '../lib/snap.js';
 import {getWindowActor} from '../platform/window.js';
 import {findMetaWindowCached} from '../platform/windowActor.js';
 
-import {clipGeometryChanges, clipParamChanges, paintPlan} from './clipParams.js';
+import {clipShouldRun, clipGeometryChanges, clipParamChanges, paintPlan} from './clipParams.js';
 import {readActorSize, readWindowSize} from './bodyPlan.js';
 import {applyPassToClip} from './decorationPass.js';
 import {PendingSource} from './pendingSource.js';
@@ -299,6 +299,7 @@ export const RoundedClipEffect = GObject.registerClass({
     resume() {
         this._disable?.cancel();
         this._suspended = false;
+        this._applyEnabled();
     }
 
     _suspend() {
@@ -310,10 +311,35 @@ export const RoundedClipEffect = GObject.registerClass({
             callback => GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, callback),
             id => GLib.Source.remove(id));
         this._disable.queue(() => {
-            if (this._suspended)
-                this.set_enabled(false);
+            this._applyEnabled();
             return GLib.SOURCE_REMOVE;
         });
+    }
+
+    /** The allocation clock's verdict; `null` is an unreadable actor, not "no area". */
+    setPaintedArea(hasArea) {
+        if (hasArea === null || hasArea === undefined || this._hasArea === hasArea)
+            return;
+        this._hasArea = hasArea;
+        this._applyEnabled();
+    }
+
+    /** Whether anything wants the clip: the overview turns it out, a pass turns it back in. */
+    setWanted(wanted) {
+        const next = Boolean(wanted);
+        if (this._wanted === next)
+            return;
+        this._wanted = next;
+        this._applyEnabled();
+    }
+
+    /** The single writer of `enabled`, so no clock can override another's reason. */
+    _applyEnabled() {
+        const wanted = clipShouldRun({
+            wanted: this._wanted, hasArea: this._hasArea, suspended: this._suspended,
+        });
+        if (this.enabled !== wanted)
+            this.set_enabled(wanted);
     }
 
     cancelPendingDisable() {

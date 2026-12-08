@@ -3,7 +3,7 @@
  * Run: pnpm test
  */
 
-import {BODY_SETTLE_TOLERANCE, clipGeometryChanges, clipParamChanges, cutParityWarning, cutsParted, outlineVector, paintPlan, resolveBodyAuthority, resolveClipSize, resolvePaintBody, settleClipBody, windowResizedSince} from '../src/effects/clipParams.js';
+import {BODY_SETTLE_TOLERANCE, clipShouldRun, clipGeometryChanges, clipParamChanges, cutParityWarning, cutsParted, hasOffscreenArea, outlineVector, paintPlan, resolveBodyAuthority, resolveClipSize, resolvePaintBody, settleClipBody, windowResizedSince} from '../src/effects/clipParams.js';
 
 const insets = (left, top, right, bottom) => ({left, top, right, bottom});
 const MONITOR_SCALE_4_3 = 4 / 3;
@@ -574,5 +574,43 @@ describe('cutsParted (one window size, one body)', () => {
         expect(cutParityWarning(cut(800, 780), cut(800, 788), 8))
             .toBe('Cut parity: the clip drew a 780x780 body and the shadow a 788x788 one, ' +
                 'both reading a 800x800 window (delta 8px)');
+    });
+});
+
+describe('hasOffscreenArea (no area, no offscreen pass)', () => {
+    const size = (width, height) => ({width, height});
+
+    it('refuses a zero on either axis, which is what the assertion is about', () => {
+        expect(hasOffscreenArea(size(0, 300))).toBe(false);
+        expect(hasOffscreenArea(size(400, 0))).toBe(false);
+        expect(hasOffscreenArea(size(0, 0))).toBe(false);
+    });
+
+    it('accepts any positive box, sub-pixel axes included', () => {
+        // Upstream pads every non-zero-area box by 3px and only bails on an exactly zero area.
+        expect(hasOffscreenArea(size(400, 300))).toBe(true);
+        expect(hasOffscreenArea(size(0.4, 300))).toBe(true);
+    });
+
+    it('answers null for an unreadable actor, which is not "no area"', () => {
+        expect(hasOffscreenArea(null)).toBeNull();
+    });
+});
+
+describe('clipShouldRun (three clocks, one verdict)', () => {
+    it('is on only when every clock agrees', () => {
+        expect(clipShouldRun({wanted: true, hasArea: true, suspended: false})).toBe(true);
+    });
+
+    it('cannot be turned on by one clock against another', () => {
+        // A pass that wants the clip must not override a zero area, and a re-allocation must not
+        // override the paint's own suspension - both were reachable before this was one function.
+        expect(clipShouldRun({wanted: true, hasArea: false, suspended: false})).toBe(false);
+        expect(clipShouldRun({wanted: true, hasArea: true, suspended: true})).toBe(false);
+        expect(clipShouldRun({wanted: false, hasArea: true, suspended: false})).toBe(false);
+    });
+
+    it('defaults to on when nothing has spoken', () => {
+        expect(clipShouldRun()).toBe(true);
     });
 });
