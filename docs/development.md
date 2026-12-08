@@ -21,7 +21,7 @@ meson setup jasmine-gjs/build jasmine-gjs && ninja -C jasmine-gjs/build install
 | `pnpm run check` | the full chain a commit runs; the hook runs a subset of it (see *Git hooks*) |
 | `pnpm run test:e2e` | a nested session, in the three-scale matrix in CI; run it by hand before a change the pull request cannot catch |
 | `pnpm run check:perf` | a lone stress-ratio miss exits 2 instead of 1: the tool saying one re-run is worth it |
-| `pnpm run check:decoration` | a fidelity guard against live libadwaita; the thresholds are the script's |
+| `pnpm run check:decoration` | a fidelity guard against live libadwaita on one frame; the thresholds are the script's. It compares the pixels the decoration owns - the cast from the first pixel outside the frame, and the corner shape - and nothing read inward, which belongs to the client's own theme and focus state (`shape()` in `shot_profile.py`); it compares against a live libadwaita window, not against a stored profile, so no machine assumption survives except the renderer's. It runs in CI in both session legs with `LIBGL_ALWAYS_SOFTWARE=1` and no `GSK_RENDERER` override: the two sides are two renderings of one bake, so a renderer override on one of them is a grey level of its own |
 | `node tools/check-docs.mjs` | paths, links and anchors, the two tables that enumerate the tree, README parity and the audience markers; runs before the hook that skips code checks for a documentation-only commit |
 | `node tools/check-prose.mjs` | the documents' lexical house rules (see *House style*) |
 

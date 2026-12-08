@@ -27,8 +27,8 @@ because a profile read from the middle of an edge never crosses a corner. The ga
 corner, because a 45-degree ray lands on a different sub-pixel phase at every corner of every
 window and two symmetric corners of one window can differ by tens of gray levels on the phase alone.
 
-The `bare` subject keeps its plain body colour. It was tried with a saturated one, so the G
-channel would separate body from cast unambiguously, and that breaks the rest of the file:
+Every subject paints one body colour, `#fafafa` (`SUBJECT_BODY`). It was tried with a saturated one,
+so the G channel would separate body from cast unambiguously, and that breaks the rest of the file:
 `shape()` cancels the edge row against the body, and the 0.07-alpha white outline this extension
 draws there is invisible on a light body but reads 18 levels of green on a red one, which turns
 every straight-edge comparison into a 18-level failure that has nothing to do with corners.
@@ -112,6 +112,14 @@ SUBJECT_X = {"native": 80, "declared": 560, "bare": 1040}
 
 # A body is one colour next to the edge; the cast must not be painting a gradient there.
 BODY_FLAT_TOLERANCE = 0
+
+# One body colour for every subject, from Adwaita's `window_bg_color` rather than from the theme: a
+# GTK4 window resolves `theme_bg_color` (#f6f5f4, 246) where an Adwaita one resolves `window_bg_color`
+# (#fafafa, 250). Nothing the comparison reads is body any more (`shape()` keeps only the cast), but the
+# corner rays are anchored on the body's own colour and the flat gate reads the rows inside the edge, so
+# both want one known body rather than whichever the image's theme happens to have.
+SUBJECT_BODY = "#fafafa"
+
 
 
 def eval_js(code, env):
@@ -422,9 +430,9 @@ def measure(env):
 
     launch(env, "backdrop", ["WINDOW_NATIVIZER_BACKDROP=1"])
     launch(env, "focus", [], size=(FOCUS_HOLDER["width"], FOCUS_HOLDER["height"]))
-    launch(env, "native", ["WINDOW_NATIVIZER_MODE=native"])
-    launch(env, "declared", ["WINDOW_NATIVIZER_DECORATED=1"])
-    launch(env, "bare", [])
+    launch(env, "native", ["WINDOW_NATIVIZER_MODE=native", f"WINDOW_NATIVIZER_BODY={SUBJECT_BODY}"])
+    launch(env, "declared", [f"WINDOW_NATIVIZER_DECORATED=1", f"WINDOW_NATIVIZER_BODY={SUBJECT_BODY}"])
+    launch(env, "bare", [f"WINDOW_NATIVIZER_BODY={SUBJECT_BODY}"])
     wait_for_launch(env)
 
     print(">> Placing the subjects:", place_subjects(env).strip())
@@ -445,10 +453,10 @@ def measure(env):
             sides = {side: {"profile": profile_from(image, rects[subject], side),
                             "body": body_from(image, rects[subject], side)}
                      for side in SIDES}
-            # The corner rays are told where the body begins by looking for its own colour, taken
-            # from the straight-edge inward rows - those are already anchored and verified, and a
-            # corner's arc is not at frame_rect for a client that kept its own decoration.
-            body_g = sides["top"]["body"][0]
+            # The corner rays are told where the body begins by looking for its own colour. Taken from
+            # the bottom side: a self-decorated subject's first rows inward from the *top* edge are its
+            # own titlebar, whose colour follows the focus state, and the bottom's are the body.
+            body_g = sides["bottom"]["body"][0]
             # Keyed by (corner, ray) rather than corner alone: the three rays of one corner are
             # three separate readings, and a dict keyed only by corner would keep the last.
             shots[frame][subject] = dict(sides, **{
@@ -504,7 +512,6 @@ def main():
         print("-" * 84)
 
         for state, subject, frame, reference, reference_frame, tolerance in COMPARISONS:
-            worst = worst_delta(shots, frame, subject, reference_frame, reference)
             worst = worst_delta(shots, frame, subject, reference_frame, reference)
             print(f"{state:<28} {subject:<9} vs native: {worst} gray level(s), standard {tolerance}")
             # Where the difference sits, so a number that is not zero can be explained rather than
@@ -567,7 +574,11 @@ def main():
                 # the rows next to the edge dark and the spread is what catches it.
                 for side in SIDES:
                     body = sides[side]["body"]
-                    spread = body_delta(body)
+                    # A self-decorated subject draws GTK's titlebar inside its *top* edge, and that is
+                    # chrome: its colour follows the focus state, so that one side is not a body to gate.
+                    # Its other three edges paint the body like any other window, and they keep the gate.
+                    exempt = subject == "declared" and side == "top"
+                    spread = 0 if exempt else body_delta(body)
                     if spread > BODY_FLAT_TOLERANCE:
                         failures.append(f"the {subject} window's {side} body ramps inward "
                                         f"{body} (spread {spread} gray level(s), "

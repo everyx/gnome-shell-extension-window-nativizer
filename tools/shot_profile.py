@@ -167,7 +167,7 @@ def corner_from(image, rect, corner, degrees, rows=PROFILE_ROWS, inward=INWARD_R
     angle = math.radians(CORNER_APEX[corner] + degrees)
     ux, uy = math.cos(angle), math.sin(angle)
 
-    def darkest(d):
+    def darkest(d, outside_arc=False):
         """The darkest G in a 3x3 block centred on the point `d` px out from the arc centre.
 
         A 45-degree ray advances 0.707 px per step per axis, so the same arc read from two corners
@@ -176,17 +176,27 @@ def corner_from(image, rect, corner, degrees, rows=PROFILE_ROWS, inward=INWARD_R
         darkest pixel in the block absorbs that, because a shadow edge is darkest at its darkest
         point. An axis-aligned straight-edge ray never had this problem: it lands on whole pixels
         at any position, which is why corners were the only place the phase could leak in.
+
+        `outside_arc` keeps only the block's pixels at or beyond the arc. A block centred one pixel
+        out still reaches sqrt(2) px inward on a diagonal ray, and everything inside the arc is the
+        client's own body - its titlebar, on a window that draws its own decoration - which is the
+        same boundary the straight-edge comparison refuses to compare across. Moving the centre out
+        is not enough: the block is what is sampled.
         """
         x = int(round(cx + ux * d))
         y = int(round(cy + uy * d))
-        samples = [px[x + dx, y + dy][1]
-                   for dx in (-1, 0, 1) for dy in (-1, 0, 1)
-                   if 0 <= x + dx < width and 0 <= y + dy < height]
-        return min(samples) if samples else 255
+        block = [(x + dx, y + dy)
+                 for dx in (-1, 0, 1) for dy in (-1, 0, 1)
+                 if 0 <= x + dx < width and 0 <= y + dy < height]
+        if outside_arc:
+            outside = [(bx, by) for bx, by in block
+                       if math.hypot(bx - cx, by - cy) >= radius]
+            block = outside or block
+        return min(px[bx, by][1] for bx, by in block) if block else 255
 
-    # d = radius is the arc itself: the point on the circle where the ray leaves the body. The
-    # frames to follow are inward (client body) and outward (the cast).
-    profile = [darkest(radius + offset) for offset in range(rows)]
+    # The profile is the cast: every sample is filtered to the pixels beyond the arc, so nothing the
+    # client painted inside it can be read as our decoration.
+    profile = [darkest(radius + offset, outside_arc=True) for offset in range(1, rows + 1)]
     return {
         "profile": profile,
         "body": [darkest(radius - offset) for offset in range(1, inward + 1)],
@@ -233,17 +243,18 @@ def body_delta(body):
 
 
 def shape(reading):
-    """What this extension is accountable for, one entry per profile offset.
+    """What this extension is accountable for: the cast, from the first pixel outside the frame.
 
-    Entry 0 is the frame-edge pixel *relative to the window's own body*. That pixel is the client's
-    content - a GTK4 client paints its own headerbar there, and the reference paints its body - so
-    its raw value is not comparable between two clients, but its departure from the body is: our
-    own white 0.07-alpha outline is invisible at 8-bit, so a clean edge is a step (excess 0) and a
-    cast that leaked past the clip boundary is a dip. Entries 1.. are the cast, which lands on the
-    same backdrop for every window and so is compared raw. Offset 0 is in the comparison, not
-    exempted; only its client-content part is cancelled.
+    Offset 0 - the pixel at the frame edge - is dropped, and so is everything read inward, because
+    both belong to the client: a window with client-side decoration paints its titlebar and its body
+    there, and their colours follow the client's theme and focus state. They are not ours to compare
+    against another application's, and a check that did compared the two clients' themes: one
+    container without a theme put the body 5 levels apart and reported it as a level of shadow.
+    From here on every entry lands on the same backdrop, so the profile is a reading of the cast
+    alone. What a cast leaking *inward* past the clip boundary would darken is the body rows, which
+    `body_from()` gates on the subjects whose rows are body.
     """
-    return [reading["profile"][0] - reading["body"][0]] + reading["profile"][1:]
+    return list(reading["profile"][1:])
 
 
 def delta(a, b):
@@ -271,8 +282,9 @@ def light_band(reading):
     between the body and the dark surround ("the corner looks soft, there is a pale ring along the
     arc") breaks exactly that, by climbing and then falling again.
 
-    Offset 0 is the arc pixel, which is the body's own colour, so it is the first entry of the
-    descent and not a reading of the cast at all.
+    Offset 0 is the first pixel outside the arc. The arc pixel itself is the client's - its body,
+    or the titlebar on a window that draws its own decoration - and `corner_from()` does not sample
+    it at all.
 
     This is deliberately a check of our own profile's SHAPE, not a comparison with libadwaita's
     corner. A straight edge can be compared across windows because its ray is axis-aligned and lands
