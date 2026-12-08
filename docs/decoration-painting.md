@@ -284,6 +284,16 @@ debounce - and the repaint is one call so a third consumer joins it rather than 
 again. Clutter invalidates the shadow's paint volume in the same layout pass, so it damages the previous
 and the current extent (`add_actor_to_redraw_clip()`) and the vacated band is repainted too.
 
+**Two cuts that settled on different bodies are reported.** Each cut keeps what it last *derived* at
+paint - the window size it read and the body it settled on - and the decoration compares the two records
+on the pass, which runs after both have painted. One window size must yield one body, so a pair that
+parted is one cut drawing from a body the other never saw: the defect class this model exists to
+prevent, and one a change can make by giving a single cut the pass's body instead of the live reads.
+The comparison is skipped while the two records name different window sizes, because between the two
+paints the window can legitimately move and then the bodies are *supposed* to differ - so the line
+means a fault and not a frame boundary. It rides the same diagnostic net as the body-authority warning
+(`cutParityWarning`, `clipParams.js`), speaks once per episode, and the e2e log audit reads it.
+
 **A target read that changes in place must schedule a relayout.** `setClipTarget()` compares not only the target reference but the read it was given: the same container resized is a change, and an unknown↔known read is a change too. Without that comparison the shadow kept a stale cast while the clip - which re-reads its size at paint - moved its cut, which is exactly the "shadow edge shifts" symptom on a window whose target resized without the window actor following.
 
 **Reusing a reading is only sound where the consumers accept the same inputs.** Two resolvers in

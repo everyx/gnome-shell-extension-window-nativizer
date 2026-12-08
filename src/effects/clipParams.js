@@ -1,7 +1,7 @@
 /** Pure decisions: which uniforms changed, when the frame is stale; the effect only uploads. */
 
 import {insetsEqual, rectEquals, sameSize} from '../platform/rect.js';
-import {INVARIANT_STRIKES} from '../lib/diagnosticInvariants.js';
+import {INVARIANT_STRIKES, twoDecimals} from '../lib/diagnosticInvariants.js';
 import {offscreenPaintBox} from '../lib/offscreenBox.js';
 import {clipFrameFor} from '../lib/snap.js';
 
@@ -126,6 +126,28 @@ export function settleClipBody(targetSize, windowActorSize, previousBody = null,
     };
 }
 
+/** Two cuts that read one window size must settle on one body; a pair that did not has parted. */
+export function cutsParted(clip, shadow, tolerance = BODY_SETTLE_TOLERANCE) {
+    if (!clip?.body || !shadow?.body)
+        return null;
+    // Only comparable while both read the same geometry: between the two paints the window may have
+    // moved, and then the two bodies are supposed to differ.
+    if (!sameSize(clip.windowSize, shadow.windowSize))
+        return null;
+    const delta = maxSizeDelta(clip.body, shadow.body);
+    return delta > tolerance ? {delta} : null;
+}
+
+// Whole extents print whole: a parity line is read against the journal's own pixel figures.
+const px = value => Number.isInteger(value) ? `${value}` : twoDecimals(value);
+
+/** Names both bodies and the window they were read against, so the line says which cut read which. */
+export function cutParityWarning(clip, shadow, delta) {
+    const size = rect => `${px(rect.width)}x${px(rect.height)}`;
+    return `Cut parity: the clip drew a ${size(clip.body)} body and the shadow a ${size(shadow.body)} ` +
+        `one, both reading a ${size(clip.windowSize)} window (delta ${px(delta)}px)`;
+}
+
 /** Settles the paint body against the pass's previous state. */
 export function resolvePaintBody(targetSize, windowActorSize, windowSize, plan = null) {
     return settleClipBody(targetSize, windowActorSize,
@@ -208,5 +230,5 @@ export function paintPlan({
     const frame = phase ? clipFrameFor(body, insets, scale, phase) : null;
     if (!isPaintableFrame(frame))
         return {suspend: 'no-frame'};
-    return {suspend: null, size, frame, box: offscreenPaintBox(size, scale, fbo, candidates, fboScale)};
+    return {suspend: null, body, size, frame, box: offscreenPaintBox(size, scale, fbo, candidates, fboScale)};
 }

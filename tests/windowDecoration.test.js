@@ -51,6 +51,10 @@ describe('WindowDecoration (lifecycle and orchestration)', () => {
             applyPassToClip(this, pass);
         }
 
+        get lastCutBody() {
+            return this.cutBody ?? null;
+        }
+
         get_actor() {
             return this._actor;
         }
@@ -81,6 +85,10 @@ describe('WindowDecoration (lifecycle and orchestration)', () => {
 
         queue_redraw() {
             this.redraws = (this.redraws ?? 0) + 1;
+        }
+
+        get lastCutBody() {
+            return this.cutBody ?? null;
         }
 
         // Same guard as the real actor: a scale that is not a usable number leaves the last one.
@@ -2692,6 +2700,7 @@ describe('WindowDecoration state lifetimes (what an episode boundary must clear)
         _scale: 'window',
         _initialFrameSize: 'window',
         bodyPlan: 'episode',
+        _cutParity: 'resource',
         _witness: 'episode',
     };
 
@@ -2768,6 +2777,45 @@ describe('WindowDecoration settle (a body the settle does not believe)', () => {
     const settlePass = (deco, {target, actor, window}) => deco._settlePass(
         {clipTarget: box(target), windowSize: box(window), buffer: null, ringNow: null},
         box(actor));
+
+    it('reports both cuts settling on different bodies, once, and re-arms when they agree', () => {
+        // The paint-time record each cut keeps: one window size, two bodies. A pair that parted is the
+        // defect class a change can make - one cut reading a body the other never saw.
+        const warned = [];
+        const deco = new WindowDecoration(null,
+            {container: {}, display: {}, journal: new Journal({warn: message => warned.push(message)})});
+        settlePass(deco, {target: 800, actor: 800, window: 800});
+
+        deco.clip = {lastCutBody: {windowSize: box(800), body: box(780)}};
+        deco.shadow = {lastCutBody: {windowSize: box(800), body: box(788)}};
+        settlePass(deco, {target: 800, actor: 800, window: 800});
+        settlePass(deco, {target: 800, actor: 800, window: 800});
+
+        expect(warned.length).toBe(1);
+        // The journal adds its own prefix; the line itself is the comparator's, which has its own spec.
+        expect(warned[0]).toContain('the clip drew a 780x600 body and the shadow a 788x600 one');
+
+        // The same window size and one body again is agreement, and agreement re-arms the line.
+        deco.shadow = {lastCutBody: {windowSize: box(800), body: box(780)}};
+        settlePass(deco, {target: 800, actor: 800, window: 800});
+        deco.shadow = {lastCutBody: {windowSize: box(800), body: box(788)}};
+        settlePass(deco, {target: 800, actor: 800, window: 800});
+
+        expect(warned.length).toBe(2);
+    });
+
+    it('says nothing when the two records name different window sizes', () => {
+        // A window that moved between the two paints is supposed to show two bodies: no claim there.
+        const warned = [];
+        const deco = new WindowDecoration(null,
+            {container: {}, display: {}, journal: new Journal({warn: message => warned.push(message)})});
+        deco.clip = {lastCutBody: {windowSize: box(800), body: box(780)}};
+        deco.shadow = {lastCutBody: {windowSize: box(790), body: box(788)}};
+
+        settlePass(deco, {target: 800, actor: 800, window: 800});
+
+        expect(warned).toEqual([]);
+    });
 
     it('asks once for another pass while the hold lasts, then stops asking', () => {
         const requestPass = jasmine.createSpy('requestPass');

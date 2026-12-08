@@ -3,7 +3,7 @@
  * Run: pnpm test
  */
 
-import {BODY_SETTLE_TOLERANCE, clipGeometryChanges, clipParamChanges, outlineVector, paintPlan, resolveBodyAuthority, resolveClipSize, resolvePaintBody, settleClipBody, windowResizedSince} from '../src/effects/clipParams.js';
+import {BODY_SETTLE_TOLERANCE, clipGeometryChanges, clipParamChanges, cutParityWarning, cutsParted, outlineVector, paintPlan, resolveBodyAuthority, resolveClipSize, resolvePaintBody, settleClipBody, windowResizedSince} from '../src/effects/clipParams.js';
 
 const insets = (left, top, right, bottom) => ({left, top, right, bottom});
 const MONITOR_SCALE_4_3 = 4 / 3;
@@ -539,5 +539,40 @@ describe('paintPlan (what one paint acts on, decided as values)', () => {
         expect(plan.suspend).toBeNull();
         expect(plan.box.extent).toEqual({width: 460, height: 303});
         expect(paintPlan(reads({fbo: box(460, 303)})).box.extent).toEqual({width: 403, height: 303});
+    });
+});
+
+describe('cutsParted (one window size, one body)', () => {
+    const box = (width, height = width) => ({width, height});
+    const cut = (windowSize, body) => ({windowSize: box(windowSize), body: box(body)});
+
+    it('says nothing until both cuts have painted', () => {
+        expect(cutsParted(null, cut(800, 800))).toBeNull();
+        expect(cutsParted(cut(800, 800), null)).toBeNull();
+        expect(cutsParted({windowSize: box(800), body: null}, cut(800, 800))).toBeNull();
+    });
+
+    it('says nothing while the two reads name different geometry', () => {
+        // Between the two paints the window can move, and then the two bodies are supposed to differ:
+        // the record is not evidence of a fault unless both read the same window.
+        expect(cutsParted(cut(800, 800), cut(790, 790))).toBeNull();
+    });
+
+    it('says nothing when one window size settled on one body', () => {
+        expect(cutsParted(cut(800, 780), cut(800, 780))).toBeNull();
+    });
+
+    it('parted when one body is off by more than the settle tolerance', () => {
+        const parted = cutsParted(cut(800, 780), cut(800, 788));
+        expect(parted).not.toBeNull();
+        expect(parted.delta).toBe(8);
+        // The tolerance is the settle's own, so a sub-pixel residue at a fractional scale stays quiet.
+        expect(cutsParted(cut(800, 780), cut(800, 780.5))).toBeNull();
+    });
+
+    it('names both bodies and the window in the line it reports', () => {
+        expect(cutParityWarning(cut(800, 780), cut(800, 788), 8))
+            .toBe('Cut parity: the clip drew a 780x780 body and the shadow a 788x788 one, ' +
+                'both reading a 800x800 window (delta 8px)');
     });
 });

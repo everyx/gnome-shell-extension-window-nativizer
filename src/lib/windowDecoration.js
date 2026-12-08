@@ -1,10 +1,12 @@
 import {resolveClipTarget} from './clipTarget.js';
 import {MIN_DECORABLE_SIZE} from './detector.js';
 import {BodyPlan, readActorSize, windowSizeFrom} from '../effects/bodyPlan.js';
+import {cutsParted, cutParityWarning} from '../effects/clipParams.js';
 import {decorationPass} from '../effects/decorationPass.js';
 import {insetsMoved, rectEquals} from '../platform/rect.js';
 import {flatSafeInsets} from './frame.js';
 import {journal} from '../platform/journal.js';
+import {Diagnostic} from './diagnosticInvariants.js';
 import {normalizeConstrainedEdges} from './resizeBand.js';
 import {OverviewDecoration} from './overviewDecoration.js';
 import {resolveMonitorBounds} from '../platform/display.js';
@@ -46,6 +48,8 @@ export class WindowDecoration {
         this.bodyPlan = new BodyPlan();
         // Latched once, never moved: the visual floor reads it, so a drag cannot flip the corners.
         this._initialFrameSize = null;
+        // One cut drawn from a body the other did not: reported on the pass, which is after both paints.
+        this._cutParity = new Diagnostic(this._journal, 1);
         // The hold's witness: the ring is buffer - frame, so only a moved buffer makes a ring real.
         this._witness = null;
         // The last pass both cuts painted: the one record a mode change re-pushes outside a pass.
@@ -256,7 +260,20 @@ export class WindowDecoration {
         // body stays on the losing read until an unrelated signal - never, for a stopped window.
         if (settled.unsettled)
             this._requestPass?.();
+        this._reportCutParity();
         this._witness = {buffer: read.buffer, ring: read.ringNow};
+    }
+
+    /** The two cuts read one window at paint, so one window size means one body; a pair that parted. */
+    _reportCutParity() {
+        const clip = this.clip?.lastCutBody ?? null;
+        const shadow = this.shadow?.lastCutBody ?? null;
+        const parted = cutsParted(clip, shadow);
+        if (!parted) {
+            this._cutParity.check(null);
+            return;
+        }
+        this._cutParity.check(cutParityWarning(clip, shadow, parted.delta));
     }
 
     /** Falls back to the last good scale, so a transient miss cannot jump a fractional display. */
@@ -414,6 +431,7 @@ export class WindowDecoration {
         this._pass = null;
         // The witness goes with the ring: a ring from before the gap must not be held across it.
         this._witness = null;
+        this._cutParity.reset();
         this.bodyPlan.reset();
         this.overview.drop();
         this._syncClip(false);

@@ -125,6 +125,8 @@ export const RoundedClipEffect = GObject.registerClass({
         this._lastPhase = ZERO_PHASE;
         // Pass plan (reference sizes, no body); null until the first pass, then read live at paint.
         this._bodyPlan = null;
+        // What the last paint drew from, for the decoration's parity check between the two cuts.
+        this._lastCut = {windowSize: null, body: null};
 
         this._quadVec = [0, 0];
         this._offsetVec = [0, 0];
@@ -210,6 +212,14 @@ export const RoundedClipEffect = GObject.registerClass({
         this.queue_repaint();
     }
 
+    /** What the last paint drew from; a reader gets its own copy, as `diagnosticsView` does. */
+    get lastCutBody() {
+        const {windowSize, body} = this._lastCut;
+        if (!windowSize || !body)
+            return null;
+        return {windowSize: {...windowSize}, body: {...body}};
+    }
+
     /** What this effect knows about itself, for the debug reply; the decoration composes it. */
     get diagnosticsView() {
         return {
@@ -236,10 +246,11 @@ export const RoundedClipEffect = GObject.registerClass({
 
         const scale = this._scale ?? 1.0;
         const fbo = this._readTargetSize();
+        const windowSize = readWindowSize(win);
         const plan = paintPlan({
             targetSize: readActorSize(actor),
             windowActorSize: readActorSize(getWindowActor(win)),
-            windowSize: readWindowSize(win),
+            windowSize,
             fbo,
             scale,
             candidates: this._scaleCandidates,
@@ -258,6 +269,9 @@ export const RoundedClipEffect = GObject.registerClass({
         this.resume();
 
         const {size, frame, box} = plan;
+        // The paint clock, not the pass: what the two cuts are compared on is what they last drew.
+        this._lastCut.windowSize = windowSize;
+        this._lastCut.body = plan.body ?? null;
         this._fboScale = box.fboScale;
         const changes = clipGeometryChanges(this._paint, {scale, width: size.width, height: size.height, frame});
 
