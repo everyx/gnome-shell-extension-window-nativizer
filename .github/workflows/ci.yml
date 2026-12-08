@@ -228,6 +228,16 @@ jobs:
           LIBGL_ALWAYS_SOFTWARE: '1'
           GSK_RENDERER: cairo
 
+      # The rendering leg: the decoration against live libadwaita's, on the same frame. Software GL, and
+      # no `GSK_RENDERER` override - the two sides are two renderings of one bake, so putting the
+      # reference on GTK's Cairo shadow path while ours stays on the GLSL is a grey level of its own.
+      - name: Check the decoration fidelity
+        run: dbus-run-session -- python3 tools/check-decoration.py --check
+        env:
+          XDG_RUNTIME_DIR: /tmp/wn-runtime
+          DBUS_SYSTEM_BUS_ADDRESS: unix:path=/tmp/wn-system-bus
+          LIBGL_ALWAYS_SOFTWARE: '1'
+
       - name: Stop the session
         if: always()
         run: ./tools/dev.sh stop || true
@@ -309,6 +319,16 @@ jobs:
           # No GPU in the container: mutter and the GTK clients render through software.
           LIBGL_ALWAYS_SOFTWARE: '1'
           GSK_RENDERER: cairo
+
+      # The rendering leg: the decoration against live libadwaita's, on the same frame. Software GL, and
+      # no `GSK_RENDERER` override - the two sides are two renderings of one bake, so putting the
+      # reference on GTK's Cairo shadow path while ours stays on the GLSL is a grey level of its own.
+      - name: Check the decoration fidelity
+        run: dbus-run-session -- python3 tools/check-decoration.py --check
+        env:
+          XDG_RUNTIME_DIR: /tmp/wn-runtime
+          DBUS_SYSTEM_BUS_ADDRESS: unix:path=/tmp/wn-system-bus
+          LIBGL_ALWAYS_SOFTWARE: '1'
 
       - name: Stop the session
         if: always()
