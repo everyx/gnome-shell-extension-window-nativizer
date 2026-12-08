@@ -51,6 +51,12 @@ describe('WindowDecoration (lifecycle and orchestration)', () => {
             this._mergeEnabled();
         }
 
+        /** The paint clock's verdict: a paint that could not derive a frame. */
+        suspend() {
+            this.suspended = true;
+            this._mergeEnabled();
+        }
+
         _mergeEnabled() {
             this.set_enabled(clipShouldRun({
                 wanted: this.wanted ?? true, hasArea: this.paintedArea ?? true,
@@ -91,9 +97,12 @@ describe('WindowDecoration (lifecycle and orchestration)', () => {
             return {phaseInTransform: true, frame: null, scale: null, suspended: false};
         }
 
-        // The real effect queues its disable on an idle; detaching it has to drop that idle.
+        // The real effect queues its disable on an idle; detaching it drops that idle and the latch
+        // with it, so a decoration kept for a close animation cannot report a disagreeing pair.
         cancelPendingDisable() {
             this.cancelled = (this.cancelled ?? 0) + 1;
+            this.suspended = false;
+            this._mergeEnabled();
         }
     }
 
@@ -847,24 +856,27 @@ describe('WindowDecoration (lifecycle and orchestration)', () => {
     });
 
     it('keeps the history still when the overview sync throws, which is the last thing it does', () => {
-        // `setOverviewMode` is not a harmless epilogue: it reaches the clip's resume, its enabled flag
-        // and a pass push. If it threw after the history had been written, the guarantee would hold
-        // for every stage but the last one.
-        class ThrowingResumeClip extends MockClipEffect {
+        // `setOverviewMode` is not a harmless epilogue: it reaches the clip, its overview child and a
+        // pass push. If it threw after the history had been written, the guarantee would hold for every
+        // stage but the last one. It throws from `setWanted`, not from `resume`: the pass calls `resume`
+        // early now, so a mock throwing there would fail before the shadow and the settle and pin a
+        // stage that is no longer the last one.
+        class ThrowingOverviewClip extends MockClipEffect {
             constructor(...args) {
                 super(...args);
-                this.failResume = false;
+                this.failWanted = false;
             }
 
-            resume() {
-                if (this.failResume)
+            setWanted(wanted) {
+                if (this.failWanted)
                     throw new Error('Mutter is tearing down');
+                super.setWanted(wanted);
             }
         }
         const deco = new WindowDecoration(mockWin, {
             container: mockContainer,
             display: mockDisplay,
-            RoundedClipEffect: ThrowingResumeClip,
+            RoundedClipEffect: ThrowingOverviewClip,
             ShadowActor: MockShadowActor,
             ResizeBand: MockResizeBand,
             journal: new Journal({warn: () => {}}),
@@ -889,7 +901,7 @@ describe('WindowDecoration (lifecycle and orchestration)', () => {
         const firstBuffer = {x: 0, y: 0, width: 800, height: 600};
         pass(firstBuffer);
         const afterFirst = deco.bodyPlan.settle;
-        deco.clip.failResume = true;
+        deco.clip.failWanted = true;
 
         // A buffer that moved, so the witness advancing would be visible: comparing two equal passes
         // would prove nothing, which is how the first cut of this spec passed on a broken order.
@@ -1739,6 +1751,48 @@ describe('WindowDecoration (lifecycle and orchestration)', () => {
 
         const whole = makeEffectActor({width: 800, height: 600});
         deco.apply({actions, inputs, actor: mockActor, target: {actor: whole, phaseInTransform: false}});
+        expect(deco.clip.enabled).toBe(true);
+    });
+
+    it('the overview cannot lift a suspension the paint set; a pass can', () => {
+        // Ownership: the overview only says whether it wants the clip. A suspended-then-disabled effect
+        // never paints, so a *pass* - which replaced the plan the suspension was about - re-arms it.
+        const deco = new WindowDecoration(mockWin, {
+            container: mockContainer,
+            display: mockDisplay,
+            RoundedClipEffect: MockClipEffect,
+            ShadowActor: MockShadowActor,
+            ResizeBand: MockResizeBand,
+        });
+        const actions = {
+            drawClip: true, drawRing: false, drawShadow: true, drawResize: false,
+            ring: {clear: false, safeInset: false},
+            style: {radius: 12, outline: null, shadows: []},
+        };
+        const inputs = {
+            insets: {left: 0, top: 0, right: 0, bottom: 0}, monitorScale: 1,
+            frameRect: {x: 0, y: 0, width: 800, height: 600},
+            bufferRect: {x: 0, y: 0, width: 800, height: 600},
+            bufferWidth: 800, bufferHeight: 600, frameWidth: 800, frameHeight: 600,
+        };
+
+        deco.apply({actions, inputs, actor: mockActor});
+        deco.clip._actor = {width: 800, height: 600};
+        deco.repaintCuts();
+        expect(deco.clip.enabled).toBe(true);
+
+        // The paint could not derive a frame at this geometry.
+        deco.clip.suspend();
+        expect(deco.clip.enabled).toBe(false);
+
+        // The overview's transition wants the clip and must not override that.
+        deco.setOverviewMode(false);
+        expect(deco.clip.suspended).toBe(true);
+        expect(deco.clip.enabled).toBe(false);
+
+        // A pass replaces the plan the suspension recorded, so it re-arms the latch.
+        deco.apply({actions, inputs, actor: mockActor});
+        expect(deco.clip.suspended).toBe(false);
         expect(deco.clip.enabled).toBe(true);
     });
 

@@ -196,6 +196,10 @@ export class WindowDecoration {
         const {actions, ring, inOverview} = read;
 
         this._syncClip(actions.drawClip || actions.ring.clear, read.clipTarget, ring.insets, inOverview);
+        // A pass is a fresh reading of everything, so it re-arms the paint's latch: the judgement the
+        // suspension recorded was about a plan this pass has just replaced, and a disabled effect
+        // never paints, so nothing else could lift it. The overview's own transition does not.
+        this.clip?.resume?.();
 
         const deferToClientShadow = actions.ring.clear && !this.clip;
         this._syncShadow(actions.drawRing || (!deferToClientShadow && actions.drawShadow), winActor);
@@ -277,10 +281,9 @@ export class WindowDecoration {
     _syncOverviewClip(mode) {
         if (!this.clip)
             return;
+        // One reason, and only its own: the overview says whether it wants the clip, and it has no
+        // standing to lift a suspension the paint set - that latch is the paint's to clear.
         const wanted = this.overview.inOverview ? mode === 'clip' : true;
-        if (wanted)
-            this.clip.resume?.();
-        // A reason, not the flag: this pass may not override the paint's suspension or a zero area.
         this.clip.setWanted?.(wanted);
         this._pushPass();
     }
