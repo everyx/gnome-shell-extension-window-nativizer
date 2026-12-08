@@ -11,8 +11,10 @@
  * This reads the tree with `espree`, not the text: the first version matched source lines, so a comment
  * or a log string mentioning `set_enabled` failed it while `this['enabled'] = true` and `Reflect.set`
  * slipped past - the cost `docs/development.md` § *A check that reads code reads syntax, not text*
- * predicts. A write is a member expression the code assigns to, calls, or increments, and the merge is
- * the only method whose body may contain one of those.
+ * predicts. A write is a member expression the code assigns to, calls, increments, or hands to
+ * `Reflect.set`, and the merge is the only method whose body may contain one of those - the forms this
+ * codebase writes in, not every form that could exist: an indirect call or an `Object.assign(this,
+ * {enabled})` would slip past, and catching those is review's job rather than this parser's.
  *
  * `lib/targetRebuild.js` cycles the flag on purpose, to free an offscreen target's density, and its last
  * line merges again; this rule is about the effect, not about every caller of the Clutter method.

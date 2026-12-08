@@ -35,15 +35,20 @@ axis is the whole condition (a sub-pixel axis is padded, not lost): the texture 
 (`MAX (size, 1)`) and the framebuffer's viewport is set to that 1x1 when it is allocated, so what fails
 is the effect's own request for a 0x0 viewport - its `g_return_if_fail (width > 0 && height > 0)`,
 logged as a CRITICAL from inside `pre_paint` while the frame is drawn through the 1x1 viewport, before
-any effect's `paint_target()` runs. A mapped actor with
-a zero on one axis is still painted; with a zero on both its paint volume is empty and an ordinary pass
-culls it out, but a clone or an off-stage paint skips that culling and reaches the same place.
+any effect's `paint_target()` runs. A mapped actor with a zero on one axis is still painted; with a
+zero on both its paint volume is empty and an ordinary pass culls it out, but a clone or an off-stage
+paint skips that culling and reaches the same place.
 
 So the pass is declined from the allocation clock instead, which arrives before the paint and outside
 it: `repaintCuts()` - the one place both allocation observers already call - reports the area of the
 actor the effect is attached to, and the effect merges that with the paint's own suspension and with
 whether anything wants the clip at all (`clipShouldRun`, `clipParams.js`) into the single `enabled` it
-writes. A disabled clip paints the actor directly, which is what a clip with nothing to cut wants.
+writes. Each clock may lift only its own latch: the overview's transition sets `wanted` and nothing
+else, while the suspension is re-armed by the paint that derived a frame, by the pass that replaced the
+plan it was recorded against, and by `cancelPendingDisable()` when a teardown drops the pending disable
+with it - a disabled effect never paints, so the pass is the only thing that can give it another frame
+to decide on. A disabled clip paints the actor directly, which is what a clip with nothing to cut
+wants.
 Overriding `vfunc_pre_paint` was tried first and does not work here: `super.vfunc_pre_paint()` does not
 chain through this GJS subclass, so the override returned false on every frame and the clip stopped
 applying altogether.
@@ -274,7 +279,7 @@ come next, and only then does the pass write the state the next one reads back. 
 enforces that order now: the reads and the writes cannot be interleaved by editing a line, because
 they are in different methods with a value between them. It used to hold because every part of that
 walk calls into GObject - a lock, an unmanage or a teardown mid-pass throws, and so can the clip's
-resume at the end. The manager swallows that throw, so a half-applied pass used to leave the
+resume early in `_drawPass` and the overview sync that closes it. The manager swallows that throw, so a half-applied pass used to leave the
 settle's reference points and the ring witness advanced while nothing had been drawn, and the next
 pass compared against a pass that never happened.
 
