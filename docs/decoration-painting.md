@@ -267,18 +267,22 @@ A line from them means an invariant was violated, never that the decoration was 
 
 **The shadow is not resized to match; only its cast follows the authority.** That is deliberate, and it was verified rather than assumed: driving the authority larger than the shadow actor's own allocation in a nested session at 1.3333 (control 700×500; +28 ⇒ +28.5 logical px of visible shadow; +120 ⇒ +120) showed the added area is painted. `ShadowActor` overrides no paint volume, so a custom paint node is not clipped by the allocation, and the extra slices appear.
 
-**The cast is repainted on the actor's geometry clock, not on the pass clock.** Clutter damages an
-actor only where something queues a redraw: `clutter_actor_allocate()` ends with *"Caller should call
-clutter_actor_queue_redraw() if needed"* (`clutter-actor.c`), and only the transform setters queue one
-themselves. Our shadow is the window's **sibling** in the window group, so none of the damage the
-window's own surface queues reaches it; between the manager's debounced passes the only redraws came
-from the pass's setters, and a resize moves none of the properties those watch. The clip was repainted
-every frame by the window's damage and the cast about once per pass, so on a shrink the previous
-body's cutout stood over the smaller window: the desktop showed through the band between the two
-bodies, and the shadow read as left behind, thicker on the edge that grew. `_syncGeometry()` now queues
-a redraw when the window actor's geometry changes; its paint volume is invalidated in the same layout
-pass, so Clutter damages the previous and the current extent (`add_actor_to_redraw_clip()`) and the
-vacated band is repainted too.
+**One clock repaints both cuts.** Clutter damages an actor only where something queues a redraw:
+`clutter_actor_allocate()` ends with *"Caller should call clutter_actor_queue_redraw() if needed"*
+(`clutter-actor.c`), and only the transform setters queue one themselves. Our shadow is the window's
+**sibling** in the window group, so none of the damage the window's own surface queues reaches it; the
+clip, being inside that subtree, is repainted every frame by it. Without one owner for the other half,
+the cast trailed the cut by up to a pass - the manager's passes are debounced to 50ms - and on a shrink
+the previous body's cutout stood over the smaller window.
+
+The owner is the decoration, not either effect: `WindowTracking` already observes the window actor and
+its surface container - the container's allocation can move while the actor's does not, which is why it is
+watched separately - and both observers call `WindowDecoration.repaintCuts()`, which repaints the clip and
+the cast in one place (`windowDecoration.js`). The two answers a geometry signal gives are deliberately different - "must
+the cuts be redrawn" is now, "is there a decision to make" waits for the burst to end through the
+debounce - and the repaint is one call so a third consumer joins it rather than subscribing to the actor
+again. Clutter invalidates the shadow's paint volume in the same layout pass, so it damages the previous
+and the current extent (`add_actor_to_redraw_clip()`) and the vacated band is repainted too.
 
 **A target read that changes in place must schedule a relayout.** `setClipTarget()` compares not only the target reference but the read it was given: the same container resized is a change, and an unknown↔known read is a change too. Without that comparison the shadow kept a stale cast while the clip - which re-reads its size at paint - moved its cut, which is exactly the "shadow edge shifts" symptom on a window whose target resized without the window actor following.
 

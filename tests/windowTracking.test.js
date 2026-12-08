@@ -15,15 +15,25 @@ import {WindowType} from '../src/lib/mutterRules.generated.js';
 function fakeEmitter(extra = {}) {
     let nextId = 1;
     const live = new Map();  // id -> signal
+    const handlers = new Map();  // id -> callback, so a test can fire one signal
     return {
         ...extra,
-        connect(signal) {
+        connect(signal, handler) {
             const id = nextId++;
             live.set(id, signal);
+            if (typeof handler === 'function')
+                handlers.set(id, handler);
             return id;
         },
         disconnect(id) {
             live.delete(id);
+            handlers.delete(id);
+        },
+        emit(signal) {
+            for (const [id, handler] of handlers) {
+                if (live.get(id) === signal)
+                    handler(this);
+            }
         },
         get liveSignals() {
             return [...live.values()];
@@ -67,8 +77,10 @@ function makeTracker(overrides = {}) {
     return {tracking, due, gone};
 }
 
-const decoration = () => ({destroyed: false, destroy() {
+const decoration = () => ({destroyed: false, repainted: 0, destroy() {
     this.destroyed = true;
+}, repaintCuts() {
+    this.repainted += 1;
 }});
 
 describe('WindowTracking — which windows it drives', () => {
@@ -106,6 +118,22 @@ describe('WindowTracking — what wakes a pass', () => {
 
         expect(due).toEqual([win]);
         expect(tracking.get(win).firstFrameDone).toBeTrue();
+    });
+
+    it('repaints both cuts on an allocation, and leaves the pass on its debounce', () => {
+        // The two questions one signal answers, and they are not the same question: "must the cuts be
+        // redrawn" is now, "is there a decision to make" waits for the burst to end.
+        const {tracking, due} = makeTracker();
+        const actor = fakeActor();
+        const win = fakeWindow({actor});
+        const deco = decoration();
+        tracking.add(win, deco);
+        due.length = 0;
+
+        tracking._onAllocation(win, actor);
+
+        expect(deco.repainted).toBe(1);
+        expect(due).toEqual([]);
     });
 
     it('waits on the debounce when the actor has no allocation yet', () => {
@@ -187,6 +215,22 @@ describe('WindowTracking — what wakes a pass', () => {
         expect(first.liveCount).toBe(0);
         expect(second.liveSignals).toContain('notify::allocation');
         expect(tracking.get(win).wiredContainer).toBe(second);
+    });
+
+    it('repaints both cuts when a container allocates under an actor that did not', () => {
+        // The container moves on its own clock - 0 -> real, a buffer swap - and the actor's allocation
+        // does not follow it, so this source needs the same immediate repaint as the actor's.
+        const {tracking} = makeTracker();
+        const container = fakeEmitter({width: 800, height: 600, x: 0, y: 0});
+        const actor = fakeEmitter({width: 800, height: 600, get_children: () => [container]});
+        const win = fakeWindow({actor});
+        const deco = decoration();
+        tracking.add(win, deco);
+        deco.repainted = 0;
+
+        container.emit('notify::allocation');
+
+        expect(deco.repainted).toBe(1);
     });
 
     it('hands the container it read to the pass, so the clip need not read the rule again', () => {

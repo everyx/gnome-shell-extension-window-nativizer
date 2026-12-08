@@ -32,6 +32,10 @@ describe('WindowDecoration (lifecycle and orchestration)', () => {
             this.enabled = val;
         }
 
+        queue_repaint() {
+            this.repaints = (this.repaints ?? 0) + 1;
+        }
+
         setParams(params) {
             this.params = params;
         }
@@ -73,6 +77,10 @@ describe('WindowDecoration (lifecycle and orchestration)', () => {
             this.style = null;
             this.scale = 1;
             this.clipTarget = null;
+        }
+
+        queue_redraw() {
+            this.redraws = (this.redraws ?? 0) + 1;
         }
 
         // Same guard as the real actor: a scale that is not a usable number leaves the last one.
@@ -1584,6 +1592,38 @@ describe('WindowDecoration (lifecycle and orchestration)', () => {
             expect(deco.stateView.ring.insets).toBeNull();
             expect(deco._witness.ring).toBeNull();
         });
+    });
+
+    it('repaints both cuts from one clock, because both read the window at paint', () => {
+        // The pair this guards: a change that repaints the clip and forgets the cast (or the other
+        // way round) shows as a cutline and its shadow parting on the frame the window moved.
+        const deco = new WindowDecoration(mockWin, {
+            container: mockContainer,
+            display: mockDisplay,
+            RoundedClipEffect: MockClipEffect,
+            ShadowActor: MockShadowActor,
+            ResizeBand: MockResizeBand,
+        });
+        deco.apply({
+            actions: {
+                drawClip: true, drawRing: false, drawShadow: true, drawResize: false,
+                ring: {clear: false, safeInset: false},
+                style: {radius: 12, outline: null, shadows: []},
+            },
+            inputs: {
+                insets: {left: 0, top: 0, right: 0, bottom: 0}, monitorScale: 1,
+                frameRect: {x: 0, y: 0, width: 800, height: 600},
+                bufferRect: {x: 0, y: 0, width: 800, height: 600},
+                bufferWidth: 800, bufferHeight: 600, frameWidth: 800, frameHeight: 600,
+            },
+            actor: mockActor,
+            target: mockActor,
+        });
+
+        deco.repaintCuts();
+
+        expect(deco.clip.repaints).toBe(1);
+        expect(deco.shadow.redraws).toBe(1);
     });
 
     it('applies overview mode settings through apply() contract', () => {
