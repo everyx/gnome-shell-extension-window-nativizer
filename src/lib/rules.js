@@ -13,7 +13,6 @@ export const RULE_AXES = Object.freeze([
     RuleAxis.CORNERS, RuleAxis.SHADOW, RuleAxis.RESIZE,
 ]);
 
-/** Parse a stored state: reversed axes, comma-separated in canonical order. Null when invalid. */
 export function parseRuleState(state) {
     if (typeof state !== 'string')
         return null;
@@ -22,7 +21,6 @@ export function parseRuleState(state) {
     if (state === '')
         return axes;
 
-    // Order is part of the format: prefs renders canonically, so a hand-edited misorder drops.
     let lastIndex = -1;
     for (const part of state.split(',')) {
         const index = RULE_AXES.indexOf(part);
@@ -34,7 +32,6 @@ export function parseRuleState(state) {
     return axes;
 }
 
-/** The canonical stored form: reversed axes in order, e.g. 'corners,shadow'. '' means no rule. */
 export function buildRuleState(axes = null) {
     const reversed = new Set(axes ?? []);
     return RULE_AXES.filter(axis => reversed.has(axis)).join(',');
@@ -44,13 +41,11 @@ export function boolString(value) {
     return value ? 'true' : 'false';
 }
 
-/** Splits at the last colon: the identity is opaque, so it may itself hold ':' and spaces. */
 function splitRuleKey(key) {
     const sep = key.lastIndexOf(':');
     return {identity: key.slice(0, sep), specifier: key.slice(sep + 1)};
 }
 
-/** Lowercases the identity only, so matching ignores the case a client reports. */
 function canonicalRuleKey(key) {
     const {identity, specifier} = splitRuleKey(key);
     return `${identity.toLowerCase()}:${specifier}`;
@@ -70,13 +65,11 @@ export function chooseWindowIdentity({declared = '', peer = '', tracked = '', pi
         return peer.trim();
     if (tracked && !isWindowBackedAppId(tracked))
         return tracked;
-    // pid changes on restart, so a rule keyed on it is session-scoped.
     return pid > 0 ? `pid-${pid}` : '';
 }
 
 const BOOL_FIELD = '(?:true|false)';
 
-/** The rule key's attributes in canonical order: one statement of names, keys and converters. */
 export const FINGERPRINT_FIELDS = [
     {
         name: 'client_type',
@@ -110,7 +103,6 @@ const FINGERPRINT_MAP = Object.freeze(
     Object.fromEntries(FINGERPRINT_FIELDS.map(f => [f.name, f]))
 );
 
-/** Reads the seven attributes off a kind object, filling each omission with its fallback. */
 function readKind(kind = {}) {
     const fields = {};
     for (const field of FINGERPRINT_FIELDS) {
@@ -123,7 +115,6 @@ function readKind(kind = {}) {
 // Only a fixed-size key may carry size=WxH; the identity is opaque, so pin just the specifier.
 const SIZE_SUFFIX = ',size=\\d+x\\d+';
 
-/** One shape's specifier grammar: the table with that shape's pinned attributes applied. */
 function specifierPattern(pinned) {
     return FINGERPRINT_FIELDS
         .map(field => `${field.name}=${pinned[field.name] ?? field.pattern}`)
@@ -159,7 +150,6 @@ export function buildRuleKey(wmClass, kind = {}) {
     return `${wmClass.toLowerCase()}:${specifier}`;
 }
 
-/** Sanitizes picked-rule titles: canonical key -> one-line title, display only. */
 export function sanitizeRuleTitles(rawTitles = {}) {
     if (!rawTitles || typeof rawTitles !== 'object')
         return {};
@@ -169,11 +159,9 @@ export function sanitizeRuleTitles(rawTitles = {}) {
     for (const [key, title] of Object.entries(rawTitles)) {
         if (!VALID_RULE_KEY_PATTERN.test(key) || typeof title !== 'string')
             continue;
-        // One line beside an app name: a newline would break the row.
         const oneLine = title.replace(/[\r\n]+/g, ' ').trim();
         if (!oneLine)
             continue;
-        // Same canonicalisation as the states, or a mixed-case key loses its title next write.
         const canonicalKey = canonicalRuleKey(key);
         if (seenKeys.has(canonicalKey)) {
             journal.warn(`Dropping case-colliding title key "${key}" (conflicts with "${seenKeys.get(canonicalKey)}")`);
@@ -205,7 +193,6 @@ export function sanitizeWindowRules(rawRules = {}) {
             continue;
         }
 
-        // Nothing reversed is no rule: drop the row rather than store ''.
         const canonical = buildRuleState(axes);
         if (!canonical)
             continue;
@@ -274,7 +261,6 @@ export function resolveRule(wmClass, rules = {}, kind = {}) {
     const isFixed = !fields.allowsResize && Number.isFinite(frameWidth) && Number.isFinite(frameHeight) && frameWidth > 0 && frameHeight > 0;
 
     const has = key => Boolean(key && Object.prototype.hasOwnProperty.call(rules, key));
-    // Fixed window: exact-size key first, then generic; a resizable window has only generic.
     if (isFixed) {
         const exactKey = buildRuleKey(wmClass, {...fields, width: frameWidth, height: frameHeight});
         const matched = has(exactKey) ? parseRuleState(rules[exactKey]) : null;
@@ -289,7 +275,6 @@ export function resolveRule(wmClass, rules = {}, kind = {}) {
     return null;
 }
 
-/** @returns The kind a wire dictionary describes, each string value through the field's parse. */
 export function kindFromWire(properties = {}) {
     const kind = {};
     for (const field of FINGERPRINT_FIELDS) {
@@ -300,7 +285,6 @@ export function kindFromWire(properties = {}) {
     return kind;
 }
 
-/** @returns The kind a parsed key describes; parseRuleKey typed the values, this renames them. */
 export function kindFromSpecifier(specifier = {}) {
     const kind = {};
     for (const field of FINGERPRINT_FIELDS) {
@@ -310,7 +294,6 @@ export function kindFromSpecifier(specifier = {}) {
     return kind;
 }
 
-/** The picker's property dictionary: the same seven attributes the key stores, same table. */
 export function fingerprintProperties(reading) {
     const fields = kindFromReading(reading);
     const properties = {};

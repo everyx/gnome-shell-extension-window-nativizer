@@ -1,5 +1,3 @@
-/** Pure: it reverses whatever the decision module answers, so the two agree by construction. */
-
 import {evaluateWindowActions, isDecoratableWindowType} from './detector.js';
 import {
     RULE_AXES,
@@ -44,7 +42,6 @@ export function ruleAxisCapabilities({
     };
 }
 
-/** The whole correction, not the smallest: the user picked it because it already looks wrong. */
 export function suggestedRuleState(params) {
     const caps = ruleAxisCapabilities(params);
     return buildRuleState(RULE_AXES.filter(axis => caps[axis]));

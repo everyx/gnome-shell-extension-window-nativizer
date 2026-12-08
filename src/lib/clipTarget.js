@@ -1,5 +1,3 @@
-/** The clip target and the phase strategy it implies: the surface container, else the actor. */
-
 import {WindowClientType} from './mutterRules.generated.js';
 import {getSurfaceContainer, isCompatibleSurfaceGeometry, isForeignWidget, isUnallocatedSurfaceBox} from '../platform/surfaceContainer.js';
 import {getWindowClientType} from '../platform/window.js';
@@ -14,7 +12,6 @@ export function getX11SurfaceChild(actor, St = null) {
     return children.find(child => !isForeignWidget(child, St)) ?? null;
 }
 
-/** The container comes from `getSurfaceContainer`, so clip and phase mirror name one actor. */
 export function resolveClipTarget(win, actor, St = null, surfaceContainer = undefined) {
     if (!actor)
         return null;
@@ -38,7 +35,6 @@ export function resolveClipTarget(win, actor, St = null, surfaceContainer = unde
     return {actor: defaultTarget, phaseInTransform: false};
 }
 
-/** Clutter offsets by the parent position, offscreenQuad does not, so only integer boxes agree. */
 export function isIntegerAlignedSurfaceBox(candidate) {
     if (!candidate)
         return false;
@@ -46,10 +42,7 @@ export function isIntegerAlignedSurfaceBox(candidate) {
     return Number.isInteger(width) && Number.isInteger(height);
 }
 
-/**
- * The container transform carries the phase; the fallback folds the phase Mutter applied, and the
- * mirror stands in only when that read is unavailable. Null keeps the last good phase.
- */
+/** The container transform carries it; otherwise Mutter's applied phase, then the mirror. Null keeps the last. */
 export function resolveClipPhase(target, win, St = null) {
     if (target?.phaseInTransform)
         return ZERO_PHASE;

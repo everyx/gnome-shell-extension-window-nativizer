@@ -1,5 +1,3 @@
-/** Strips placed from the actor's live size each allocation, so a resize cannot strand them. */
-
 import Atk from 'gi://Atk';
 import Clutter from 'gi://Clutter';
 import GObject from 'gi://GObject';
@@ -50,7 +48,6 @@ function sameConstrainedEdges(a, b) {
     return a === b || (a && b && insetsEqual(a, b));
 }
 
-/** Whether a setGeometry call would change anything, which is what decides the relayout. */
 function sameGeometry(a, b) {
     return a.scale === b.scale && a.boundsUnknown === b.boundsUnknown &&
         insetsEqual(a.insets, b.insets) && sameBounds(a.bounds, b.bounds) &&
@@ -60,7 +57,6 @@ function sameGeometry(a, b) {
 export const ResizeBand = GObject.registerClass({
     GTypeName: RESIZE_BAND_G_TYPE,
 }, class ResizeBand extends St.Widget {
-    /** @param container - windowGroup; the band is inserted above windowActor */
     _init(windowActor, container) {
         // clip_to_allocation keeps picking in the band box: nothing of ours swallows a stray click.
         super._init({
@@ -82,10 +78,8 @@ export const ResizeBand = GObject.registerClass({
         this._params = {frame: null, bounds: null, scale: 1};
         this._frame = null;
         this._hover = null;
-        // Everything setGeometry is told, as one record: the check and the layout read it whole.
         this._geometry = NO_GEOMETRY;
 
-        // Bound directly to the actor: a debounced read would lag the live size during a drag.
         for (const [coordinate, offset] of [
             [Clutter.BindCoordinate.X, -OUTER],
             [Clutter.BindCoordinate.Y, -OUTER],
@@ -99,7 +93,6 @@ export const ResizeBand = GObject.registerClass({
                 name: `${RESIZE_BAND_G_TYPE}-${region}`,
                 reactive: true,
             });
-            // connectObject ties the handlers to this band, so destroy() takes them with it.
             child.connectObject('enter-event', (_actor, event) => {
                 this._applyCursor(region, event);
                 this._focusOnEnter(event);
@@ -113,7 +106,6 @@ export const ResizeBand = GObject.registerClass({
             this._regions.set(region, child);
         }
 
-        // Follow the actor's visibility, so a minimized window leaves no click-catching strip.
         this._visibleBinding = windowActor.bind_property(
             'visible', this, 'visible', GObject.BindingFlags.SYNC_CREATE);
         this._subscriptions.connect(windowActor, 'destroy', () => this.destroy());
@@ -124,7 +116,6 @@ export const ResizeBand = GObject.registerClass({
     /** What the geometry derives from; strips are placed in vfunc_allocate, so no absolute px. */
     setGeometry({insets, bounds = null, boundsUnknown = false, scale = 1, constrainedEdges = null}) {
         const next = {
-            // Copied, so a caller reusing one insets object cannot change the geometry under us.
             insets: {...insets ?? ZERO_INSETS},
             bounds: bounds ? {x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height} : null,
             boundsUnknown: Boolean(boundsUnknown),
@@ -138,25 +129,20 @@ export const ResizeBand = GObject.registerClass({
         this.queue_relayout();
     }
 
-    /** Runs after the BindConstraints sized the container, so strips match the painted size. */
     vfunc_allocate(box) {
-        // Bypass the layout manager to keep the direct child allocations.
         this.set_allocation(box);
 
         // A late allocation can arrive after or during destroy().
         if (!this._childBox)
             return;
 
-        // Sign conventions live in the pure bandParamsInto; the scratch record is reused each frame.
         bandParamsInto(this._params, box, this._geometry.insets, this._geometry.bounds, this._geometry.scale);
-        // Kept for `_directionForEvent()`, which resolves the pointer in the same container frame.
         this._frame = this._params.frame;
 
         const changed = computeResizeBandsInto(this._bands, {
             frame: this._params.frame,
             bounds: this._params.bounds,
             boundsUnknown: this._geometry.boundsUnknown,
-            // No surface clip: the band may sit outside the client's surface.
             scale: this._params.scale,
             constrainedEdges: this._geometry.constrainedEdges,
         });
@@ -173,7 +159,6 @@ export const ResizeBand = GObject.registerClass({
             child.allocate(childBox);
         }
 
-        // The ground moved: drop the stale cursor, but only on a move, or hover flickers each time.
         if (changed)
             this.resetCursor();
     }
@@ -189,8 +174,6 @@ export const ResizeBand = GObject.registerClass({
     }
 
     destroy() {
-        // Off the window group first: the steps below can throw (an unbind on a finalized source), and
-        // the strips this band parented are reactive - left in the group they keep taking clicks.
         try {
             this._container?.remove_child(this);
         } catch {
@@ -211,7 +194,6 @@ export const ResizeBand = GObject.registerClass({
         super.destroy();
     }
 
-    /** The strip only delivered the event; the frame carries the geometry, in GTK's own order. */
     _directionForEvent(event) {
         if (!this._frame)
             return null;
@@ -236,10 +218,6 @@ export const ResizeBand = GObject.registerClass({
         return Clutter.EVENT_PROPAGATE;
     }
 
-    /**
-     * Mutter decides pointer focus from the surface under the pointer, and a strip is not part of
-     * that surface: without this the window would lose focus the moment the pointer reached it.
-     */
     _focusOnEnter(event) {
         if (!focusesOnPointer() || !this._windowActor)
             return;
@@ -260,8 +238,6 @@ export const ResizeBand = GObject.registerClass({
         if (!win)
             return Clutter.EVENT_PROPAGATE;
 
-        // Focus first: mutter focuses the press before it reads a single modifier, and focusing here
-        // can run a decoration pass synchronously, so nothing of this press may be read before it.
         focusWindow(win, event.get_time());
 
         const intent = pressIntent({

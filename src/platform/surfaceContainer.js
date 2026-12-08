@@ -1,13 +1,9 @@
-/** Which actor under a window paints its surface: an inference over the actor tree, not an accessor. */
-
 import {getWindowActor, getWindowBufferRect, getWindowFrameRect} from './window.js';
 
-/** Every preview clone paints through this container; a clone overrides only actor opacity. */
 export function getWindowSurfaceContainer(win) {
     return getSurfaceContainer(getWindowActor(win), win, null);
 }
 
-/** Whether an actor is an injected foreign widget (the platform layer may not import `lib/`). */
 export function isForeignWidget(child, St = null) {
     if (!child)
         return false;
@@ -35,12 +31,10 @@ export function isUnallocatedSurfaceBox(candidate) {
     return width === undefined || height === undefined || width === 0 || height === 0;
 }
 
-/** Whether a box is a readable extent: both axes measured, not a zero that a failed read leaves. */
 function isReadableSize(size) {
     return Boolean(size) && size.width > 0 && size.height > 0;
 }
 
-/** Whether a box matches the buffer's dimensions, ignoring where it sits. */
 function hasBufferDimensions(candidate, win) {
     if (!candidate || !win)
         return false;
@@ -59,10 +53,6 @@ function hasBufferDimensions(candidate, win) {
         Math.abs(candH - buffer.height) <= EPSILON;
 }
 
-/**
- * Whether a box could be the window's own surface: it covers the frame, one-sidedly, because a
- * client-decorated container can carry the shadow margins it paints.
- */
 export function coversWindowFrame(size, frame) {
     if (!isReadableSize(size) || !isReadableSize(frame))
         return false;
@@ -70,17 +60,14 @@ export function coversWindowFrame(size, frame) {
     return size.width >= frame.width - EPSILON && size.height >= frame.height - EPSILON;
 }
 
-/** Whether a container sits at (0,0) at the buffer's size and covers the frame. */
 export function isCompatibleSurfaceGeometry(candidate, win) {
     if (!hasBufferDimensions(candidate, win))
         return false;
 
-    // The buffer read is not a second witness: a just-mapped container and `get_buffer_rect()` can
-    // agree on a box the frame rect has already outgrown.
     if (!coversWindowFrame(candidate, getWindowFrameRect(win)))
         return false;
 
-    // The clip reads this box as the buffer's own space, so an offset shifts the cut by that much.
+    // The clip reads this box as the buffer's own space: an offset shifts the cut.
     const ORIGIN_EPSILON = 1e-6;
     return Math.abs(candidate.x ?? 0) <= ORIGIN_EPSILON &&
         Math.abs(candidate.y ?? 0) <= ORIGIN_EPSILON;
@@ -94,7 +81,6 @@ export function getSurfaceContainer(actor, win, St = null) {
         if (nonForeign.length === 1)
             return nonForeign[0];
 
-        // An unallocated child may be the real container; returning it makes the resolver wait.
         const unallocated = nonForeign.find(isUnallocatedSurfaceBox);
         if (unallocated)
             return unallocated;
@@ -103,7 +89,6 @@ export function getSurfaceContainer(actor, win, St = null) {
         if (compatible.length !== 1)
             return null;
 
-        // Another child is buffer-sized but off-origin: maybe the container mid-move, so fall back.
         if (nonForeign.some(child =>
             child !== compatible[0] && hasBufferDimensions(child, win)))
             return null;
@@ -115,7 +100,6 @@ export function getSurfaceContainer(actor, win, St = null) {
     }
 }
 
-/** Children covering the box: a second actor there paints corners the mask cannot round. */
 export function countSurfaceActorsCoveringBox(container, St = null) {
     try {
         const box = actorBox(container);

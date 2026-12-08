@@ -1,5 +1,3 @@
-/** Which signals can change a decoration input, and how a burst of them becomes one pass. */
-
 import GLib from 'gi://GLib';
 
 import {isDecoratableWindowType} from './detector.js';
@@ -17,10 +15,8 @@ const WINDOW_SIGNALS = [
     'notify::fullscreen', 'notify::main-monitor', 'highest-scale-monitor-changed',
 ];
 
-// Children coming and going can replace the clip target; the actor's allocation is the gate below.
 const ACTOR_SIGNALS = ['child-added', 'child-removed'];
 
-/** One tracked window; its signals, debounce and first-frame gate outlive the decoration. */
 class TrackedWindow {
     constructor(win, decoration, pid) {
         this.win = win;
@@ -32,9 +28,7 @@ class TrackedWindow {
         this.idleId = null;
         this.firstFrameDone = false;
         this.actorWired = false;
-        // The container notify::allocation is connected to, so a re-wiring pass cannot repeat it.
         this.wiredContainer = null;
-        // A vanished container keeps its wiredContainer subscription, but this read reports none.
         this.surfaceContainer = null;
     }
 
@@ -70,7 +64,6 @@ export class WindowTracking {
             isDecoratableWindowType(getWindowType(win));
     }
 
-    /** Runs the first pass now when the actor is allocated, else when its allocation arrives. */
     add(win, decoration) {
         if (!this.accepts(win))
             return null;
@@ -115,7 +108,6 @@ export class WindowTracking {
                 record.subscriptions.connect(actor, signal, () => this.touch(win), {lenient: true});
         }
 
-        // The container's allocation can move (0 -> real, buffer swap) while the actor's does not.
         const container = getSurfaceContainer(actor, win, this._St);
         record.surfaceContainer = container;
         if (container && container !== record.wiredContainer) {
@@ -123,14 +115,12 @@ export class WindowTracking {
                 this._unwatch(record, record.wiredContainer);
             record.wiredContainer = container;
             record.subscriptions.connect(container, 'notify::allocation', () => {
-                // The same pair as the actor's: the cuts read this live, the decision waits for the burst.
                 record.decoration.repaintCuts();
                 this.touch(win);
             }, {lenient: true});
         }
     }
 
-    /** Coalesces a burst into one pass; a window already waiting keeps the pass it has. */
     touch(win) {
         const record = this._windows.get(win);
         if (!record || record.timeout)
@@ -162,7 +152,6 @@ export class WindowTracking {
         return this._windows.get(win) ?? null;
     }
 
-    /** The container `observe()` read this pass; the decoration consumes it instead of asking. */
     surfaceContainer(win) {
         return this._windows.get(win)?.surfaceContainer ?? null;
     }

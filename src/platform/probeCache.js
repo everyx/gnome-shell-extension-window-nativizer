@@ -4,11 +4,6 @@ export function defaultProbeCachePath(uuid = 'window-nativizer@everyx.github.io'
     return GLib.build_filenamev([GLib.get_user_cache_dir(), uuid, 'corner-probe.json']);
 }
 
-/**
- * The kinds the probe measured as safe to clip, as rule keys. Presence is the whole answer, because
- * "our clip would cut something" is the stand-down an unprobed window already takes, and nothing
- * bounds the file: a cap would evict the kinds this machine decorates.
- */
 export function loadProbeCache(path) {
     const kinds = new Set();
     if (!path)

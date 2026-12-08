@@ -1,5 +1,3 @@
-/** Resolving an actor back to the Meta.Window behind it, with the cache the paint clock needs. */
-
 import {safeRead} from './read.js';
 
 export function getTrackedAppId(win) {
@@ -35,7 +33,6 @@ export function findMetaWindow(actorOrWin, maxDepth = 8) {
     return null;
 }
 
-// Per-actor memo for the paint path; a null read is not stored, so a later attach still resolves.
 const actorWindowCache = new WeakMap();
 
 export function findMetaWindowCached(actor) {

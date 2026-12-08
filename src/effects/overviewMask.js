@@ -1,12 +1,9 @@
-/** A shaped-texture mask keeps mipmapping; it is only read when the container is non-opaque. */
-
 import Cogl from 'gi://Cogl';
 
 import {roundedMaskBytes} from './overviewMaskBytes.js';
 
 const opaqueMasks = new WeakMap();
 
-/** MetaShapedTexture rejects a null mask, so retiring one means this 1x1 opaque texture. */
 export function opaqueMask(context) {
     let mask = opaqueMasks.get(context);
     if (!mask) {

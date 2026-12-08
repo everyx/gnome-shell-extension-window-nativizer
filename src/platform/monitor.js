@@ -1,15 +1,11 @@
-/** Monitor geometry and scale, cached against the display until `monitors-changed` clears it. */
-
 import {rectanglesOverlap, rectContains, rectEquals} from './rect.js';
 import {getDisplay, getMonitorCount, getMonitorGeometry, getMonitorScale} from './display.js';
 import {getWindowBufferRect, getWindowFrameRect} from './window.js';
 import {findMetaWindow} from './windowActor.js';
 
-// Both caches exist because the phase mirror runs every paint; `monitors-changed` clears them.
 let monitorList = null;
 let resolvedMonitor = null;
 
-/** Drops both caches; the manager calls this from `monitors-changed`, so the next read rebuilds. */
 export function invalidateMonitorCache() {
     monitorList = null;
     resolvedMonitor = null;
@@ -83,12 +79,10 @@ function cacheHoldsRect(cached, rect) {
     return cached.index >= 0 && cached.geometry && rectContains(cached.geometry, rect);
 }
 
-/** Highest-scale monitor the frame intersects, mirroring Mutter's frame-rect scan. */
 export function resolveFrameMonitorIndex(win) {
     return resolveHighestScaleMonitorIndex(win, getWindowFrameRect(win));
 }
 
-/** The resolved monitor's scale, read from the cached list so a paint takes no display call. */
 export function monitorScaleAt(index) {
     const entries = readMonitorList();
     return entries?.[index]?.scale ?? null;
@@ -123,7 +117,6 @@ function resolveWindowScaleCandidates(win) {
     return scales.length ? scales : null;
 }
 
-/** The resolved monitor's geometry, read from the cached list so a paint takes no display call. */
 export function monitorGeometryAt(index) {
     const entries = readMonitorList();
     return entries?.[index]?.geometry ?? null;
@@ -138,7 +131,6 @@ export function getPhysicalMonitorScale(actorOrWin) {
     return win ? resolveWindowMonitorScale(win) : null;
 }
 
-/** The candidate scales the clip picks the FBO's scale from, so no paint re-reads the display. */
 export function getWindowScaleCandidates(actorOrWin) {
     if (!actorOrWin)
         return null;

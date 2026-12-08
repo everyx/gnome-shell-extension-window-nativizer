@@ -1,11 +1,8 @@
-/** Pure cross-fade state machine and math, with no Clutter or GObject. */
-
 import {ADWAITA_STYLE} from '../lib/adwaitaStyle.generated.js';
 
 export const DEFAULT_FADE_DURATION_MS = ADWAITA_STYLE.transition.durationMs;
 export const DEFAULT_FADE_EASING = ADWAITA_STYLE.transition.easing;
 
-/** Solves cubic-bezier(x1, y1, x2, y2) at t by Newton-Raphson; CSS easing has no closed form. */
 export function solveCubicBezier(t, [x1, y1, x2, y2]) {
     const clampedT = Math.max(0, Math.min(1, t));
     const at = (u, p1, p2) => 3 * (1 - u) ** 2 * u * p1 + 3 * (1 - u) * u ** 2 * p2 + u ** 3;
@@ -19,7 +16,6 @@ export function solveCubicBezier(t, [x1, y1, x2, y2]) {
     return at(Math.max(0, Math.min(1, u)), y1, y2);
 }
 
-/** Opacity weights for a progress; `outgoingWeight` carries a weight inherited mid-fade. */
 export function computeFadeWeights(progress, outgoingWeight = 1) {
     const p = Math.max(0, Math.min(1, progress));
     return {
@@ -109,7 +105,6 @@ export function advanceFadeState(state, nowMs) {
     };
 }
 
-/** Cross-fade state machine for ShadowActor, on an injectable clock. */
 export class ShadowFadeStateMachine {
     constructor(options = {}) {
         this._durationMs = options.durationMs ?? DEFAULT_FADE_DURATION_MS;

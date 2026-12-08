@@ -1,11 +1,4 @@
-/**
- * The numeric rules this tree shares: how it rounds, and how it decides a float is whole.
- *
- * Rounding prefers bit-equality with the C it mirrors over what reads better in JavaScript: these
- * look like `Math.round` and are not.
- */
-
-/** `GSK_SNAP_EPSILON` in gskrectprivate.h, as of GTK 4.24. */
+/** The numeric rules this tree shares; these look like `Math.round` and are not. */
 export const SNAP_EPSILON = 0.001;
 
 export function isPositiveFinite(value) {
@@ -15,19 +8,16 @@ export function isPositiveFinite(value) {
 /** How far a scale may drift from a whole number and still read as one; a scale is float32. */
 export const INTEGRAL_EPSILON = 0.001;
 
-/** Matches GTK's `GskSnapDirection`. */
 export const SnapDirection = Object.freeze({
     FLOOR: 1,
     CEIL: 2,
     ROUND: 3,
 });
 
-/** `Math.round` sends an exact half toward +Infinity, so a negative half differs by one integer. */
 export function roundHalfAwayFromZero(value) {
     return value < 0 ? -Math.floor(-value + 0.5) : Math.floor(value + 0.5);
 }
 
-/** ROUND departs from GSK's `roundf (value + EPSILON)` to keep f(-x) = -f(x) on both edges. */
 export function snapDirection(value, direction = SnapDirection.ROUND) {
     switch (direction) {
     case SnapDirection.FLOOR:

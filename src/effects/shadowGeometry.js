@@ -1,5 +1,3 @@
-/** Pure geometry: the degenerate-size rules, with no GI imports. */
-
 import {rectEquals, sameSize} from '../platform/rect.js';
 import {ADWAITA_STYLE} from '../lib/adwaitaStyle.generated.js';
 import {SHADOW_BAKE_ORIGIN as BAKE_ORIGIN, SHADOW_BAKE_EXTRA as BAKE_EXTRA}
@@ -11,10 +9,8 @@ import {getAppliedSubpixelPhase, getWindowSubpixelOffset} from '../platform/wind
 
 export const SHADOW_PAD = ADWAITA_STYLE.shadowPad;
 
-/** One logical px: above the scale residue, below the whole-pixel defects it separates. */
 export const SHADOW_BODY_TOLERANCE = BODY_SETTLE_TOLERANCE;
 
-/** A 2*(pad+radius) square with a 2*pad middle; the corner spans 2*pad+radius, so the cutline stays C0. */
 export function shadowGeometry(radius) {
     const corner = 2 * SHADOW_PAD + radius;
     const window = 2 * (SHADOW_PAD + radius);
@@ -25,7 +21,6 @@ export function shadowGeometry(radius) {
     };
 }
 
-/** The hole is the clip's phase-free frame edge plus SHADOW_PAD, not a second derivation of it. */
 export function shadowCastRectForBody(bodySize, insets, scale = 1.0) {
     const body = clipFrameFor(bodySize, insets, scale, ZERO_PHASE);
     return {
@@ -36,7 +31,6 @@ export function shadowCastRectForBody(bodySize, insets, scale = 1.0) {
     };
 }
 
-/** Phase-free: the actor carries the phase as a translation, so the cast stays actor-local. */
 export function shadowCastRect(actorSize, insets, scale = 1.0) {
     return shadowCastRectForBody({
         width: actorSize.width - SHADOW_PAD * 2,
@@ -44,7 +38,6 @@ export function shadowCastRect(actorSize, insets, scale = 1.0) {
     }, insets, scale);
 }
 
-/** Names both body extents and the signed delta, so a journal line says which side moved. */
 export function shadowBodyWarning(authority, shadowBox, windowActorBox = null, state = null) {
     if (!authority || !shadowBox)
         return null;
@@ -57,20 +50,14 @@ export function shadowBodyWarning(authority, shadowBox, windowActorBox = null, s
     const actor = windowActorBox
         ? ` (window actor ${twoDecimals(windowActorBox.width)}x${twoDecimals(windowActorBox.height)})`
         : '';
-    // Both sides are body extents, so three near-identical numbers need the printed sign.
     const deltaWidth = authority.width - bodyWidth;
     const deltaHeight = authority.height - bodyHeight;
     return `Shadow body authority ${twoDecimals(authority.width)}x${twoDecimals(authority.height)} ` +
         `disagrees with the shadow body ${twoDecimals(bodyWidth)}x${twoDecimals(bodyHeight)}${actor} ` +
         `by ${twoDecimals(deltaWidth)}x${twoDecimals(deltaHeight)}px` +
-        // A hold and spent strikes print the same extents; only this says which the code was in.
         `${state ? ` (${state})` : ''}`;
 }
 
-/**
- * Names why the settle could not decide; null when it did, or when the size is unreadable.
- * Spending the strikes is a decision: the body is the actor's and the episode ends.
- */
 export function settleUndecidedState({unsettled = false, pairDisagreementStrikes = 0, windowKnown = false} = {}) {
     if (!windowKnown || !unsettled)
         return null;
@@ -79,7 +66,6 @@ export function settleUndecidedState({unsettled = false, pairDisagreementStrikes
         : 'the authority moved while the window did not';
 }
 
-/** The read, not the reference, is the authority: a container resized in place is a change. */
 export function clipTargetReadChanged(previousTarget, nextTarget, previousSize, nextSize) {
     if (previousTarget !== nextTarget)
         return true;
@@ -88,7 +74,6 @@ export function clipTargetReadChanged(previousTarget, nextTarget, previousSize, 
     return previousSize.width !== nextSize.width || previousSize.height !== nextSize.height;
 }
 
-/** Actor translation plus the subpixel offset, so the cutout lands on the buffer's phase. */
 export function shadowTranslation(windowActor, offset) {
     return {
         x: (windowActor?.translation_x ?? 0) + offset.x,
@@ -110,7 +95,6 @@ export function shadowLayoutPosition(windowActor, pad = SHADOW_PAD) {
     };
 }
 
-/** Same strategy as the clip, so one source feeds both cuts; null keeps the caller's last phase. */
 export function shadowPhaseOffset(win, St = null) {
     return getAppliedSubpixelPhase(win, St) ?? getWindowSubpixelOffset(win, St);
 }
@@ -119,7 +103,6 @@ export function shadowPhaseOffset(win, St = null) {
 export function shadowSlices({corner, window, buffer}, width, height) {
     const safeW = Math.max(0, width);
     const safeH = Math.max(0, height);
-    // The span the destination boxes are laid out with, so the bake maps 1:1 at every size.
     const c = cornerSpan(safeW, safeH, corner);
     const o = BAKE_ORIGIN;
     const near = o / buffer;
@@ -130,7 +113,6 @@ export function shadowSlices({corner, window, buffer}, width, height) {
     const right = Math.max(c, safeW - c);
     const bottom = Math.max(c, safeH - c);
 
-    // A cast narrower than two corners shows only its outer `c` bake px, not the same ones scaled.
     const shown = c / buffer;
     const innerNear = near + shown;
     const outerFar = far + span;
@@ -148,7 +130,6 @@ export function shadowSlices({corner, window, buffer}, width, height) {
     ];
 }
 
-/** Runs on the actor's allocation clock, so the cast tracks the frame the compositor draws. */
 export function shadowLayout(style, actorSize, insets, scale = 1.0, bodySource = null) {
     const settled = bodySource
         ? resolvePaintBody(bodySource.targetSize, bodySource.windowActorSize, bodySource.windowSize,

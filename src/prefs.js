@@ -17,8 +17,6 @@ export default class WindowNativizerPreferences extends ExtensionPreferences {
         const iconTheme = Gtk.IconTheme.get_for_display(Gdk.Display.get_default());
         registerIconThemePath(iconTheme);
 
-        // Every async this window starts shares one cancellable, cancelled when it closes: a reply
-        // that arrives after close is dropped by `isWindowAlive`, and a read in flight is stopped.
         let windowAlive = true;
         const windowCancellable = new Gio.Cancellable();
         window.connect('destroy', () => {

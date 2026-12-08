@@ -71,7 +71,6 @@ export class CornerProbe {
     probe(win, actor, frameRect, kindKey = null, deps = {}) {
         if (this._destroyed || !win || !actor || !frameRect || frameRect.width < 32 || frameRect.height < 32)
             return;
-        // A window we rounded samples our own cut: `paint_to_content()` paints the actor with its effects.
         if (this._isDecorated(win))
             return;
 
@@ -136,8 +135,7 @@ export class CornerProbe {
         };
         if (typeof actor.connect === 'function')
             signalId = actor.connect('transitions-completed', finish);
-        // The transition can end between the check in `probe()` and this connect, and then the signal
-        // never fires again: the fallback would cover it, one frame worth of probing late.
+        // The transition can end between probe() and this connect, and the signal never fires again.
         if (isActorSettled(actor)) {
             finish();
             return;
@@ -205,17 +203,12 @@ export class CornerProbe {
         this._publish(win, frameRect, kindKey, verdict);
     }
 
-    /** One answer, one place: the window's reading, the kind's entry, and this window's reconcile. */
     _publish(win, frameRect, kindKey, verdict) {
         this._winCache.set(win, {width: frameRect.width, height: frameRect.height, value: verdict});
-        // Only "safe to clip" is worth an entry, and it is for the next window of the kind: this one
-        // has been waiting since a pass that ran before the read finished.
         if (verdict === true && kindKey && !this._kindCache.has(kindKey)) {
             this._kindCache.add(kindKey);
             this._scheduleSave();
         }
-        // Either answer ends the "unknown" the window was drawn under, so both are acted on, and a
-        // reconcile is idempotent.
         try {
             this._onCornerKnown?.(win);
         } catch (cbError) {

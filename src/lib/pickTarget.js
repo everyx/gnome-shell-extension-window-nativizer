@@ -1,6 +1,4 @@
-/** The topmost candidate whose frame holds the point. */
-
-/** Candidates run bottom-to-top, so the scan goes backwards; nulls are actors that went away. */
+/** Candidates run bottom-to-top, so the scan goes backwards; a null is an actor that went away. */
 export function pickTarget(candidates, activeWorkspace, stageX, stageY) {
     for (let i = candidates.length - 1; i >= 0; i--) {
         const candidate = candidates[i];

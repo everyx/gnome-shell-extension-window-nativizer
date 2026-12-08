@@ -34,8 +34,6 @@ import {getWindowActor} from '../platform/window.js';
 export class Manager {
     constructor(ext) {
         this._settings = ext.getSettings();
-        // Read once: the metadata is static for the life of the process, and the pick reply reports it
-        // so a bug report does not have to be asked for it separately.
         const metadata = ext.metadata ?? {};
         this._versionName = String(metadata['version-name'] ?? metadata.version ?? '');
         this._tracking = null;
@@ -67,14 +65,12 @@ export class Manager {
             isDecorated: win => Boolean(this._tracking?.get(win)?.decoration?.hasClip),
             onCornerKnown: win => this._reconcileWindow(win),
         });
-        // Created first, so a later enable() failure rolls back through disable() and drops it.
         this._tracking = new WindowTracking({
             onPassDue: win => this._reconcileWindow(win),
             onGone: win => this._forgetWindow(win),
             St,
         });
 
-        // A provider answer can land after a window has been decided.
         this._classifier.setOnProcessKnown(pid => this._onProcessKnown(pid));
 
         this._inOverview = Boolean(Main.overview.visible);
@@ -88,7 +84,6 @@ export class Manager {
 
         this._subscriptions.connect(display, 'window-created', (_, win) => this._trackWindow(win));
         this._subscriptions.connect(display, 'grab-op-end', () => {
-            // Mutter drove the cursor through the grab; take the band's back to DEFAULT.
             this._resetBandCursors();
             this._reconcile();
         });
@@ -115,7 +110,6 @@ export class Manager {
             this._reconcile();
         });
 
-        // The tiled border is the one colour upstream takes from the theme rather than baking in.
         this._subscriptions.connect(St.Settings.get(), 'notify::color-scheme', () => {
             this._dark = this._isDark();
             this._reconcile();
@@ -145,7 +139,6 @@ export class Manager {
     disable() {
         this._inOverview = false;
 
-        // Per-window isolation: one failure must not abort teardown of the windows left.
         for (const [win] of this._tracking?.entries() ?? []) {
             try {
                 this._destroyWindow(win);
@@ -162,7 +155,6 @@ export class Manager {
         this._cornerProbe?.destroy();
         this._cornerProbe = null;
         this._settings = null;
-        // The phase mirror caches monitors per display; a stale list would outlive this session.
         invalidateMonitorCache();
         shadowTexture.destroy();
     }
@@ -190,13 +182,11 @@ export class Manager {
             OverviewMask: overviewMask,
             OverviewShadow,
             St,
-            // `touch` debounces, so a burst of undecided settles is still one pass.
             requestPass: () => this._tracking?.touch(win),
         });
         this._tracking.add(win, deco);
     }
 
-    /** Release drops the tracking-owned signals and idle; the decoration's own teardown is ours. */
     _destroyWindow(win, options = {}) {
         const record = this._tracking?.release(win) ?? null;
         record?.decoration.destroy(options);
@@ -210,7 +200,6 @@ export class Manager {
         if (this._lastFocusWindow === win)
             this._lastFocusWindow = null;
 
-        // Remembered pid, not a fresh read: a closing window can read empty.
         const pid = record?.pid ?? 0;
         if (pid > 0) {
             const hasPeer = this._tracking?.entries()
@@ -220,7 +209,6 @@ export class Manager {
         }
     }
 
-    /** A process answer that landed too late: decide its windows now. */
     _onProcessKnown(pid) {
         for (const [win, record] of this._tracking?.entries() ?? []) {
             if (record.pid === pid)
@@ -239,7 +227,6 @@ export class Manager {
         if (!actor || actor.width === 0 || actor.height === 0)
             return;
 
-        // Tracking runs on window-created, so an X11 client may set _NET_WM_PID only later.
         this._tracking.learnPid(win);
         this._classifier?.probeAdwaitaLook(record.pid);
 
@@ -249,7 +236,6 @@ export class Manager {
             return;
         if (outcome === 'apply' && needsCornerAlphaProbe(reading))
             this._cornerProbe?.probe(win, actor, reading.frameRect, reading.cornerProbeKey);
-        // Latch only on an apply pass: one that defers or read no extent is not a frame to judge.
         if (outcome === 'apply')
             record.decoration.latchInitialFrameSize(reading);
         const inputs = this._inputsFrom(reading, record.decoration);
@@ -264,7 +250,6 @@ export class Manager {
                     actions,
                     inputs,
                     actor,
-                    // Read once by observe() above, so the decoration does not ask again.
                     surfaceContainer: this._tracking.surfaceContainer(win),
                     inOverview: this._inOverview,
                     forceOverviewCorners: this._forceOverviewCorners,
@@ -286,7 +271,6 @@ export class Manager {
         return this._rules;
     }
 
-    /** One entry point per mode: the overview shows or hides, the windows do not care which. */
     _setOverviewMode(inOverview) {
         this._inOverview = inOverview;
         this._syncOverviewDecos();
@@ -312,10 +296,6 @@ export class Manager {
             record.decoration.resetBandCursor();
     }
 
-    /**
-     * The reading plus what the session decides, and nothing of its own: no read, no write. The
-     * pick reply and a pass both consume it, so it must not be able to change what it describes.
-     */
     _inputsFrom(reading, deco = null) {
         // Null stays null: a window we cannot read is not a window that is gone.
         if (!reading)
@@ -335,7 +315,6 @@ export class Manager {
         };
     }
 
-    /** One reading's properties, suggested rule state, and whether that would change it. */
     pickAnswer(win) {
         const deco = this._tracking?.get(win)?.decoration ?? null;
         const inputs = this._inputsFrom(readWindow(win, {classifier: this._classifier, cornerProbe: this._cornerProbe}), deco);
@@ -348,8 +327,6 @@ export class Manager {
             monitorScale: inputs.monitorScale,
             dark: inputs.dark,
             highContrast: inputs.highContrast,
-            // The rule that applies, not the one the exact key names: a fixed-size window may inherit a
-            // generic rule, and the reply must not describe a different window than the runtime acts on.
             ruleState: buildRuleState(resolveRule(inputs.wmClass, inputs.rules ?? {}, {
                 ...kindFromWire(properties),
                 frameWidth: Number(properties.width) || null,
@@ -369,12 +346,10 @@ export class Manager {
         };
     }
 
-    /** Read-only state snapshot of a tracked window. */
     stateView(win) {
         const record = this._tracking?.get(win);
         if (!record)
             return null;
-        // Manager bookkeeping, added here rather than by the decoration's own snapshot.
         return {
             ...record.decoration.stateView,
             firstFrameDone: record.firstFrameDone,
@@ -382,7 +357,6 @@ export class Manager {
         };
     }
 
-    /** The live decoration, not its snapshot, so the inspector can read the live clip internals. */
     decorationFor(win) {
         return this._tracking?.get(win)?.decoration ?? null;
     }

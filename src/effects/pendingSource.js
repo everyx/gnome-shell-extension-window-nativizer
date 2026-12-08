@@ -1,7 +1,3 @@
-/**
- * The one queued GLib source this slot owns: queue() cancels the source it supersedes, so no
- * callback is orphaned, and the slot follows GLib's answer on whether a fired source survives.
- */
 export class PendingSource {
     constructor(add, remove) {
         this._add = add;
@@ -18,8 +14,6 @@ export class PendingSource {
                 keep = callback();
                 return keep;
             } finally {
-                // One rule, three exits: the slot holds an id only while that source lives. A throw
-                // ends its source; one that queued a replacement already put it in the slot.
                 if (!keep && this._id === id)
                     this._id = 0;
             }

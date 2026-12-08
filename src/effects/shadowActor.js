@@ -1,5 +1,3 @@
-// Baked 8-slice shadow below a window actor; cross-fades between styles on a style change.
-
 import Clutter from 'gi://Clutter';
 import GLib from 'gi://GLib';
 import GObject from 'gi://GObject';
@@ -27,7 +25,6 @@ const SHADOW_ACTOR_G_TYPE = 'WindowNativizerShadowActor';
 export const ShadowActor = GObject.registerClass({
     GTypeName: SHADOW_ACTOR_G_TYPE,
 }, class ShadowActor extends Clutter.Actor {
-    /** St decides the clip's phase read; options.journal is where the body diagnostic writes. */
     _init(windowActor, container, St = null, options = {}) {
         super._init({name: 'WindowNativizerShadowActor', reactive: false, opacity: 255});
 
@@ -35,26 +32,18 @@ export const ShadowActor = GObject.registerClass({
         this._container = container;
         this._St = St;
         this._subscriptions = new Subscriptions();
-        // Clip's resolved target, adopted by setClipTarget(); its read is the body authority.
         this._clipTarget = null;
-        // Read at adoption so an in-place container resize repaints: the bound box cannot move.
         this._clipTargetSize = null;
-        // Reference points the next settle compares against; null until a pass derives them live.
         this._bodyPlan = null;
-        // One journal line per episode; the actor is rebuilt per decoration, so nothing to reset.
         this._bodyDiagnostic = new Diagnostic(options.journal ?? journal, 1);
         this._insets = null;
         this._scale = 1.0;
-        // Mirror of the clip target's phase strategy; false is the safe default until reported.
         this._phaseInTransform = false;
-        // Last readable phase; a failed monitor scan keeps it, so both cuts stay on one line.
         this._lastOffset = {x: 0, y: 0};
         this._fade = new ShadowFadeStateMachine({
             now: () => GLib.get_monotonic_time() / 1000,
         });
-        // Keyed by the style object the fade owns; mid-cross-fade it holds two, so not one slot.
         this._derived = new WeakMap();
-        // What the last relayout drew from, for the decoration's parity check between the two cuts.
         this._lastCut = {windowSize: null, body: null};
 
         // Bind pins window - PAD; x/y on an unallocated actor warns, so translate instead.
@@ -69,7 +58,6 @@ export const ShadowActor = GObject.registerClass({
         this._bindings = SYNCED_PROPERTIES.map(property => windowActor.bind_property(
             property, this, property, GObject.BindingFlags.SYNC_CREATE));
 
-        // allocation too: Mutter invalidates its cached surface transform on allocation change.
         for (const prop of ['x', 'y', 'translation-x', 'translation-y', 'scale-x', 'scale-y',
             'pivot-point', 'allocation'])
             this._subscriptions.connect(windowActor, `notify::${prop}`, () => this._syncGeometry());
@@ -80,7 +68,6 @@ export const ShadowActor = GObject.registerClass({
         container.insert_child_below(this, windowActor);
     }
 
-    /** Folds position and subpixel phase into a translation: a layout offset ignores scale. */
     _syncGeometry() {
         if (!this._windowActor)
             return;
@@ -100,7 +87,6 @@ export const ShadowActor = GObject.registerClass({
             this.translation_y = nextY;
     }
 
-    /** Re-syncs the translation on a flip, so the change is not deferred to the next move. */
     setPhaseInTransform(phaseInTransform) {
         const next = Boolean(phaseInTransform);
         if (this._phaseInTransform === next)
@@ -125,7 +111,6 @@ export const ShadowActor = GObject.registerClass({
         return this._fade.style;
     }
 
-    /** A changed read of the same target repaints too: a container resizes while the box cannot. */
     setClipTarget(clipTarget) {
         const next = clipTarget ?? null;
         const nextSize = readActorSize(next);
@@ -136,12 +121,10 @@ export const ShadowActor = GObject.registerClass({
         this.queue_redraw();
     }
 
-    /** Same plan the clip gets, so cast and cut derive one body; it carries no resolved body. */
     setBodyPlan(plan) {
         this._bodyPlan = plan ?? null;
     }
 
-    /** What the last relayout drew from; a reader gets its own copy, as `diagnosticsView` does. */
     get lastCutBody() {
         const {windowSize, body} = this._lastCut;
         if (!windowSize || !body)
@@ -149,7 +132,6 @@ export const ShadowActor = GObject.registerClass({
         return {windowSize: {...windowSize}, body: {...body}};
     }
 
-    /** Live reads only, for the debug reply. */
     get diagnosticsView() {
         const derived = this._derived.get(this._fade?.style) ?? null;
         const cast = derived?.cast ?? null;
@@ -166,7 +148,6 @@ export const ShadowActor = GObject.registerClass({
         };
     }
 
-    /** Scale set from outside so paint passes issue no Shell query. */
     setScale(scale) {
         if (typeof scale === 'number' && scale > 0 && Number.isFinite(scale) && this._scale !== scale) {
             this._scale = scale;
@@ -175,7 +156,6 @@ export const ShadowActor = GObject.registerClass({
         }
     }
 
-    /** Stores the declared ring, not the body: the body re-derives from live size each paint. */
     setShadowInsets(insets) {
         const next = insets
             ? {left: insets.left, top: insets.top, right: insets.right, bottom: insets.bottom}
@@ -201,7 +181,6 @@ export const ShadowActor = GObject.registerClass({
         this.queue_redraw();
     }
 
-    /** One handoff per decoration pass; the setter order is `applyPassToShadow`'s invariant. */
     applyPass(pass) {
         applyPassToShadow(this, pass);
     }
@@ -214,7 +193,6 @@ export const ShadowActor = GObject.registerClass({
         if (this._fade.advance())
             this.queue_redraw();
 
-        // Carry Clutter's actor paint opacity through, so minimize and fade animations apply.
         const paintOpacity = this.get_paint_opacity() / 255;
         if (paintOpacity <= 0)
             return;
@@ -242,10 +220,6 @@ export const ShadowActor = GObject.registerClass({
         this._addRects(node, pipeline, derived);
     }
 
-    /**
-     * The slices, cast, boxes and bake this actor derives from one style. Keyed by the style object,
-     * which the fade owns and keeps whole: it is still read for the outgoing side of a cross-fade.
-     */
     _derivedFor(style) {
         let derived = this._derived.get(style);
         if (!derived) {
@@ -282,7 +256,6 @@ export const ShadowActor = GObject.registerClass({
         return derived.pipeline;
     }
 
-    /** shadowLayout owns the decision; this owns only the Clutter boxes reused per scale. */
     _relayout(derived, scale) {
         const bodySource = {
             ...readBodySizes(this._clipTarget, this._windowActor,
@@ -291,7 +264,6 @@ export const ShadowActor = GObject.registerClass({
         };
         const layout = shadowLayout(derived, {width: this.width, height: this.height},
             this._insets ?? ZERO_INSETS, scale, bodySource);
-        // The paint clock, not the pass: what the two cuts are compared on is what they last drew.
         this._lastCut.windowSize = bodySource.windowSize ?? null;
         this._lastCut.body = layout.body ?? null;
         // Called on every pass, decided or not: a decided pass re-arms the one-strike latch.
@@ -313,9 +285,7 @@ export const ShadowActor = GObject.registerClass({
             derived.boxesByScale.set(scale, entry);
         }
 
-        // Snap only the boxes this paint writes: a repeat paint of the same cast allocates nothing.
         if (slicesChanged || entry.cast !== derived.cast) {
-            // Actor-local space keeps the cutlines invariant while the window is dragged.
             snapSliceBoxesInto(entry.boxes, derived.cast, derived.corner, scale);
             entry.cast = derived.cast;
         }
@@ -323,7 +293,6 @@ export const ShadowActor = GObject.registerClass({
         return entry.boxes;
     }
 
-    /** Speaks once per episode; any pass with nothing to say re-arms the one-strike latch. */
     _reportBodyDisagreement(layout) {
         const state = settleUndecidedState(layout);
         if (!state) {
@@ -336,8 +305,6 @@ export const ShadowActor = GObject.registerClass({
     }
 
     destroy() {
-        // Off the window group first: the steps below can throw, and an actor left in the group after
-        // disable() is one nothing references any more.
         try {
             this._container?.remove_child(this);
         } catch {
@@ -348,7 +315,6 @@ export const ShadowActor = GObject.registerClass({
             binding.unbind();
         this._bindings = [];
         this._subscriptions?.disconnectAll();
-        // The binds hold a reference on the window actor, so the actor lets go before it goes.
         this.clear_constraints();
         this._container = null;
         super.destroy();

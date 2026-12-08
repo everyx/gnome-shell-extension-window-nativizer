@@ -1,7 +1,4 @@
-/**
- * Rect and inset comparisons in one place. A missing side never equals anything, which is what lets
- * `!rectEquals(a, b)` read as "it moved".
- */
+/** A missing side never equals anything, so `!rectEquals(a, b)` reads as "it moved". */
 
 export function rectEquals(first, second) {
     return Boolean(first && second) && first.x === second.x && first.y === second.y &&
@@ -12,14 +9,13 @@ export function sameSize(first, second) {
     return Boolean(first && second) && first.width === second.width && first.height === second.height;
 }
 
-/** Whether `outer` covers `inner` on all four sides, edges inclusive. */
+/** Covers `inner` on all four sides, edges inclusive. */
 export function rectContains(outer, inner) {
     return Boolean(outer && inner) && outer.x <= inner.x && outer.y <= inner.y &&
         outer.x + outer.width >= inner.x + inner.width &&
         outer.y + outer.height >= inner.y + inner.height;
 }
 
-/** Whether two layout rects overlap with positive area, matching `mtk_rectangle_intersect`. */
 export function rectanglesOverlap(first, second) {
     if (!first || !second)
         return false;
@@ -28,7 +24,7 @@ export function rectanglesOverlap(first, second) {
     return width > 0 && height > 0;
 }
 
-/** Whether two inset sets name the same four sides; a missing side counts as 0. */
+/** A missing side counts as 0. */
 export function insetsEqual(first, second) {
     if (!first || !second)
         return false;
@@ -38,7 +34,7 @@ export function insetsEqual(first, second) {
         (first.bottom ?? 0) === (second.bottom ?? 0);
 }
 
-/** Whether any side of two inset sets differs by `tolerance` or more; a missing side counts as 0. */
+/** Whether any side differs by `tolerance` (default 1) or more; a missing side counts as 0. */
 export function insetsMoved(first, second, tolerance = 1) {
     if (!first || !second)
         return false;

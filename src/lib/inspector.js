@@ -53,8 +53,6 @@ export class InspectorService {
         this._highlight = null;
         this._pendingInvocation = null;
         this._pendingDiagnostics = false;
-        // The export is acquired here, so a failure after it must be undone here: enable() cannot
-        // roll this back, because the object it would call destroy() on does not exist yet.
         try {
             this._dbusImpl = Gio.DBusExportedObject.wrapJSObject(INSPECTOR_DBUS_IFACE_XML, this);
             this._dbusImpl.export(Gio.DBus.session, INSPECTOR_DBUS_PATH);
@@ -87,18 +85,16 @@ export class InspectorService {
             try {
                 this._dbusImpl.unexport();
             } finally {
-                // `wrapJSObject`'s handlers form a cycle GJS never collects: disconnect them too.
                 GObject.signal_handlers_destroy(this._dbusImpl);
                 this._dbusImpl = null;
             }
         }
     }
 
-    /** `true` adds read-only diagnostics to the same gesture; there is no non-interactive path. */
+    /** `true` adds read-only diagnostics to the same gesture. */
     PickWindowAsync(params, invocation) {
         const {valid, diagnostics} = parseDebugFlag(params);
         if (!valid) {
-            // A caller that was not updated fails here rather than silently getting the quiet pick.
             invocation.return_error_literal(
                 Gio.IOErrorEnum,
                 Gio.IOErrorEnum.INVALID_ARGUMENT,
@@ -129,11 +125,9 @@ export class InspectorService {
 
     _findTargetWindow(stageX, stageY) {
         const actors = getWindowActors();
-        // Hoisted: the active workspace cannot change during one hit test.
         const activeWorkspace = getActiveWorkspace();
         const candidates = [];
         for (const winActor of actors) {
-            // A torn-down window must not escape a Clutter handler and leave the call unanswered.
             try {
                 const win = getWindowFromActor(winActor);
                 let onAllWorkspaces = false;
@@ -161,9 +155,7 @@ export class InspectorService {
         return pickTarget(candidates, activeWorkspace, stageX, stageY);
     }
 
-    /** Diagnostics fields are added only when asked; nothing here is printed or journaled. */
     _buildReply(win, diagnostics) {
-        // The manager owns the reading; a window it cannot read answers no fields, but keeps its title.
         const answer = this._manager.pickAnswer(win);
         const properties = {...answer?.properties ?? {}};
 
@@ -201,7 +193,7 @@ export class InspectorService {
             isMaximized: reading.isMaximized,
             isTiled: reading.tiled,
             isActivelyClipped: Boolean(this._manager.isWindowActivelyClipped(win)),
-            // The read may not have landed; the highlight lives a frame and keeps the old default.
+            // An unlanded read keeps the old default.
             hasNativeLikeCorners: reading.nativeLikeCorners ?? true,
             hasSsd: reading.hasSsd,
             baseRadius: ADWAITA_STYLE.window.radius,
@@ -245,9 +237,7 @@ export class InspectorService {
                     targetWin = this._findTargetWindow(x, y);
                 }
             } catch {
-                // A pick cannot throw into the shell's event handler.
             }
-            // Always reached, so a thrown hit test still answers the caller.
             this._finishInteractivePick(targetWin);
             return Clutter.EVENT_STOP;
         });
@@ -281,7 +271,6 @@ export class InspectorService {
                 this._highlight.visible = false;
                 return;
             }
-            // No probe: an untracked window leaves an answer with no owner to forget it.
             const frame = getWindowFrameRect(targetWin);
             if (!frame)
                 return;
@@ -299,12 +288,10 @@ export class InspectorService {
             }
             this._highlight.visible = true;
         } catch {
-            // A hover hit-test failure must not throw into the shell's event handler.
             this._highlight.visible = false;
         }
     }
 
-    /** The one exit: answer whatever is pending, then release the overlay however that went. */
     _finishInteractivePick(win) {
         const invocation = this._pendingInvocation;
         const diagnostics = this._pendingDiagnostics;
@@ -320,22 +307,18 @@ export class InspectorService {
         }
     }
 
-    /** One reply per invocation: the properties when the window reads, an empty dictionary if not. */
     _answerPick(invocation, win, diagnostics) {
         const encode = properties => new GLib.Variant('(a{ss})', [properties]);
         let variant;
         try {
-            // Diagnostics stay behind the debug argument; the quiet reply is unchanged.
             variant = encode(win ? this._buildReply(win, diagnostics) : {});
         } catch (e) {
-            // A pick is one-shot, so a journal line costs nothing; the empty reply still goes out.
             journal.failure(e, 'Failed to answer the pick');
             variant = encode({});
         }
         try {
             invocation.return_value(variant);
         } catch {
-            // The invocation is already gone; there is no second one to answer.
         }
     }
 
@@ -353,21 +336,18 @@ export class InspectorService {
         try {
             setActorCursor(getStage(), CursorShape.DEFAULT);
         } catch {
-            // The cursor is cosmetic; a stage that refused the call must not stop teardown.
         }
 
         this._currentRadius = null;
         try {
             this._highlight?.destroy();
         } catch {
-            // The highlight went away with the window it outlined; the pick still has to end.
         }
         this._highlight = null;
 
         try {
             this._overlay?.destroy();
         } catch {
-            // Same as the highlight: a destroy that already ran must not strand the modal grab.
         }
         this._overlay = null;
     }

@@ -1,5 +1,3 @@
-/** The subpixel-phase mirror of Mutter's surface transform. */
-
 import {WindowClientType} from '../lib/mutterRules.generated.js';
 import {INTEGRAL_EPSILON, roundHalfAwayFromZero} from './numeric.js';
 import {getSurfaceContainer} from './surfaceContainer.js';
@@ -9,7 +7,6 @@ import {getWindowActor, getWindowClientType} from './window.js';
 /** A real phase is under `1 / scale` logical px: Mutter snaps to the grid, so more is a position. */
 export const PHASE_MAGNITUDE_BOUND = 2;
 
-/** False on either axis is a position or a stale transform, which no caller may act on. */
 export function isSubpixelPhase(phase) {
     return Boolean(phase) && Number.isFinite(phase.x) && Number.isFinite(phase.y) &&
         Math.abs(phase.x) <= PHASE_MAGNITUDE_BOUND &&
@@ -46,7 +43,6 @@ export function getWindowSubpixelOffset(win, St = null, container = null) {
         const monitorX = geom?.x ?? 0;
         const monitorY = geom?.y ?? 0;
 
-        // Layout coords only: actor plus container position, resolved with the same St as the clip.
         const surfaceContainer = container ?? getSurfaceContainer(actor, win, St);
         const absX = (actor.x ?? 0) + (surfaceContainer?.x ?? 0);
         const absY = (actor.y ?? 0) + (surfaceContainer?.y ?? 0);
@@ -61,12 +57,10 @@ export function getWindowSubpixelOffset(win, St = null, container = null) {
             y: adjRelY - relY,
         };
     } catch {
-        // Disposed window or unreadable monitor layout yields no mirror phase.
         return null;
     }
 }
 
-/** The phase Mutter actually applied, read from the container's transform; beats the mirror. */
 export function getAppliedSubpixelPhase(win, St = null, container = null) {
     try {
         if (!win || getWindowClientType(win) !== WindowClientType.WAYLAND)
@@ -76,7 +70,6 @@ export function getAppliedSubpixelPhase(win, St = null, container = null) {
         if (!actor)
             return null;
 
-        // The same St the clip uses, so transform and subtracted origin name one actor, never two.
         const surfaceContainer = container ?? getSurfaceContainer(actor, win, St);
         if (!surfaceContainer || typeof surfaceContainer.get_transform !== 'function')
             return null;
@@ -100,12 +93,10 @@ export function getAppliedSubpixelPhase(win, St = null, container = null) {
         // A torn-down container hands back NaN, and assigning that to a translation is a critical.
         if (!Number.isFinite(x) || !Number.isFinite(y))
             return null;
-        // The subtraction assumes the transform is position plus translation plus phase. A container
-        // that carries a layout offset instead is not a reading: null sends the caller to the mirror.
+        // The transform must be position plus translation plus phase; a different layout offset is no reading.
         const phase = {x, y};
         return isSubpixelPhase(phase) ? phase : null;
     } catch {
-        // Disposed container or uncached transform yields no applied phase.
         return null;
     }
 }

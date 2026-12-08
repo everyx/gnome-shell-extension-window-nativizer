@@ -1,9 +1,6 @@
-/** The picker's diagnostics reply: every field the debug pick adds, and nothing that can throw out. */
-
 import {extractPhaseProperties} from './pickProperties.js';
 import {getWindowActor, getWindowBufferRect, getWindowFrameRect} from '../platform/window.js';
 
-/** Named once so reply and diagnosticsView agree; the overview is deliberately left out. */
 export const DIAGNOSTIC_DECORATION_KEYS = Object.freeze([
     'clipTargetType',
     'clipTargetName',
@@ -20,7 +17,7 @@ export const DIAGNOSTIC_DECORATION_KEYS = Object.freeze([
     'shadowRightBand',
 ]);
 
-/** A diagnostic must not change what it observes: no probe, and a miss is unknown, not false. */
+/** No probe; a miss is 'unknown', not false. */
 export function cachedNativeLikeCorners(classifier, pid) {
     if (!classifier || typeof classifier.adwaitaLook !== 'function' || !(pid > 0))
         return 'cannotTell';
@@ -56,7 +53,6 @@ const PHASE_FIELDS = Object.freeze([
     'mirrorPhaseX', 'mirrorPhaseY', 'appliedPhaseX', 'appliedPhaseY',
 ]);
 
-/** One throw costs only its own group's fields, and nothing here writes, probes or repaints. */
 export function extractDiagnosticProperties(win, deco = null, reads = null, St = null) {
     const read = reads ?? {
         phases: w => extractPhaseProperties(w, St),

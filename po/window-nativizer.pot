@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-07 15:52+0800\n"
+"POT-Creation-Date: 2026-12-08 11:41+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -18,204 +18,204 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 
 #. Translators: One of the three rule axes: rounded window corners.
-#: src/lib/rulePresenter.js:37
+#: src/lib/rulePresenter.js:36
 msgid "Corners"
 msgstr ""
 
 #. Translators: One of the three rule axes: the window shadow.
-#: src/lib/rulePresenter.js:39
+#: src/lib/rulePresenter.js:38
 msgid "Shadow"
 msgstr ""
 
 #. Translators: One of the three rule axes: the resize band around the window.
-#: src/lib/rulePresenter.js:41
+#: src/lib/rulePresenter.js:40
 msgid "Resize"
 msgstr ""
 
-#: src/lib/rulePresenter.js:60
+#: src/lib/rulePresenter.js:55
 msgid "Automatic: no corners"
 msgstr ""
 
-#: src/lib/rulePresenter.js:60
+#: src/lib/rulePresenter.js:55
 msgid "Automatic: corners drawn"
 msgstr ""
 
-#: src/lib/rulePresenter.js:63
+#: src/lib/rulePresenter.js:58
 msgid "Automatic: no shadow"
 msgstr ""
 
-#: src/lib/rulePresenter.js:63
+#: src/lib/rulePresenter.js:58
 msgid "Automatic: shadow drawn"
 msgstr ""
 
-#: src/lib/rulePresenter.js:65
+#: src/lib/rulePresenter.js:60
 msgid "Automatic: edges fixed"
 msgstr ""
 
-#: src/lib/rulePresenter.js:65
+#: src/lib/rulePresenter.js:60
 msgid "Automatic: edges draggable"
 msgstr ""
 
-#: src/lib/rulePresenter.js:81
+#: src/lib/rulePresenter.js:75
 msgid "Windows of this kind are never decorated"
 msgstr ""
 
 #. Translators: Shown where a resize control would be, but cannot be used.
-#: src/lib/rulePresenter.js:90
+#: src/lib/rulePresenter.js:82
 msgid "The window frame can already be resized"
 msgstr ""
 
 #. Translators: Shown where a resize control would be, but cannot be used.
-#: src/lib/rulePresenter.js:93
+#: src/lib/rulePresenter.js:85
 msgid "Fixed-size windows have no resize handle"
 msgstr ""
 
-#: src/lib/rulePresenter.js:106
+#: src/lib/rulePresenter.js:97
 msgid "Automatic"
 msgstr ""
 
 #. Translators: A dialog window.
-#: src/lib/rulePresenter.js:112
+#: src/lib/rulePresenter.js:103
 msgid "dialog"
 msgstr ""
 
 #. Translators: A dialog that blocks its parent window.
-#: src/lib/rulePresenter.js:114
+#: src/lib/rulePresenter.js:105
 msgid "modal dialog"
 msgstr ""
 
 #. Translators: A small utility window, such as a palette or a toolbar.
-#: src/lib/rulePresenter.js:116
+#: src/lib/rulePresenter.js:107
 msgid "utility window"
 msgstr ""
 
 #. Translators: A normal, top-level window.
-#: src/lib/rulePresenter.js:121
+#: src/lib/rulePresenter.js:112
 msgid "window"
 msgstr ""
 
-#: src/lib/rulePresenter.js:128
+#: src/lib/rulePresenter.js:119
 msgid "XWayland"
 msgstr ""
 
-#: src/lib/rulePresenter.js:128
+#: src/lib/rulePresenter.js:119
 msgid "Wayland"
 msgstr ""
 
 #. Translators: %s is client type then window type ("Wayland window"); reorder with %2$s %1$s.
-#: src/lib/rulePresenter.js:130
+#: src/lib/rulePresenter.js:121
 #, javascript-format
 msgid "%s %s"
 msgstr ""
 
 #. Translators: The window has no parent window.
-#: src/lib/rulePresenter.js:133
+#: src/lib/rulePresenter.js:124
 msgid "with no parent"
 msgstr ""
 
 #. Translators: The window is attached to its parent window.
-#: src/lib/rulePresenter.js:135
+#: src/lib/rulePresenter.js:126
 msgid "attached to its parent"
 msgstr ""
 
 #. Translators: The window has a parent window it is not attached to.
-#: src/lib/rulePresenter.js:137
+#: src/lib/rulePresenter.js:128
 msgid "with a parent"
 msgstr ""
 
 #. Translators: %s is the width and height of the window, e.g. "fixed-size (360×420)".
-#: src/lib/rulePresenter.js:152
+#: src/lib/rulePresenter.js:143
 #, javascript-format
 msgid "fixed-size (%s)"
 msgstr ""
 
 #. Translators: A window the user cannot resize.
-#: src/lib/rulePresenter.js:155
+#: src/lib/rulePresenter.js:146
 msgid "fixed-size"
 msgstr ""
 
 #. Translators: A window the user can resize.
-#: src/lib/rulePresenter.js:159
+#: src/lib/rulePresenter.js:150
 msgid "resizable"
 msgstr ""
 
 #. Translators: The compositor draws this window's frame, so it owns the resize handles.
-#: src/lib/rulePresenter.js:166
+#: src/lib/rulePresenter.js:157
 msgid "frame drawn by the system"
 msgstr ""
 
 #. Translators: The window declares no shadow margin ring of its own.
-#: src/lib/rulePresenter.js:169
+#: src/lib/rulePresenter.js:160
 msgid "no shadow margins"
 msgstr ""
 
 #. Translators: %s is the entity, parent, frame clause, and size, in that order.
-#: src/lib/rulePresenter.js:174
+#: src/lib/rulePresenter.js:165
 #, javascript-format
 msgid "%s, %s, %s, %s"
 msgstr ""
 
 #. Translators: %s is the entity, parent, and size, in that order.
-#: src/lib/rulePresenter.js:178
+#: src/lib/rulePresenter.js:169
 #, javascript-format
 msgid "%s, %s, %s"
 msgstr ""
 
-#: src/prefs.js:39
+#: src/prefs.js:37
 msgid "General"
 msgstr ""
 
-#: src/prefs.js:45
+#: src/prefs.js:43
 msgid "Display & Rendering"
 msgstr ""
 
-#: src/prefs.js:46
+#: src/prefs.js:44
 msgid "Control how windows are decorated at different monitor scales"
 msgstr ""
 
-#: src/prefs.js:51
+#: src/prefs.js:49
 msgid "Prioritize crisp text"
 msgstr ""
 
-#: src/prefs.js:52
+#: src/prefs.js:50
 msgid ""
 "Skip rounded corners on monitors with fractional scaling to keep text sharp "
 "(the shadow is unaffected)"
 msgstr ""
 
-#: src/prefs.js:58
+#: src/prefs.js:56
 msgid "Force overview corners on every window"
 msgstr ""
 
-#: src/prefs.js:59
+#: src/prefs.js:57
 msgid ""
 "Round XWayland and the few Wayland windows left square for sharpness (they "
 "come out blurrier)"
 msgstr ""
 
-#: src/prefs/rulePage.js:56
+#: src/prefs/rulePage.js:55
 msgid "Revert to the automatic decision"
 msgstr ""
 
-#: src/prefs/rulePage.js:164
+#: src/prefs/rulePage.js:163
 msgid "Pick window…"
 msgstr ""
 
-#: src/prefs/rulePage.js:167
+#: src/prefs/rulePage.js:166
 msgid "The correction applies to every window of its kind"
 msgstr ""
 
-#: src/prefs/rulePage.js:172
+#: src/prefs/rulePage.js:171
 msgid "Corrections"
 msgstr ""
 
-#: src/prefs/rulePage.js:173
+#: src/prefs/rulePage.js:172
 msgid ""
 "Corrections apply per window kind; a switch corrects the automatic decision "
 "for one axis"
 msgstr ""
 
-#: src/prefs/rulePage.js:206
+#: src/prefs/rulePage.js:205
 msgid "Use “Pick window…” to correct a window that is decorated incorrectly"
 msgstr ""
 
@@ -224,57 +224,56 @@ msgstr ""
 msgid "Turn on to correct the automatic decision for this window kind"
 msgstr ""
 
-#: src/prefs/ruleUi.js:126
+#: src/prefs/ruleUi.js:125
 #, javascript-format
 msgid "Picked from the window “%s”"
 msgstr ""
 
 #. Translators: Closes the error dialog.
-#: src/prefs/ruleUi.js:137
+#: src/prefs/ruleUi.js:135
 msgid "Close"
 msgstr ""
 
-#: src/prefs/windowPicker.js:14
+#: src/prefs/windowPicker.js:13
 msgid "No correction added: this window could not be identified"
 msgstr ""
 
-#: src/prefs/windowPicker.js:18
+#: src/prefs/windowPicker.js:17
 msgid ""
 "No correction added: the extension did not answer — restart the session and "
 "pick again"
 msgstr ""
 
-#. The one way a correction cannot act: the window is below the size both cuts need to fit.
-#: src/prefs/windowPicker.js:20
+#: src/prefs/windowPicker.js:18
 msgid "No correction added: this window is too small to decorate"
 msgstr ""
 
-#: src/prefs/windowPicker.js:63
+#: src/prefs/windowPicker.js:60
 msgid "Window Pick Failed"
 msgstr ""
 
-#: src/prefs/windowPicker.js:65
+#: src/prefs/windowPicker.js:62
 msgid "A window is already being picked"
 msgstr ""
 
-#: src/prefs/windowPicker.js:66
+#: src/prefs/windowPicker.js:63
 msgid "Could not connect to the Window Nativizer extension: it is not enabled"
 msgstr ""
 
-#: src/prefs/windowPicker.js:92
+#: src/prefs/windowPicker.js:87
 msgid "No correction added: it could not be saved"
 msgstr ""
 
-#: src/prefs/windowPicker.js:101
+#: src/prefs/windowPicker.js:96
 #, javascript-format
 msgid "Correction updated for %s: %s"
 msgstr ""
 
-#: src/prefs/windowPicker.js:102
+#: src/prefs/windowPicker.js:97
 #, javascript-format
 msgid "Correction added for %s: %s"
 msgstr ""
 
-#: src/prefs/windowPicker.js:112
+#: src/prefs/windowPicker.js:106
 msgid "The correction takes effect once the window is restored"
 msgstr ""

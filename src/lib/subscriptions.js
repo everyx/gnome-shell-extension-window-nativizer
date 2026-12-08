@@ -1,15 +1,9 @@
-/** Signal subscriptions owned by one caller, disconnected together at teardown. */
-
 export class Subscriptions {
     constructor() {
         this._pairs = [];
     }
 
-    /**
-     * Pushes one signal. A connect that throws is reported unless `lenient`: an owner that expects
-     * its own signals must not lose one in silence, while a watcher of objects it does not own
-     * cannot let a half-torn-down actor abort the rest.
-     */
+    /** Pushes one signal; `lenient` is for watchers of objects the caller does not own. */
     connect(obj, signal, handler, {lenient = false} = {}) {
         try {
             this._pairs.push([obj, obj.connect(signal, handler)]);
@@ -19,7 +13,6 @@ export class Subscriptions {
         }
     }
 
-    /** Drops one object's signals and keeps the rest: a window closing under a shared owner. */
     forget(obj) {
         this._pairs = this._pairs.filter(([owner, id]) => {
             if (owner !== obj)
@@ -29,7 +22,6 @@ export class Subscriptions {
         });
     }
 
-    /** How many signals are held; a teardown probe asks whether this came back to zero. */
     get count() {
         return this._pairs.length;
     }

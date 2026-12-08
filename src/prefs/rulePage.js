@@ -26,7 +26,6 @@ import {
 } from './ruleUi.js';
 import {setupWindowPickerAction} from './windowPicker.js';
 
-// Rebuilt on every change: the row list is the smallest thing that can stay honest.
 function prepareDisplayRows(entries, installedApps) {
     const rows = [];
     for (const [key, entry] of Object.entries(entries ?? {})) {

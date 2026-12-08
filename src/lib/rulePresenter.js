@@ -15,7 +15,6 @@ export function _(msgid) {
     return Gettext.dgettext(DOMAIN, msgid);
 }
 
-/** `String.prototype.format` when present, else a regex `%s` substitution. */
 export function formatString(template, ...args) {
     if (typeof template.format === 'function')
         return template.format(...args);
@@ -45,10 +44,6 @@ export function axisName(axis) {
     return (AXIS_NAMES[axis] ?? (() => axis))();
 }
 
-/**
- * What the axis does while the switch is off: the automatic decision the switch reverses. Everything
- * it reads travels in the rule key; null where the key cannot answer.
- */
 export function axisAutomaticState(axis, properties = null) {
     if (!properties)
         return null;
@@ -68,7 +63,6 @@ export function axisAutomaticState(axis, properties = null) {
     }
 }
 
-/** The shared capability answer, read through a rule key's own field names. */
 export function keyAxisCapabilities(properties) {
     return ruleAxisCapabilities({
         windowType: Number(properties?.window_type ?? WindowType.NORMAL),
@@ -81,9 +75,7 @@ export function neverDecorated() {
     return _('Windows of this kind are never decorated');
 }
 
-/** Why the axis cannot be configured here; the fixed-size reasons need a decoratable kind. */
 export function axisUnavailableReason(axis, {decoratable = true, properties = null} = {}) {
-    // A non-decoratable kind (menus, tooltips) is never about size or frame, even on resize.
     if (decoratable && axis === RuleAxis.RESIZE) {
         if (properties?.has_ssd) {
             // Translators: Shown where a resize control would be, but cannot be used.
@@ -95,7 +87,6 @@ export function axisUnavailableReason(axis, {decoratable = true, properties = nu
     return neverDecorated();
 }
 
-/** Axes the state corrects, for toasts, e.g. "Corners, Shadow"; "Automatic" when none survive. */
 export function ruleSummaryText(state) {
     const corrected = parseRuleState(state);
     if (!corrected)

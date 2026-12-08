@@ -1,5 +1,3 @@
-/** Frame geometry: the actor is the client's buffer (body + reserved ring); the body sits in it. */
-
 import {INTEGRAL_EPSILON, isPositiveFinite} from '../platform/numeric.js';
 
 export const ZERO_INSETS = Object.freeze({left: 0, top: 0, right: 0, bottom: 0});
@@ -18,8 +16,6 @@ export function flatSafeInsets(scale) {
     return {left: cover, top: cover, right: cover, bottom: cover};
 }
 
-
-/** Body rect inside an actor of `size`; the live size is passed, so a resize shows no stale box. */
 export function frameFromInsets(size, insets = ZERO_INSETS) {
     return {
         x: insets.left,
