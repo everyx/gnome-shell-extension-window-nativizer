@@ -16,13 +16,20 @@ import {
     snapSliceRects,
     ZERO_PHASE,
 } from '../src/lib/snap.js';
-import {SNAP_EPSILON, SnapDirection} from '../src/platform/numeric.js';
-import {frameFromInsets, insetsFromRects} from '../src/lib/frame.js';
-import {shadowGeometry, shadowLayoutPosition, shadowSlices, SHADOW_PAD} from '../src/effects/shadowGeometry.js';
+import {INTEGRAL_EPSILON, isPositiveFinite, SNAP_EPSILON, SnapDirection} from '../src/platform/numeric.js';
+import {FLAT_SAFE_INSET, flatSafeInsets, frameFromInsets, insetsFromRects} from '../src/lib/frame.js';
+import {previewShadowBox, shadowGeometry, shadowLayoutPosition, shadowSlices, SHADOW_PAD} from '../src/effects/shadowGeometry.js';
 
 import {SHADOW_BAKE_EXTRA} from '../src/lib/shadowBake.js';
-import {offscreenDeviceExtent, offscreenQuad} from '../src/lib/offscreenBox.js';
-import {BODY_SETTLE_TOLERANCE, settleClipBody} from '../src/effects/clipParams.js';
+import {
+    OFFSCREEN_BOX_TOLERANCE,
+    offscreenDeviceExtent,
+    offscreenPaintBox,
+    offscreenQuad,
+    resolveOffscreenScale,
+} from '../src/lib/offscreenBox.js';
+import {BODY_SETTLE_TOLERANCE, clipShouldRun, effectiveCornerRadius, hasOffscreenArea, settleClipBody} from '../src/effects/clipParams.js';
+import {windowSizeFrom} from '../src/effects/bodyPlan.js';
 import {INVARIANT_STRIKES} from '../src/lib/diagnosticInvariants.js';
 import {
     RESIZE_BAND,
@@ -30,8 +37,12 @@ import {
     computeResizeBands,
     edgeForPoint,
     normalizeConstrainedEdges,
+    pressIntent,
 } from '../src/lib/resizeBand.js';
 import {buildRuleKey, kindFromSpecifier, parseRuleKey} from '../src/lib/rules.js';
+import {isSubpixelPhase, PHASE_MAGNITUDE_BOUND} from '../src/platform/windowPhase.js';
+import {coversWindowFrame, getSurfaceContainer, isUnallocatedSurfaceBox} from '../src/platform/surfaceContainer.js';
+import {advanceFadeState, computeFadeWeights, createFadeState, transitionFadeStyle} from '../src/effects/shadowFade.js';
 
 const ITER = 400;
 const EPS = 1e-9;
@@ -690,6 +701,443 @@ describe('property: offscreen box', () => {
             expect(device.height).withContext(`device height ${context}`).toBe(Math.round(device.height));
             expect(device.width).withContext(`extent ${context}`).toBeCloseTo(quad.width * scale, 6);
             expect(device.height).withContext(`extent ${context}`).toBeCloseTo(quad.height * scale, 6);
+        }
+    });
+});
+
+const readableTarget = target => Boolean(target) &&
+    Number.isFinite(target.width) && Number.isFinite(target.height) &&
+    target.width > 0 && target.height > 0;
+
+describe('property: offscreen box', () => {
+    it('draws the extent and the offsets on one grid', () => {
+        const rng = mulberry32(0x0ff5e7b0);
+        for (let i = 0; i < ITER; i++) {
+            const size = {width: range(rng, 1, 1200), height: range(rng, 1, 1200)};
+            const scale = pick(rng, [...GOOD_SCALES, ...BAD_SCALES]);
+            const candidates = pick(rng, [null, [1], [1.25, 2], [1, 1.5, 2, 3]]);
+            const fboScale = pick(rng, [null, 1, 1.25, 2, -1, NaN]);
+            const read = offscreenDeviceExtent(size, pick(rng, GOOD_SCALES));
+            const target = pick(rng, [
+                null,
+                {width: 0, height: 0},
+                read,
+                {width: read.width + range(rng, 2, 40), height: read.height + range(rng, 2, 40)},
+            ]);
+
+            const box = offscreenPaintBox(size, scale, target, candidates, fboScale);
+            const answer = resolveOffscreenScale(size, target, scale, candidates);
+            // The grid the extent came from: the FBO's own when the read is unexplained and a
+            // history names the scale it was allocated at, the box's own scale otherwise.
+            const grid = readableTarget(target) && !answer.explained && isPositiveFinite(fboScale)
+                ? fboScale : box.scale;
+            const quad = offscreenQuad(size, grid);
+            const context = JSON.stringify({size, scale, candidates, fboScale, target, box, grid});
+
+            expect(box.offsetX).withContext(`offsetX ${context}`).toBe(quad.offsetX);
+            expect(box.offsetY).withContext(`offsetY ${context}`).toBe(quad.offsetY);
+            if (readableTarget(target) && (answer.explained || isPositiveFinite(fboScale)))
+                expect(box.extent.width * grid).withContext(`extent ${context}`).toBeCloseTo(target.width, 6);
+        }
+    });
+});
+
+describe('property: offscreen scale', () => {
+    it('answers with an offered scale inside the tolerance, or says the read is unexplained', () => {
+        const rng = mulberry32(0x5ca1e5);
+        for (let i = 0; i < ITER; i++) {
+            const size = {width: range(rng, 1, 2000), height: range(rng, 1, 2000)};
+            const scale = pick(rng, [...GOOD_SCALES, ...BAD_SCALES]);
+            const candidates = pick(rng, [null, [], [1], [1.25, 2], [0.5, 1, 1.5, 2, 3], [NaN, -1]]);
+            const read = offscreenDeviceExtent(size, pick(rng, GOOD_SCALES));
+            const target = pick(rng, [
+                null,
+                {width: 0, height: 0},
+                read,
+                {width: read.width + range(rng, -3, 3), height: read.height + range(rng, -3, 3)},
+            ]);
+            const answer = resolveOffscreenScale(size, target, scale, candidates);
+            const declared = isPositiveFinite(scale) ? scale : 1;
+            const offered = Array.isArray(candidates) && candidates.length ? candidates : [declared];
+            const context = JSON.stringify({size, scale, candidates, target, answer});
+
+            // An unreadable read says nothing about the FBO, so it is not a verdict either way.
+            if (!readableTarget(target)) {
+                expect(answer).withContext(`unreadable ${context}`).toEqual({scale: declared, explained: true});
+                continue;
+            }
+            if (answer.explained) {
+                expect(offered).withContext(`offered ${context}`).toContain(answer.scale);
+                const fit = offscreenDeviceExtent(size, answer.scale);
+                const distance = Math.max(Math.abs(fit.width - target.width),
+                    Math.abs(fit.height - target.height));
+                expect(distance).withContext(`tolerance ${context}`)
+                    .toBeLessThanOrEqual(OFFSCREEN_BOX_TOLERANCE);
+            } else {
+                expect(answer.scale).withContext(`fallback ${context}`).toBe(declared);
+            }
+        }
+    });
+});
+
+describe('property: frame insets', () => {
+    it('reads a frame inside a buffer at the origin back from its own insets', () => {
+        const rng = mulberry32(0xf00d5);
+        for (let i = 0; i < ITER; i++) {
+            const buffer = {x: 0, y: 0, width: range(rng, 1, 1200), height: range(rng, 1, 1200)};
+            const frame = {x: range(rng, 0, buffer.width), y: range(rng, 0, buffer.height), width: 0, height: 0};
+            frame.width = Math.min(range(rng, 0.5, buffer.width), buffer.width - frame.x);
+            frame.height = Math.min(range(rng, 0.5, buffer.height), buffer.height - frame.y);
+            const insets = insetsFromRects(buffer, frame);
+            if (!insets)
+                continue;
+            const back = frameFromInsets({width: buffer.width, height: buffer.height}, insets);
+            const context = JSON.stringify({buffer, frame, insets, back});
+            expect(back.x).withContext(`x ${context}`).toBeCloseTo(frame.x, 9);
+            expect(back.y).withContext(`y ${context}`).toBeCloseTo(frame.y, 9);
+            expect(back.width).withContext(`width ${context}`).toBeCloseTo(frame.width, 9);
+            expect(back.height).withContext(`height ${context}`).toBeCloseTo(frame.height, 9);
+        }
+    });
+
+    it('covers a 1px client border on a whole scale and reaches past it on a fractional one', () => {
+        const rng = mulberry32(0xf1a7);
+        for (let i = 0; i < ITER; i++) {
+            const drawn = range(rng, 0.25, 4);
+            const scale = Math.abs(drawn - Math.round(drawn)) <= 0.01 ? Math.round(drawn) : drawn;
+            const insets = flatSafeInsets(scale);
+            const cover = insets.left;
+            const context = JSON.stringify({scale, insets});
+            const whole = Math.abs(scale - Math.round(scale)) <= INTEGRAL_EPSILON;
+
+            expect(insets.top).withContext(`top ${context}`).toBe(cover);
+            expect(insets.right).withContext(`right ${context}`).toBe(cover);
+            expect(insets.bottom).withContext(`bottom ${context}`).toBe(cover);
+            expect(cover).withContext(`floor ${context}`).toBeGreaterThanOrEqual(1);
+            if (whole)
+                expect(cover).withContext(`whole ${context}`).toBeCloseTo(1, 9);
+            else
+                expect(cover).withContext(`fractional ${context}`).toBeGreaterThan(1);
+            // The border's own device footprint, rounded up to the grid the cover has to reach.
+            expect(cover * scale).withContext(`device ${context}`)
+                .toBeGreaterThanOrEqual(Math.ceil(scale) - EPS);
+        }
+        // A scale that drifts from a whole number reads as that whole number, ceil and all.
+        for (const [drifted, whole] of [[1.0005, 1], [0.9995, 1], [2.0004, 2]])
+            expect(flatSafeInsets(drifted)).toEqual(flatSafeInsets(whole));
+        for (const scale of BAD_SCALES)
+            expect(flatSafeInsets(scale)).toEqual(FLAT_SAFE_INSET);
+    });
+});
+
+describe('property: subpixel phase', () => {
+    it('takes the bound as a phase and nothing past it as a position', () => {
+        const rng = mulberry32(0x9a5e);
+        for (let i = 0; i < ITER; i++) {
+            const x = range(rng, -4, 4);
+            const y = range(rng, -4, 4);
+            const context = JSON.stringify({x, y});
+            // A mirror is a mirror: neither the sign nor the axis carries meaning of its own.
+            expect(isSubpixelPhase({x: -x, y: -y})).withContext(`mirror ${context}`)
+                .toBe(isSubpixelPhase({x, y}));
+            expect(isSubpixelPhase({x: y, y: x})).withContext(`axes ${context}`)
+                .toBe(isSubpixelPhase({x, y}));
+        }
+        for (const value of [PHASE_MAGNITUDE_BOUND, -PHASE_MAGNITUDE_BOUND])
+            expect(isSubpixelPhase({x: value, y: value})).toBeTrue();
+        for (const value of [PHASE_MAGNITUDE_BOUND + 1e-9, -PHASE_MAGNITUDE_BOUND - 1e-9, NaN, Infinity])
+            expect(isSubpixelPhase({x: value, y: 0})).toBeFalse();
+        for (const absent of [null, undefined, {}, {x: 0}, {x: 0, y: undefined}])
+            expect(isSubpixelPhase(absent)).toBeFalse();
+    });
+});
+
+describe('property: surface container', () => {
+    const windowWith = (frame, buffer) => ({
+        get_frame_rect: () => frame,
+        get_buffer_rect: () => buffer,
+    });
+    const child = ({x = 0, y = 0, width, height} = {}) => ({x, y, width, height});
+
+    it('resolves to an unallocated box or to one that covers the frame at the origin', () => {
+        const rng = mulberry32(0x5c0f7);
+        for (let i = 0; i < ITER; i++) {
+            const frame = {x: 0, y: 0, width: range(rng, 1, 900), height: range(rng, 1, 900)};
+            const buffer = {
+                x: 0, y: 0,
+                width: frame.width + range(rng, 0, 40),
+                height: frame.height + range(rng, 0, 40),
+            };
+            const children = [];
+            const count = 2 + Math.floor(range(rng, 0, 3));
+            for (let k = 0; k < count; k++) {
+                const kind = pick(rng, ['exact', 'short', 'offset', 'zero', 'absent']);
+                if (kind === 'exact')
+                    children.push(child({width: buffer.width, height: buffer.height}));
+                else if (kind === 'short')
+                    children.push(child({width: frame.width - range(rng, 1, 50), height: frame.height}));
+                else if (kind === 'offset')
+                    children.push(child({x: range(rng, 1, 20), width: buffer.width, height: buffer.height}));
+                else if (kind === 'zero')
+                    children.push(child({width: 0, height: 0}));
+                else
+                    children.push(child());
+            }
+
+            const resolved = getSurfaceContainer({get_children: () => children},
+                windowWith(frame, buffer), null);
+            if (!resolved)
+                continue;
+            const context = JSON.stringify({frame, buffer, children, resolved});
+            // An unallocated box is a wait, not an answer, so it carries no geometry to check.
+            if (isUnallocatedSurfaceBox(resolved))
+                continue;
+            expect(coversWindowFrame(resolved, frame)).withContext(`cover ${context}`).toBeTrue();
+            expect(resolved.width).withContext(`buffer width ${context}`).toBeCloseTo(buffer.width, 6);
+            expect(resolved.height).withContext(`buffer height ${context}`).toBeCloseTo(buffer.height, 6);
+            expect(Math.abs(resolved.x ?? 0)).withContext(`origin x ${context}`).toBeLessThanOrEqual(1e-6);
+            expect(Math.abs(resolved.y ?? 0)).withContext(`origin y ${context}`).toBeLessThanOrEqual(1e-6);
+        }
+    });
+
+    it('takes the only child without asking it for a geometry', () => {
+        const frame = {x: 0, y: 0, width: 500, height: 400};
+        const only = child({width: 10, height: 10});
+        expect(getSurfaceContainer({get_children: () => [only]}, windowWith(frame, frame), null)).toBe(only);
+    });
+});
+
+describe('property: clip gates', () => {
+    it('reads an unknown area as unknown, so a failed read never turns the clip off', () => {
+        for (const hasArea of [true, false, null, undefined]) {
+            for (const wanted of [true, false, undefined]) {
+                for (const suspended of [true, false]) {
+                    const context = JSON.stringify({wanted, hasArea, suspended});
+                    // An absent `wanted` is the default, which is that the clip is wanted.
+                    const wants = wanted === undefined ? true : wanted;
+                    expect(clipShouldRun({wanted, hasArea, suspended})).withContext(context)
+                        .toBe(wants && hasArea !== false && !suspended);
+                }
+            }
+        }
+        // The read itself: a missing actor is null rather than a false, and a sub-pixel axis paints.
+        expect(hasOffscreenArea(null)).toBeNull();
+        expect(hasOffscreenArea()).toBeNull();
+        expect(hasOffscreenArea({width: 0, height: 10})).toBeFalse();
+        expect(hasOffscreenArea({width: 10, height: 0.5})).toBeTrue();
+    });
+});
+
+describe('property: settle convergence', () => {
+    it('settles a world that stops moving within three passes, and a hold keeps the drawn body', () => {
+        const rng = mulberry32(0x5e77);
+        for (let i = 0; i < ITER; i++) {
+            const read = () => ({width: Math.round(range(rng, 0, 400)), height: Math.round(range(rng, 0, 400))});
+            const target = read();
+            const actor = read();
+            const win = read();
+            let body = pick(rng, [null, read()]);
+            let authority = pick(rng, [null, read()]);
+            let windowSize = read();
+            let strikes = Math.floor(range(rng, 0, INVARIANT_STRIKES + 2));
+            const start = {target, actor, win, body, authority, windowSize, strikes};
+            const history = [];
+
+            for (let pass = 1; pass <= 6; pass++) {
+                const settled = settleClipBody(target, actor, body, authority, win, windowSize,
+                    BODY_SETTLE_TOLERANCE, strikes);
+                const context = JSON.stringify({...start, pass, settled});
+                // A hold exists to keep the cut where it was, so it may not move the body.
+                if (settled.unsettled && body && body.width > 0 && body.height > 0)
+                    expect(settled.body).withContext(`hold ${context}`).toEqual(body);
+                history.push({unsettled: settled.unsettled, body: settled.body});
+                body = settled.body;
+                authority = settled.authority;
+                windowSize = win;
+                strikes = settled.pairDisagreementStrikes;
+            }
+
+            // The first pass from which every later one settles the same body.
+            let sticky = null;
+            for (let i = 0; i < history.length && sticky === null; i++) {
+                const rest = history.slice(i);
+                if (rest.every(entry => !entry.unsettled &&
+                    JSON.stringify(entry.body) === JSON.stringify(rest[0].body)))
+                    sticky = i + 1;
+            }
+            const context = JSON.stringify({start, history, sticky});
+            expect(sticky).withContext(context).not.toBeNull();
+            expect(sticky).withContext(context).toBeLessThanOrEqual(3);
+        }
+    });
+});
+
+describe('property: settle reference', () => {
+    it('lets no declared ring reach the verdict', () => {
+        const rng = mulberry32(0x51c6);
+        for (let i = 0; i < ITER; i++) {
+            const frame = {width: Math.round(range(rng, 40, 900)), height: Math.round(range(rng, 40, 900))};
+            const ring = Math.round(range(rng, 0, 40));
+            const buffer = {width: frame.width + 2 * ring, height: frame.height + 2 * ring};
+            const prevFrame = {width: frame.width + Math.round(range(rng, -3, 3)), height: frame.height};
+            const prevBuffer = {width: prevFrame.width + 2 * ring, height: prevFrame.height + 2 * ring};
+            const actor = {width: buffer.width + Math.round(range(rng, -3, 3)), height: buffer.height};
+            const prevBody = pick(rng, [null, {...buffer}]);
+            const prevAuthority = pick(rng, [null, {...buffer}]);
+            const strikes = Math.floor(range(rng, 0, INVARIANT_STRIKES + 2));
+
+            // The same reads twice: once through a window that declares a ring, once through one
+            // that does not. Only the reference differs, so a ring that reaches the verdict shows.
+            const ringed = settleClipBody(buffer, actor, prevBody, prevAuthority,
+                windowSizeFrom(frame, buffer), windowSizeFrom(prevFrame, prevBuffer),
+                BODY_SETTLE_TOLERANCE, strikes);
+            const plain = settleClipBody(buffer, actor, prevBody, prevAuthority,
+                buffer, prevBuffer, BODY_SETTLE_TOLERANCE, strikes);
+            const context = JSON.stringify({frame, ring, buffer, actor, prevBody, prevAuthority,
+                strikes, ringed, plain});
+            expect(ringed).withContext(context).toEqual(plain);
+        }
+    });
+});
+
+describe('property: corner radius', () => {
+    it('never hands the shader a radius the frame cannot hold', () => {
+        const rng = mulberry32(0x9ad1);
+        for (let i = 0; i < ITER; i++) {
+            const frame = {width: range(rng, 0.5, 900), height: range(rng, 0.5, 900)};
+            const radius = pick(rng, [0, 15, 30, range(rng, -20, 200), NaN, Infinity]);
+            const effective = effectiveCornerRadius(radius, frame);
+            const context = JSON.stringify({frame, radius, effective});
+
+            expect(effective).withContext(`floor ${context}`).toBeGreaterThanOrEqual(0);
+            expect(effective).withContext(`bound ${context}`)
+                .toBeLessThanOrEqual(Math.min(frame.width, frame.height) / 2 + EPS);
+            if (Number.isFinite(radius) && radius > 0)
+                expect(effective).withContext(`wanted ${context}`).toBeLessThanOrEqual(radius);
+        }
+    });
+});
+
+describe('property: preview shadow box', () => {
+    // Each axis falls back on its own, so a container that answers one extent and not the other
+    // takes the answered side from it and the unanswered one from the incoming box.
+    it('falls back per axis when the container answers only one extent', () => {
+        const incoming = {width: 999, height: 888};
+        const cases = [
+            [{width: 400, height: -Infinity}, {width: 400, height: 888}],
+            [{width: -Infinity, height: 300}, {width: 999, height: 300}],
+            [{width: 0, height: 300}, {width: 999, height: 300}],
+            [{width: 400, height: NaN}, {width: 400, height: 888}],
+        ];
+        for (const [container, want] of cases) {
+            const box = previewShadowBox(container, incoming, 1000);
+            const context = JSON.stringify({container, incoming, box});
+            expect({width: box.width, height: box.height}).withContext(context).toEqual(want);
+        }
+    });
+
+    it('scales the pad from the thumbnail box, never from one that already carries a pad', () => {
+        const rng = mulberry32(0x9ad2);
+        for (let i = 0; i < ITER; i++) {
+            const thumbnail = {width: range(rng, 1, 900), height: range(rng, 1, 900)};
+            const windowWidth = pick(rng, [range(rng, 1, 2000), 0, -5, NaN]);
+            // The clone's own box, which Clutter always hands allocated: the thumbnail grown by the
+            // pad its source already carried.
+            const incoming = pick(rng, [
+                {width: thumbnail.width + range(rng, 0, 120), height: thumbnail.height + range(rng, 0, 120)},
+                {...thumbnail},
+                {width: 1, height: 1},
+            ]);
+            const container = pick(rng, [thumbnail, null, {width: -Infinity, height: -Infinity}]);
+            const allocated = Boolean(container) && Number.isFinite(container.width) && container.width > 0 &&
+                Number.isFinite(container.height) && container.height > 0;
+            const box = previewShadowBox(container, incoming, windowWidth);
+            const context = JSON.stringify({thumbnail, incoming, container, windowWidth, box});
+
+            const reference = Number.isFinite(windowWidth) && windowWidth > 0 ? windowWidth : 1;
+            expect(box.pad).withContext(`pad ${context}`).toBeGreaterThanOrEqual(0);
+            expect(box.pad).withContext(`pad ${context}`).toBeCloseTo(SHADOW_PAD * box.width / reference, 9);
+            expect(box.width).withContext(`width ${context}`)
+                .toBe(allocated ? thumbnail.width : incoming.width);
+            expect(box.height).withContext(`height ${context}`)
+                .toBe(allocated ? thumbnail.height : incoming.height);
+            // An allocated container is the whole story: the clone's own box cannot reach the pad.
+            if (allocated)
+                expect(previewShadowBox(container, {width: 1, height: 1}, windowWidth))
+                    .withContext(`incoming is inert ${context}`).toEqual(box);
+        }
+    });
+});
+
+describe('property: shadow fade', () => {
+    const EASING = [0.25, 0.1, 0.25, 1];
+    // A fade that starts at zero never advances, because zero is what says no fade is running.
+    const EPOCH = 1000;
+
+    it('carries a re-entry on the side it keeps, at the weight that side already had', () => {
+        const rng = mulberry32(0xfa5e);
+        for (let i = 0; i < ITER; i++) {
+            let state = createFadeState({durationMs: 200, easing: EASING});
+            state = transitionFadeStyle(state, {radius: 15}, {animate: false, nowMs: EPOCH});
+            state = transitionFadeStyle(state, {radius: 0}, {animate: true, nowMs: EPOCH});
+            const at = EPOCH + range(rng, 0, 200);
+            state = advanceFadeState(state, at).state;
+            const before = {
+                incoming: computeFadeWeights(state.progress).incoming,
+                outgoing: state.outgoing
+                    ? computeFadeWeights(state.progress, state.outgoing.weight).outgoing : 0,
+            };
+
+            const next = transitionFadeStyle(state, {radius: 8}, {animate: true, nowMs: at});
+            const context = JSON.stringify({at, state, before, next});
+            expect(next.progress).withContext(`restart ${context}`).toBe(0);
+            expect(next.outgoing).withContext(`kept ${context}`).not.toBeNull();
+            const kept = next.outgoing.style === state.style ? before.incoming : before.outgoing;
+            expect(next.outgoing.weight).withContext(`weight ${context}`).toBeCloseTo(kept, 9);
+            expect(next.outgoing.weight).withContext(`ceiling ${context}`)
+                .toBeLessThanOrEqual(Math.max(before.incoming, before.outgoing) + EPS);
+        }
+    });
+
+    it('ends the fade at full weight once the duration has passed', () => {
+        const rng = mulberry32(0xfa5e2);
+        for (let i = 0; i < ITER; i++) {
+            let state = createFadeState({durationMs: 200, easing: EASING});
+            state = transitionFadeStyle(state, {radius: 15}, {animate: false, nowMs: EPOCH});
+            state = transitionFadeStyle(state, {radius: 0}, {animate: true, nowMs: EPOCH});
+            const {state: done, running} = advanceFadeState(state, EPOCH + range(rng, 200, 500));
+            expect(running).toBeFalse();
+            expect(done.progress).toBe(1);
+            expect(done.outgoing).toBeNull();
+        }
+    });
+});
+
+describe('property: press intent', () => {
+    it('answers every press, and a press that raises never moves the window', () => {
+        for (let state = 0; state < 16; state++) {
+            for (let grabMods = 0; grabMods < 16; grabMods++) {
+                for (const raiseOnClick of [true, false]) {
+                    for (const allowsResize of [true, false]) {
+                        for (const allowsMove of [true, false]) {
+                            const input = {state, grabMods, raiseOnClick, allowsResize, allowsMove};
+                            const intent = pressIntent(input);
+                            const context = JSON.stringify({input, intent});
+                            const unmodified = (state & grabMods) === 0;
+
+                            expect(['resize', 'move', null]).withContext(`grab ${context}`)
+                                .toContain(intent.grab);
+                            expect(typeof intent.raise).withContext(`raise ${context}`).toBe('boolean');
+                            if (intent.raise)
+                                expect(intent.grab).withContext(`raise and grab ${context}`).not.toBe('move');
+                            if (unmodified && allowsResize)
+                                expect(intent.grab).withContext(`resize ${context}`).toBe('resize');
+                            if (!unmodified && (state & grabMods) === grabMods && allowsMove)
+                                expect(intent.grab).withContext(`move ${context}`).toBe('move');
+                        }
+                    }
+                }
+            }
         }
     });
 });
