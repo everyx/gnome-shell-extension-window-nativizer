@@ -123,7 +123,14 @@ export function offscreenPaintBox(size, scale, target, candidates = null, fboSca
         // `paint_texture` unscales by the scale the FBO was allocated at, not the declared one.
         if (!isPositiveFinite(fboScale))
             return {...box, fboScale: null};
-        return {...box, extent: {width: target.width / fboScale, height: target.height / fboScale}};
+        // The offsets place the actor inside that extent, so they belong to the FBO's grid too.
+        const fboQuad = offscreenQuad(size, fboScale);
+        return {
+            ...box,
+            extent: {width: target.width / fboScale, height: target.height / fboScale},
+            offsetX: fboQuad.offsetX,
+            offsetY: fboQuad.offsetY,
+        };
     }
     const picked = pick.scale;
     const fboQuad = picked === s ? quad : offscreenQuad(size, picked);
