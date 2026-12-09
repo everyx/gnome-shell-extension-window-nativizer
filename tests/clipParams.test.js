@@ -3,7 +3,7 @@
  * Run: pnpm test
  */
 
-import {BODY_SETTLE_TOLERANCE, clipShouldRun, clipGeometryChanges, clipParamChanges, cutParityWarning, cutsParted, hasOffscreenArea, outlineVector, paintPlan, resolveBodyAuthority, resolveClipSize, resolvePaintBody, settleClipBody, windowResizedSince} from '../src/effects/clipParams.js';
+import {BODY_SETTLE_TOLERANCE, clipShouldRun, clipGeometryChanges, clipParamChanges, cutParityWarning, cutsParted, effectiveCornerRadius, hasOffscreenArea, outlineVector, paintPlan, resolveBodyAuthority, resolveClipSize, resolvePaintBody, settleClipBody, windowResizedSince} from '../src/effects/clipParams.js';
 
 const insets = (left, top, right, bottom) => ({left, top, right, bottom});
 const MONITOR_SCALE_4_3 = 4 / 3;
@@ -238,22 +238,20 @@ describe('settleClipBody (do not act on an unsettled target/actor pair)', () => 
     // A window that declares a ring: both reads name the same buffer box - Mutter sizes the
     // window actor from the window's buffer rect and the clip target is only adopted when its
     // geometry matches that same rect - so the pair reads exactly as it does on any other
-    // window. The removed reduction compared the target's body against the actor instead, which
-    // read as a permanent ring-sized disagreement: measured live on a 25 px-per-side window
-    // (buffer 850x650, frame 800x600), raw difference 0 against a reduced difference of 50,
-    // with `unsettled` true on every healthy pass and the body latched until the next resize.
+    // window. The reference is that same buffer box, which is why the ring cannot reach the
+    // verdict: the frame is the buffer minus the client's own extents, so reading it here left
+    // every ring window unable to confirm either read.
     it('reads the same buffer box from both sides on a window that declares a ring', () => {
         const buffer = {width: 850, height: 650};
-        const frame = {width: 800, height: 600};
-        const settled = settleClipBody(buffer, buffer, buffer, buffer, frame, frame);
+        const settled = settleClipBody(buffer, buffer, buffer, buffer, buffer, buffer);
         expect(settled.unsettled).toBeFalse();
         expect(settled.body).toEqual(buffer);
 
-        // A stale half - one reader not yet written to the new buffer - still holds: the stale
-        // buffer read and the frame both differ from the window's own frame, so neither is confirmed.
-        const held = settleClipBody(buffer, {width: 848, height: 648}, buffer, buffer, frame, frame);
-        expect(held.unsettled).toBeTrue();
-        expect(held.body).toEqual(buffer);
+        // A stale half - one reader not yet written to the new buffer - is confirmed against the
+        // buffer: the other read matches it, so the fresh one is acted on at once.
+        const fresh = settleClipBody(buffer, {width: 848, height: 648}, buffer, buffer, buffer, buffer);
+        expect(fresh.unsettled).toBeFalse();
+        expect(fresh.body).toEqual(buffer);
     });
 
     it('holds the previous body when it moves between passes and the window size stands still', () => {
@@ -539,6 +537,34 @@ describe('paintPlan (what one paint acts on, decided as values)', () => {
         expect(plan.suspend).toBeNull();
         expect(plan.box.extent).toEqual({width: 460, height: 303});
         expect(paintPlan(reads({fbo: box(460, 303)})).box.extent).toEqual({width: 403, height: 303});
+    });
+});
+
+describe('effectiveCornerRadius (the radius the body can hold)', () => {
+    it('passes a radius the frame can hold through unchanged', () => {
+        expect(effectiveCornerRadius(15, {width: 400, height: 300})).toBe(15);
+    });
+
+    it('clamps to half the smaller side, which is what sdRoundedBox needs', () => {
+        expect(effectiveCornerRadius(15, {width: 20, height: 300})).toBe(10);
+        expect(effectiveCornerRadius(15, {width: 300, height: 20})).toBe(10);
+        // A body exactly twice the radius holds it whole.
+        expect(effectiveCornerRadius(15, {width: 30, height: 30})).toBe(15);
+    });
+
+    it('answers zero for a radius that is not a usable number', () => {
+        expect(effectiveCornerRadius(undefined, {width: 400, height: 300})).toBe(0);
+        expect(effectiveCornerRadius(NaN, {width: 400, height: 300})).toBe(0);
+        expect(effectiveCornerRadius(-5, {width: 400, height: 300})).toBe(0);
+    });
+
+    it('reaches the plan, so the uniform is narrowed where the frame is known', () => {
+        // A body of 20 with 8px insets leaves a 4px frame: the pass's 15px radius cannot fit.
+        const tiny = {targetSize: {width: 20, height: 300}, windowActorSize: {width: 20, height: 300},
+            windowSize: {width: 20, height: 300}, fbo: {width: 23, height: 303}, scale: 1,
+            candidates: [1], insets: {left: 8, top: 8, right: 8, bottom: 8}, phase: {x: 0, y: 0},
+            bodyPlan: null, radius: 15};
+        expect(paintPlan(tiny).radius).toBe(2);
     });
 });
 

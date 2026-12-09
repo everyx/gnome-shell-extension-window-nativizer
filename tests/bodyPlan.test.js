@@ -17,25 +17,25 @@ import {INVARIANT_STRIKES} from '../src/lib/diagnosticInvariants.js';
 const size = (width, height = 600) => ({width, height});
 
 describe('readWindowSize', () => {
-    it('falls back to the buffer rect when the frame has no extent', () => {
+    it('falls back to the frame rect when the buffer has no extent', () => {
         const win = {
-            get_frame_rect: () => ({x: 0, y: 0, width: 0, height: 0}),
-            get_buffer_rect: () => ({x: 0, y: 0, ...size(790)}),
+            get_frame_rect: () => ({x: 0, y: 0, ...size(790)}),
+            get_buffer_rect: () => ({x: 0, y: 0, width: 0, height: 0}),
         };
         expect(readWindowSize(win)).toEqual(size(790));
     });
 
-    it('reads no buffer when the frame already answers, because this runs on the paint clock', () => {
-        let bufferReads = 0;
+    it('reads no frame when the buffer already answers, because this runs on the paint clock', () => {
+        let frameReads = 0;
         const win = {
-            get_frame_rect: () => ({x: 0, y: 0, ...size(800)}),
-            get_buffer_rect: () => {
-                bufferReads++;
-                return {x: 0, y: 0, ...size(790)};
+            get_frame_rect: () => {
+                frameReads++;
+                return {x: 0, y: 0, ...size(800)};
             },
+            get_buffer_rect: () => ({x: 0, y: 0, ...size(830)}),
         };
-        expect(readWindowSize(win)).toEqual(size(800));
-        expect(bufferReads).toBe(0);
+        expect(readWindowSize(win)).toEqual(size(830));
+        expect(frameReads).toBe(0);
     });
 
     it('answers null when neither read is usable', () => {
@@ -61,8 +61,10 @@ describe('readWindowSize', () => {
 });
 
 describe('windowSizeFrom', () => {
-    it('takes the first source that answers', () => {
-        expect(windowSizeFrom(size(800), size(790))).toEqual(size(800));
+    it('takes the buffer box, which is the space both reads are in', () => {
+        // A declared ring is the difference between the two: the frame is the buffer minus the
+        // client's own extents, and the settle compares the pair against the buffer.
+        expect(windowSizeFrom(size(800), size(830))).toEqual(size(830));
     });
 
     it('answers null when neither source is paintable', () => {
@@ -72,10 +74,10 @@ describe('windowSizeFrom', () => {
 
     it('is the rule the snapshot and the live read share, so neither owns it', () => {
         // A pass snapshot: plain rects, no window and no platform read behind them.
-        const windowSize = windowSizeFrom({x: 0, y: 0, ...size(800)}, {x: 0, y: 0, ...size(790)});
+        const windowSize = windowSizeFrom({x: 0, y: 0, ...size(800)}, {x: 0, y: 0, ...size(830)});
         const win = {
             get_frame_rect: () => ({x: 0, y: 0, ...size(800)}),
-            get_buffer_rect: () => ({x: 0, y: 0, ...size(790)}),
+            get_buffer_rect: () => ({x: 0, y: 0, ...size(830)}),
         };
         expect(windowSize).toEqual(readWindowSize(win));
     });
