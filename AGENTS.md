@@ -14,3 +14,11 @@ chain, your own branch - proceed, then report what you observed.
 A claim about this tree is settled by the check that reads it, not by prose. `pnpm run check` is the
 full chain; `docs/development.md` § Checks says which leg settles what, and what only a live
 observation can.
+
+**A comment ceiling moves only after the comments are read.** When a change adds comment lines and
+pushes `tools/comment-budget.txt` over its ceiling, read every added comment against
+`docs/development.md` § *Comments are for the line they sit on* before touching the number. The
+ceiling is a ratchet, and raising it to fit a sentence that explains the model is how the tree
+drifts - which is what happened here: a clip fix raised `total` from 4 to 5 for twenty-one lines, and
+the sweep that followed deleted five of them as model commentary. Raise it only for lines that survive
+the reading, and say in the commit why each does.
