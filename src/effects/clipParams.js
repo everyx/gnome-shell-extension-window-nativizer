@@ -220,9 +220,18 @@ export function clipGeometryChanges(prev, next) {
     return changes;
 }
 
+/** `sdRoundedBox` needs r <= half the smaller side; a body under 2*radius over-rounds instead. */
+export function effectiveCornerRadius(radius, frame) {
+    const wanted = Number.isFinite(radius) && radius > 0 ? radius : 0;
+    if (!isPaintableFrame(frame))
+        return wanted;
+    return Math.min(wanted, Math.min(frame.width, frame.height) / 2);
+}
+
 export function paintPlan({
     targetSize = null, windowActorSize = null, windowSize = null, fbo = null,
     scale = 1.0, candidates = null, insets = null, phase = null, bodyPlan = null, fboScale = null,
+    radius = 0,
 } = {}) {
     const size = resolveClipSize(targetSize, windowActorSize);
     if (!size)
@@ -231,5 +240,12 @@ export function paintPlan({
     const frame = phase ? clipFrameFor(body, insets, scale, phase) : null;
     if (!isPaintableFrame(frame))
         return {suspend: 'no-frame'};
-    return {suspend: null, body, size, frame, box: offscreenPaintBox(size, scale, fbo, candidates, fboScale)};
+    return {
+        suspend: null,
+        body,
+        size,
+        frame,
+        radius: effectiveCornerRadius(radius, frame),
+        box: offscreenPaintBox(size, scale, fbo, candidates, fboScale),
+    };
 }

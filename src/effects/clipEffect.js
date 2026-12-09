@@ -102,6 +102,7 @@ export const RoundedClipEffect = GObject.registerClass({
         this._disable = null;
         this._phaseInTransform = true;
         this._radius = undefined;
+        this._paintedRadius = null;
         this._outlineVec = [0, 0, 0, 0];
         this._erase = undefined;
         this._clearStroke = undefined;
@@ -153,10 +154,8 @@ export const RoundedClipEffect = GObject.registerClass({
             rebuildTarget(this);
         }
 
-        if (changes.radius !== undefined) {
-            this._radiusVec[0] = changes.radius;
-            this.set_uniform_float('uRadius', 1, this._radiusVec);
-        }
+        if (changes.radius !== undefined)
+            this._radius = changes.radius;
 
         if (changes.outline !== undefined) {
             this._outlineVec = changes.outline;
@@ -237,6 +236,7 @@ export const RoundedClipEffect = GObject.registerClass({
             phase: resolvedPhase ?? this._lastPhase,
             bodyPlan: this._bodyPlan,
             fboScale: this._fboScale,
+            radius: this._radius,
         });
         if (plan.suspend) {
             this._suspend();
@@ -247,6 +247,12 @@ export const RoundedClipEffect = GObject.registerClass({
         this.resume();
 
         const {size, frame, box} = plan;
+        // The frame is only known here, so this is where the radius becomes the one the body holds.
+        if (plan.radius !== this._paintedRadius) {
+            this._radiusVec[0] = plan.radius;
+            this.set_uniform_float('uRadius', 1, this._radiusVec);
+            this._paintedRadius = plan.radius;
+        }
         this._lastCut.windowSize = windowSize;
         this._lastCut.body = plan.body ?? null;
         this._fboScale = box.fboScale;
