@@ -94,7 +94,11 @@ export const RoundedClipEffect = GObject.registerClass({
 
         this._St = St;
         this._insets = ZERO_INSETS;
+        // The three inputs `_applyEnabled()` merges, and the only writer of `enabled`: the paint's own
+        // latch, the allocation clock's verdict, and whether anything wants the clip.
         this._suspended = false;
+        this._hasArea = true;
+        this._wanted = true;
         this._disable = null;
         this._phaseInTransform = true;
         this._radius = undefined;
