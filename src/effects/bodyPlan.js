@@ -16,12 +16,13 @@ function sizeOf(rect) {
     return isPaintableFrame(rect) ? {width: rect.width, height: rect.height} : null;
 }
 
+/** The window's own size as the settle's independent reading: `buffer_rect`, the box the pair is compared in. */
 export function windowSizeFrom(frameRect, bufferRect) {
-    return sizeOf(frameRect) ?? sizeOf(bufferRect);
+    return sizeOf(bufferRect) ?? sizeOf(frameRect);
 }
 
 export function readWindowSize(win) {
-    return sizeOf(getWindowFrameRect(win)) ?? sizeOf(getWindowBufferRect(win));
+    return sizeOf(getWindowBufferRect(win)) ?? sizeOf(getWindowFrameRect(win));
 }
 
 export function readBodySizes(clipTarget, windowActor, win) {
