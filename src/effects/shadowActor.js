@@ -187,24 +187,32 @@ export const ShadowActor = GObject.registerClass({
 
     vfunc_paint_node(node, paintContext) {
         const currentStyle = this._fade.style;
-        if (this.width <= 0 || this.height <= 0 || !currentStyle)
+        if (this.width <= 0 || this.height <= 0 || !currentStyle) {
+            this._nothingDrawn();
             return;
+        }
 
         if (this._fade.advance())
             this.queue_redraw();
 
         const paintOpacity = this.get_paint_opacity() / 255;
-        if (paintOpacity <= 0)
+        if (paintOpacity <= 0) {
+            this._nothingDrawn();
             return;
+        }
 
         const context = coglContextForBake(paintContext);
-        if (!context)
+        if (!context) {
+            this._nothingDrawn();
             return;
+        }
 
         const derived = this._derivedFor(currentStyle);
         const pipeline = this._pipelineFor(context, derived);
-        if (!pipeline)
+        if (!pipeline) {
+            this._nothingDrawn();
             return;
+        }
 
         const outgoing = this._fade.outgoing;
         if (outgoing && this._fade.progress < 1) {
@@ -291,6 +299,11 @@ export const ShadowActor = GObject.registerClass({
         }
 
         return entry.boxes;
+    }
+
+    /** A paint that draws nothing has no cut to be misaligned, and it must still re-arm the latch. */
+    _nothingDrawn() {
+        this._bodyDiagnostic.check(null);
     }
 
     _reportBodyDisagreement(layout) {
