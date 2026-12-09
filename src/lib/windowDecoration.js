@@ -66,10 +66,8 @@ export class WindowDecoration {
     }
 
     repaintCuts() {
-        // Not from the paint: a zero-area actor makes Clutter lay out a 0x0 target and
-        // `cogl_framebuffer_set_viewport()` asserts inside `pre_paint`, before the effect itself runs.
-        // The actor the effect is attached to is the box Clutter sizes from; an unreadable one is
-        // unknown, and the effect keeps the verdict it had.
+        // Not from the paint: a zero-area actor makes Clutter lay out a 0x0 target, and `pre_paint`
+        // asserts before the effect runs. The box is the effect's own actor's; unreadable is unknown.
         const actor = safeRead(() => this.clip?.get_actor?.() ?? null, null);
         this.clip?.setPaintedArea(hasOffscreenArea(readActorSize(actor)));
         this.clip?.queue_repaint();
@@ -196,9 +194,8 @@ export class WindowDecoration {
         const {actions, ring, inOverview} = read;
 
         this._syncClip(actions.drawClip || actions.ring.clear, read.clipTarget, ring.insets, inOverview);
-        // A pass is a fresh reading of everything, so it re-arms the paint's latch: the judgement the
-        // suspension recorded was about a plan this pass has just replaced, and a disabled effect
-        // never paints, so nothing else could lift it. The overview's own transition does not.
+        // A pass replaced the plan the suspension was judged against, and a disabled effect never
+        // paints, so this is the one thing that can give it another frame. The overview's does not.
         this.clip?.resume?.();
 
         const deferToClientShadow = actions.ring.clear && !this.clip;
@@ -281,8 +278,7 @@ export class WindowDecoration {
     _syncOverviewClip(mode) {
         if (!this.clip)
             return;
-        // One reason, and only its own: the overview says whether it wants the clip, and it has no
-        // standing to lift a suspension the paint set - that latch is the paint's to clear.
+        // One reason only: wanting the clip is not standing to lift the paint's suspension.
         const wanted = this.overview.inOverview ? mode === 'clip' : true;
         this.clip.setWanted?.(wanted);
         this._pushPass();
@@ -300,8 +296,6 @@ export class WindowDecoration {
                     : null;
                 this.clipTarget = clipTarget;
                 this.clipTarget?.add_effect?.(this.clip);
-                // Seed the area from the actor just attached: "nothing read yet" must not read as on.
-                this.repaintCuts();
             } else {
                 this._removeClipEffect();
                 this.clip = null;
@@ -312,10 +306,11 @@ export class WindowDecoration {
                 this._removeClipEffect();
                 this.clipTarget = clipTarget;
                 this.clipTarget?.add_effect?.(this.clip);
-                // Seed the area from the actor just attached: "nothing read yet" must not read as on.
-                this.repaintCuts();
             }
         }
+        // Seed the area from whatever actor the effect is on now: "nothing read yet" must not read as on.
+        if (this.clip)
+            this.repaintCuts();
         if (this.clip)
             this.clip.setPhaseInTransform?.(this.clipPhaseInTransform);
         if (wanted !== hasClip)
