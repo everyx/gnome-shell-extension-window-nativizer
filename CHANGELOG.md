@@ -1,5 +1,39 @@
 # Changelog
 
+## [0.14.0](https://github.com/everyx/gnome-shell-extension-window-nativizer/compare/v0.13.0...v0.14.0) (2026-12-09)
+
+
+### ⚠ BREAKING CHANGES
+
+* **prefs:** the Corrections page no longer has Import or Export. The rules are one GSettings key, so moving them between machines is `gsettings get`/`set` on `window-rules`, documented in docs/rule-model.md. Nothing already stored is affected.
+
+### Features
+
+* **diagnostics:** report the two cuts settling on different bodies ([84ba9b8](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/84ba9b8b713c350faca43096cd15da933a701bff))
+* **prefs:** drop the rule import and export ([8b95a88](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/8b95a880a2e2b6df882d7844758d050a3716d063))
+
+
+### Bug Fixes
+
+* **checks:** compare the pixels the decoration owns, and run the fidelity leg in CI ([77178fc](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/77178fcd3048095126f6fa25b0d9deb7f6f27a7d))
+* **checks:** wait for the subjects to be above the backdrop, not measure the backdrop ([fee7e79](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/fee7e79642b3846d9b1883c90aa2f9389daffc17))
+* **clip:** fold the phase Mutter applied, not a mirrored guess ([b703639](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/b7036392cb5c1f0f27b3c7794aa87a3eb39013eb))
+* **clip:** keep the effect off while the actor it cuts has no area ([9557a35](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/9557a359a8e126566252ed57b5af9f03cf44db98))
+* **clip:** lay the mask out in the quad Clutter draws ([6a233ca](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/6a233ca4256da534dbc751059339b7f25ce12f66))
+* **clip:** let only the paint and a pass lift the suspension ([fc55458](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/fc55458f81b00566cea2b2264b85c25a7bf9cb93))
+* derive one slice span, and stop the settle count at its budget ([#303](https://github.com/everyx/gnome-shell-extension-window-nativizer/issues/303)) ([8fce231](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/8fce2315eec9febfe88bb1e02d98718a381b9586))
+* **shadow:** repaint the cast on the window's geometry clock ([935d9af](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/935d9af3948a3de328537762ae7795d18d0a6ca3))
+
+
+### Documentation
+
+* **agents:** a comment ceiling moves only after the comments are read ([745686b](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/745686b769d11607d979cf627cfeede7ed05c791))
+* **boundaries:** record that Mutter's X11 shadow stays put through a resize ([4a1ca90](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/4a1ca906d2532df7209ffa732dba5798915d06e4))
+* make the corrections section say only what a reader needs ([44aeca9](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/44aeca903d501c1520736cb9d591081e5b550a03))
+* say what the extension does in one sentence ([d19242e](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/d19242ec24cd253f5556ebfbdde71417bdbaf28e))
+* **shell:** say what a 1x1 target is, a clamp rather than an extent ([d1a2551](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/d1a2551355f98c2f49d1eb31633586436b3813bb))
+* split the documentation by audience, and hold it to its claims ([689d5fa](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/689d5faa4a3a662b3ddd3da60ec7a820ccadd40d))
+
 ## [0.13.0](https://github.com/everyx/gnome-shell-extension-window-nativizer/compare/v0.12.0...v0.13.0) (2026-12-02)
 
 
