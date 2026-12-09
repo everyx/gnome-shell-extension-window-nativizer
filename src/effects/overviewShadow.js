@@ -1,7 +1,7 @@
 import Clutter from 'gi://Clutter';
 import GObject from 'gi://GObject';
 
-import {SHADOW_PAD} from './shadowGeometry.js';
+import {previewShadowBox} from './shadowGeometry.js';
 
 const OVERVIEW_SHADOW_G_TYPE = 'WindowNativizerOverviewShadow';
 
@@ -15,17 +15,17 @@ export const OverviewShadow = GObject.registerClass({
             name: 'WindowNativizerOverviewShadow',
             reactive: false,
         });
-        this._windowWidth = windowWidth > 0 ? windowWidth : 1;
+        this._windowWidth = windowWidth;
         preview.insert_child_below(this, container);
     }
 
     /** Pads the box: WindowPreview clamps `box` to the source size, and an unallocated one reads -Infinity. */
     vfunc_allocate(box) {
         const cbox = this.get_parent()?.window_container?.get_allocation_box?.() ?? null;
-        const width = cbox && cbox.get_width() > 0 ? cbox.get_width() : box.get_width();
-        const height = cbox && cbox.get_height() > 0 ? cbox.get_height() : box.get_height();
-        const scale = width / this._windowWidth;
-        const pad = SHADOW_PAD * scale;
+        const {width, height, pad} = previewShadowBox(
+            {width: cbox?.get_width(), height: cbox?.get_height()},
+            {width: box.get_width(), height: box.get_height()},
+            this._windowWidth);
         box.set_origin(box.get_x() - pad, box.get_y() - pad);
         box.set_size(width + 2 * pad, height + 2 * pad);
         super.vfunc_allocate(box);
