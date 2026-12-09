@@ -197,7 +197,10 @@ The desktop shadow is a sibling of the window actor in `global.window_group`, so
 preview's clone of the shadow cannot be mounted under another: `overviewShadow.js` adds one
 `Clutter.Clone` of the shadow actor per preview, as a child of that preview below
 `window_container`, and overrides `vfunc_allocate()` to expand the thumbnail box by `SHADOW_PAD`
-scaled to the preview. The extension mounts them by walking the stage for every actor carrying
+scaled to the preview. The box `vfunc_allocate()` is handed is not the thumbnail's: `Shell.WindowPreview`
+clamps every child to its own preferred size, and a clone's preferred size is its source's - the desktop
+shadow actor, already a window plus two pads. So the scale comes from `window_container`'s own allocation,
+and a container that has not been allocated yet (it answers -Infinity) falls back per axis to the incoming box. The extension mounts them by walking the stage for every actor carrying
 `metaWindow === win && window_container` (`getOverviewPreviews`), so a window shown on all
 workspaces - one preview per workspace - gets one clone each. The walk visits the scene down to a
 depth of 16 (2189 actors with five windows open on the machine this was measured on, 3.6ms a call), so

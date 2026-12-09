@@ -130,6 +130,16 @@ export function shadowSlices({corner, window, buffer}, width, height) {
     ];
 }
 
+/** The box a preview shadow is allocated at: the thumbnail's own box grown by the baked pad; the
+ * incoming box already carries that pad, so the scale comes from the container. */
+export function previewShadowBox(containerBox, incomingBox, windowWidth) {
+    const usable = value => Number.isFinite(value) && value > 0;
+    const width = usable(containerBox?.width) ? containerBox.width : incomingBox.width;
+    const height = usable(containerBox?.height) ? containerBox.height : incomingBox.height;
+    const reference = usable(windowWidth) ? windowWidth : 1;
+    return {width, height, pad: SHADOW_PAD * (width / reference)};
+}
+
 export function shadowLayout(style, actorSize, insets, scale = 1.0, bodySource = null) {
     const settled = bodySource
         ? resolvePaintBody(bodySource.targetSize, bodySource.windowActorSize, bodySource.windowSize,
