@@ -4,20 +4,14 @@
  *
  * The paint (`_suspended`), the allocation clock (`_hasArea`) and the overview (`_wanted`) each have a
  * reason to want the flag; each sets its own input, and `_applyEnabled()` merges them into the one write.
- * Anything else that writes it inside `clipEffect.js` is a clock bypassing the merge, which is exactly
- * how an adversarial pass on this change found a pass re-enabling a clip the allocation clock had just
- * taken out.
+ * Anything else that writes it inside `clipEffect.js` bypasses that merge.
  *
- * This reads the tree with `espree`, not the text: the first version matched source lines, so a comment
- * or a log string mentioning `set_enabled` failed it while `this['enabled'] = true` and `Reflect.set`
- * slipped past - the cost `docs/development.md` § *A check that reads code reads syntax, not text*
- * predicts. A write is a member expression the code assigns to, calls, increments, or hands to
- * `Reflect.set`, and the merge is the only method whose body may contain one of those - the forms this
- * codebase writes in, not every form that could exist: an indirect call or an `Object.assign(this,
- * {enabled})` would slip past, and catching those is review's job rather than this parser's.
- *
- * `lib/targetRebuild.js` cycles the flag on purpose, to free an offscreen target's density, and its last
- * line merges again; this rule is about the effect, not about every caller of the Clutter method.
+ * The tree is read with `espree`, not as text (`docs/development.md` § *A check that reads code reads
+ * syntax, not text*): a write is a member expression the code assigns to, calls, increments or hands to
+ * `Reflect.set` - the forms this codebase writes in, not every form that could exist. An indirect call
+ * or an `Object.assign(this, {enabled})` would slip past, and catching those is review's job.
+ * `lib/targetRebuild.js` cycles the flag on purpose and ends on the merge, so this rule is about the
+ * effect rather than about every caller of the Clutter method.
  *
  * Usage:
  *   node tools/check-effect-writers.mjs [file]     # default: src/effects/clipEffect.js

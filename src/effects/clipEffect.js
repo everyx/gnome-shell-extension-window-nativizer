@@ -348,8 +348,7 @@ export const RoundedClipEffect = GObject.registerClass({
 
     cancelPendingDisable() {
         this._disable?.cancel();
-        // The latch goes with the idle it cancels: `enabled` and `_suspended` disagreeing is a state
-        // no paint can resolve, and a decoration kept for a close animation can still be asked about it.
+        // The latch goes with the idle, so a kept decoration cannot report the pair disagreeing.
         this._suspended = false;
         this._applyEnabled();
     }

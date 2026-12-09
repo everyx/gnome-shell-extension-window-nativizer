@@ -3,8 +3,7 @@ export function rebuildTarget(port) {
     const wasEnabled = Boolean(port?.enabled);
     port.set_enabled(false);
     port.set_enabled(true);
-    // The cycle has to end on the effect's own verdict: replaying `wasEnabled` would re-enable a clip
-    // the paint had suspended or an actor with no area, and the next frame would be a blank one.
+    // Ends on the verdict, not on a replay: `wasEnabled` would re-enable a suspended clip, blank frame.
     port._applyEnabled?.();
     return wasEnabled;
 }

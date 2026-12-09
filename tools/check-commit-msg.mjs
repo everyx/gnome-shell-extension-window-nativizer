@@ -3,25 +3,11 @@
  * check-commit-msg.mjs - A subject's type is a claim about what changed, and the paths are what
  * settle it.
  *
- * `fix`, `feat`, `refactor` and `perf` all say the extension behaves differently, and release-please
- * turns exactly those into a user-facing changelog entry. A check repaired under `tools/` is not that
- * claim, and it has landed in a release's Bug Fixes list twice - `**checks:** wait for the subjects to
- * be above the backdrop` (fee7e79) and `**checks:** compare the pixels the decoration owns` (77178fc),
- * both in 0.14.0's changelog, neither of them anything a user of the extension can observe.
- *
- * So this reads the staged paths against the subject:
- *
- *   fix / feat / refactor / perf   at least one product path under `src/`, which is `src/**` except
- *                                  `src/locale/**` (generated catalogues) and `*.generated.js|mjs`
- *                                  (code generated from a vendored upstream). Mixed commits pass -
- *                                  src plus its specs and docs is the normal shape here.
- *   test / ci / build / chore / docs / style
- *                                  no claim about behaviour, nothing to check. A change that is only
- *                                  a check, a workflow, packaging, prose or formatting belongs here.
- *
- * The rule is one-directional on purpose: a `chore` sweep of comments inside `src/` and a `docs` line
- * that happens to sit in a JS file are both legitimate, so it constrains the types that claim
- * behaviour rather than the paths that carry the others.
+ * `fix`, `feat`, `refactor` and `perf` say the extension behaves differently, and release-please turns
+ * exactly those into a user-facing changelog entry; the rest make no claim about behaviour. A product
+ * path is `src/**` except `src/locale/**` and `*.generated.js|mjs`, and mixed commits pass - `src/` plus
+ * its specs and docs is the normal shape here. The rule, its two real misses and why it is
+ * one-directional are in `docs/development.md` § *Git hooks*.
  *
  * An `--amend` is judged by the commit it would produce, not by the delta it stages: `git diff
  * --cached` holds only the edits being folded in, so a `fix(clip)` commit that gains a paragraph of
