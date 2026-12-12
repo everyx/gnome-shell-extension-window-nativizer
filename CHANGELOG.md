@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.15.0](https://github.com/everyx/gnome-shell-extension-window-nativizer/compare/v0.14.0...v0.15.0) (2026-12-12)
+
+
+### Features
+
+* **detector:** leave ring-declaring GTK4 windows alone ([b8a8080](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/b8a8080c5adfc5b03812adf6ded964998ad62e1c))
+
+
+### Bug Fixes
+
+* **effects:** gate the clip outline by texel alpha ([ce80389](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/ce803896474fa1e88ccec1e0659f96b59a55880b))
+* **offscreen:** draw the offsets on the FBO's own grid ([fe6786d](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/fe6786d34e4196bd41af6d6a89e8759e055ec8d8))
+* **settle:** read the window's own size from the buffer box ([26a26d3](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/26a26d39ca9c7e5a18f3d34504d8a353fd221c13))
+* **shadow:** re-arm the body latch on a paint that draws nothing ([9266aed](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/9266aed21c2b83ad65858c65807e08988c6446cc))
+
 ## [0.14.0](https://github.com/everyx/gnome-shell-extension-window-nativizer/compare/v0.13.0...v0.14.0) (2026-12-09)
 
 
