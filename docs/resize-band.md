@@ -83,8 +83,9 @@ Who gets one is a different question from what is drawn: the resize
 axis is independent of the decoration or the tiling - a rule that reverses only the resize axis is valid, and a
 tile match takes the shadow but never the resize band. A window gets one when it is a
 decoratable kind, is resizable, is not maximized or fullscreen, is not already the client's
-own to size (only a GTK4 client can be *shown* to own a native-width handle, and then the
-band is skipped), and is not an SSD window (mutter-x11-frames drew that frame and the client
+own to size (only a GTK4 client can be *shown* to own a native-width handle - a plain GTK4
+client is told from a GTK3 one by `libgtk-4.so` in its maps, libadwaita or not - and then the
+band is skipped when its ring reaches 12px), and is not an SSD window (mutter-x11-frames drew that frame and the client
 that owns it runs the grab from the invisible border). Reversing the axis is the only lever,
 and it is bidirectional: it adds a band where the reading left the window without one, and
 retracts the one the reading drew. A bare window with no ring gets
@@ -112,7 +113,10 @@ that: adw-gtk3 as installed here declares a 24/21/24/27px ring around a 10px gri
 the theme's throughout - GTK fixes no constant on this side - so a rule that reads margins reads a
 shadow as a handle and leaves a window like Firefox's alone with a 10px grip. Only GTK4 escapes this:
 there the
-handle is the constant, so the ring is sufficient evidence - and only there. The ring is read per side, the
+handle is the constant, so the ring is sufficient evidence - and only there. A plain GTK4 client is
+identifiable as one without libadwaita: `libgtk-4.so` in its maps is the evidence, so a ring of at
+least 12px on the narrowest side of each axis is a native handle and the band is skipped; a flat
+GTK4 window declares no ring and keeps the band as before. The ring is read per side, the
 narrowest of the two, and not as the average of a two-sided total: a
 0,24 ring averages 12 but has no margin on one side. The source is the same reading the shadow axis
 uses (the margin over `buffer_rect - frame_rect`), not a second path; only the per-axis
@@ -131,12 +135,17 @@ windows at once since one window's share sits inside that comparison's noise. Po
 a microsecond or two per window for the pick traversal. For the ten or so windows a desktop has,
 that is tens of KB and well under one percent of a core while one of them is dragged.
 
-One case is knowingly not 1:1, and it is the price of not guessing: a GTK4 client that does not
-map libadwaita cannot be told from a GTK3 one in `/proc`, so it keeps our band on top of the one
-its toolkit already offers - the same width and the same action, but ours rather than the
-client's. The e2e case `tools/e2e-client.py --decorated` is exactly that window, so the behaviour
-is pinned rather than assumed; the alternative would be to skip the band for every client whose
-toolkit we cannot name, which is the Firefox PiP bug this rule exists to fix.
+What used to be a knowingly-not-1:1 case is settled for plain GTK4 and remains only where the
+evidence genuinely runs out. A plain GTK4 client need not map libadwaita to be told from a GTK3
+one: `libgtk-4.so` in `/proc/<pid>/maps` identifies it, so when it declares a ring at least 12px
+wide on the narrowest side of each axis the band is skipped rather than drawn on top of the
+native-width handle GTK4 already offers - and where it declares no ring (a flat window) the band
+logic is unchanged and it keeps ours. Both halves are pinned: the main client in
+`tools/test-e2e.sh` (`e2e-client.py --decorated`) asserts no band is attached, and §(e)'s GTK3
+ring window asserts the opposite. A GTK3 client's ring still cannot prove its handle (its theme's
+shadow inflates the extents), so it keeps our band - the same width and the same action, but ours
+rather than the client's; the alternative would be to skip the band for every client whose toolkit
+we cannot name, which is the Firefox PiP bug this rule exists to fix.
 
 **A strip is an ordinary pick, and the window in front of it keeps the press.** The band is inserted
 immediately above its own window actor and re-pinned there whenever Mutter restacks, so a window in

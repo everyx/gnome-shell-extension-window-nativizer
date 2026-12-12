@@ -13,7 +13,7 @@ This starts a nested session with two virtual monitors, applies a layout with di
 
   * **straddle** - a solid-coloured decorated window mostly on the 1.0 monitor with its right edge
     across the seam, so the engine takes 4/3 while `get_monitor()` names the 1.0 monitor.
-  * **pre-seam** - a client-decorated window whose frame is still a pixel short of the seam and
+  * **pre-seam** - a GTK3 client-decorated window whose frame is still a pixel short of the seam and
     whose reserved shadow ring (buffer rect) has already crossed it. The engine sizes the actor's
     FBO from the buffer, so the FBO is 4/3 a ring before the frame - and the declared display
     scale - says so. With the candidate set read from the frame, that read could not be explained,
@@ -178,6 +178,16 @@ def launch(env, name, extra_env):
     command = [os.path.join(ROOT, "tools", "dev.sh"), "app", "env",
                f"WINDOW_NATIVIZER_APP_ID=dev.windownativizer.{name}"]
     command += extra_env + ["gjs", os.path.join(ROOT, "tools", "probe-window.js")]
+    subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
+
+
+def launch_preseam(env):
+    command = [os.path.join(ROOT, "tools", "dev.sh"), "app", "env",
+               "WN_PROBE_APP_ID=dev.windownativizer.preseam",
+               f"WN_PROBE_BODY={BODY_COLOR}",
+               "WN_PROBE_SIZE=700x500",
+               "WN_PROBE_TITLE=WN-Preseam",
+               "python3", os.path.join(ROOT, "tools", "gtk3-probe.py")]
     subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env)
 
 
@@ -483,15 +493,15 @@ def main():
 
     verify_body(env, geom, capture_scale, "straddle", problems)
 
-    # The same seam, one frame earlier: a client that reserved a shadow margin (here a decorated
-    # GTK window, `WINDOW_NATIVIZER_DECORATED=1`) is allocated at its buffer rect, so the engine
-    # sizes the FBO by the higher-scale monitor as soon as that *ring* reaches the seam - before
-    # the frame, and so before the clip's declared display scale, does. The candidate set has to
-    # name the higher scale from the buffer, or the read cannot be explained and the body is masked
-    # down to the declared scale's fraction while the shadow stays whole.
+    # The same seam, one frame earlier: a client that reserved a shadow margin is allocated at its
+    # buffer rect, so the engine sizes the FBO by the higher-scale monitor as soon as that *ring*
+    # reaches the seam - before the frame, and so before the clip's declared display scale, does.
+    # The subject is the GTK3 probe: its CSD declares the ring, where a real GTK4 client declaring
+    # one is abstained from now (`gtk4-csd`). The candidate set has to name the higher scale from
+    # the buffer, or the read cannot be explained and the body is masked down to the declared
+    # scale's fraction while the shadow stays whole.
     close_app(env, "dev.windownativizer.subject")
-    launch(env, "preseam", ["WINDOW_NATIVIZER_DECORATED=1", f"WINDOW_NATIVIZER_BODY={BODY_COLOR}",
-                            "WINDOW_NATIVIZER_SIZE=700x500", "WINDOW_NATIVIZER_TITLE=WN-Preseam"])
+    launch_preseam(env)
     preseam = place_and_read(env, "dev.windownativizer.preseam",
                              f"if (f0.x + f0.width !== {SEAM - 1}) "
                              f"m.move_resize_frame(false, {SEAM - 1} - f0.width, {SUBJECT[1]}, "
