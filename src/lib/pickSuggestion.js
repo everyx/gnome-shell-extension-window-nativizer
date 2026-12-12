@@ -52,5 +52,8 @@ export function suggestedRuleWouldChange(properties, params, state) {
     if (!key)
         return null;
 
+    if (params?.hasGtk4Client === null || params?.nativeLikeCorners === null)
+        return null;
+
     return ruleWouldChangeActions(kindParams(params), {key, state});
 }

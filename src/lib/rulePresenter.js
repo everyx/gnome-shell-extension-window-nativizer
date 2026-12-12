@@ -49,12 +49,17 @@ export function axisAutomaticState(axis, properties = null) {
         return null;
     const fixed = properties.allows_resize === false;
     const framed = fixed || Boolean(properties.has_ssd);
+    const hasRing = properties.has_ring === true || properties.has_ring === 'true' ||
+        properties.hasRing === true || properties.hasRing === 'true';
+    const gtk4Client = properties.hasGtk4Client === true || properties.hasGtk4Client === 'true' ||
+        properties.has_gtk4_client === true || properties.has_gtk4_client === 'true';
+    const gtk4Csd = gtk4Client && hasRing;
 
     switch (axis) {
     case RuleAxis.CORNERS:
-        return fixed ? _('Automatic: no corners') : _('Automatic: corners drawn');
+        return fixed || gtk4Csd ? _('Automatic: no corners') : _('Automatic: corners drawn');
     case RuleAxis.SHADOW:
-        return framed || properties.has_ring === true
+        return framed || hasRing
             ? _('Automatic: no shadow') : _('Automatic: shadow drawn');
     case RuleAxis.RESIZE:
         return framed ? _('Automatic: edges fixed') : _('Automatic: edges draggable');

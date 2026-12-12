@@ -4,13 +4,13 @@ import GLib from 'gi://GLib';
 import {journal} from '../platform/journal.js';
 import {ReadLifecycle} from '../platform/readLifecycle.js';
 
-const GTK4_PROVIDER = 'libadwaita-1.so';
+const GTK4_LIBRARY = 'libgtk-4.so';
 const ADWAITA_PROVIDERS = [
-    GTK4_PROVIDER,
+    'libadwaita-1.so',
     'libhandy-1.so', // GTK3 predecessor (window.csd.unified)
 ];
 
-const NO_PROVIDER = Object.freeze({adwaitaLook: false, gtk4: false});
+const EMPTY_CLASSIFICATION = Object.freeze({adwaitaLook: false, gtk4Client: false});
 
 /** Bounded: a transient EIO is retried, a persistent EACCES is not hammered. */
 const RETRY_DELAYS_MS = [1000, 2000, 4000];
@@ -32,10 +32,10 @@ function isValidPid(pid) {
 
 export function classifyProcess(mapsText) {
     if (!mapsText || typeof mapsText !== 'string')
-        return {...NO_PROVIDER};
+        return {...EMPTY_CLASSIFICATION};
     return {
         adwaitaLook: ADWAITA_PROVIDERS.some(name => mapsText.includes(name)),
-        gtk4: mapsText.includes(GTK4_PROVIDER),
+        gtk4Client: mapsText.includes(GTK4_LIBRARY),
     };
 }
 
@@ -103,7 +103,7 @@ export class ProcessClassifier {
         if (!isValidPid(pid))
             return false;
 
-        return this._processCache.get(pid)?.gtk4 ?? null;
+        return this._processCache.get(pid)?.gtk4Client ?? null;
     }
 
     forgetProcess(pid) {

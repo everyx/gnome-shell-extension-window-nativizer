@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: window-nativizer\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-07 15:52+0800\n"
+"POT-Creation-Date: 2026-12-12 08:59+0800\n"
 "PO-Revision-Date: 2026-09-28 14:15+0800\n"
 "Last-Translator: everyx\n"
 "Language-Team: Chinese (Traditional) <zh-l10n@lists.linux.org.tw>\n"
@@ -17,17 +17,17 @@ msgstr ""
 "Plural-Forms: nplurals=1; plural=0;\n"
 
 #. Translators: One of the three rule axes: rounded window corners.
-#: src/lib/rulePresenter.js:37
+#: src/lib/rulePresenter.js:36
 msgid "Corners"
 msgstr "圓角"
 
 #. Translators: One of the three rule axes: the window shadow.
-#: src/lib/rulePresenter.js:39
+#: src/lib/rulePresenter.js:38
 msgid "Shadow"
 msgstr "陰影"
 
 #. Translators: One of the three rule axes: the resize band around the window.
-#: src/lib/rulePresenter.js:41
+#: src/lib/rulePresenter.js:40
 msgid "Resize"
 msgstr "縮放"
 
@@ -55,138 +55,138 @@ msgstr "自動：邊緣不可拖動"
 msgid "Automatic: edges draggable"
 msgstr "自動：邊緣可拖動"
 
-#: src/lib/rulePresenter.js:81
+#: src/lib/rulePresenter.js:80
 msgid "Windows of this kind are never decorated"
 msgstr "這類視窗不裝飾"
 
 #. Translators: Shown where a resize control would be, but cannot be used.
-#: src/lib/rulePresenter.js:90
+#: src/lib/rulePresenter.js:87
 msgid "The window frame can already be resized"
 msgstr "邊框由系統繪製，本身可拖動"
 
 #. Translators: Shown where a resize control would be, but cannot be used.
-#: src/lib/rulePresenter.js:93
+#: src/lib/rulePresenter.js:90
 msgid "Fixed-size windows have no resize handle"
 msgstr "尺寸固定的視窗沒有可拖動的邊緣"
 
-#: src/lib/rulePresenter.js:106
+#: src/lib/rulePresenter.js:102
 msgid "Automatic"
 msgstr "自動"
 
 #. Translators: A dialog window.
-#: src/lib/rulePresenter.js:112
+#: src/lib/rulePresenter.js:108
 msgid "dialog"
 msgstr "對話框"
 
 #. Translators: A dialog that blocks its parent window.
-#: src/lib/rulePresenter.js:114
+#: src/lib/rulePresenter.js:110
 msgid "modal dialog"
 msgstr "強制回應對話框"
 
 #. Translators: A small utility window, such as a palette or a toolbar.
-#: src/lib/rulePresenter.js:116
+#: src/lib/rulePresenter.js:112
 msgid "utility window"
 msgstr "工具視窗"
 
 #. Translators: A normal, top-level window.
-#: src/lib/rulePresenter.js:121
+#: src/lib/rulePresenter.js:117
 msgid "window"
 msgstr "視窗"
 
-#: src/lib/rulePresenter.js:128
+#: src/lib/rulePresenter.js:124
 msgid "XWayland"
 msgstr "XWayland"
 
-#: src/lib/rulePresenter.js:128
+#: src/lib/rulePresenter.js:124
 msgid "Wayland"
 msgstr "Wayland"
 
 #. Translators: %s is client type then window type ("Wayland window"); reorder with %2$s %1$s.
-#: src/lib/rulePresenter.js:130
+#: src/lib/rulePresenter.js:126
 #, javascript-format
 msgid "%s %s"
 msgstr "%s %s"
 
 #. Translators: The window has no parent window.
-#: src/lib/rulePresenter.js:133
+#: src/lib/rulePresenter.js:129
 msgid "with no parent"
 msgstr "沒有上層視窗"
 
 #. Translators: The window is attached to its parent window.
-#: src/lib/rulePresenter.js:135
+#: src/lib/rulePresenter.js:131
 msgid "attached to its parent"
 msgstr "跟隨上層視窗"
 
 #. Translators: The window has a parent window it is not attached to.
-#: src/lib/rulePresenter.js:137
+#: src/lib/rulePresenter.js:133
 msgid "with a parent"
 msgstr "有上層視窗"
 
 #. Translators: %s is the width and height of the window, e.g. "fixed-size (360×420)".
-#: src/lib/rulePresenter.js:152
+#: src/lib/rulePresenter.js:148
 #, javascript-format
 msgid "fixed-size (%s)"
 msgstr "固定尺寸（%s）"
 
 #. Translators: A window the user cannot resize.
-#: src/lib/rulePresenter.js:155
+#: src/lib/rulePresenter.js:151
 msgid "fixed-size"
 msgstr "固定尺寸"
 
 #. Translators: A window the user can resize.
-#: src/lib/rulePresenter.js:159
+#: src/lib/rulePresenter.js:155
 msgid "resizable"
 msgstr "可縮放"
 
 #. Translators: The compositor draws this window's frame, so it owns the resize handles.
-#: src/lib/rulePresenter.js:166
+#: src/lib/rulePresenter.js:162
 msgid "frame drawn by the system"
 msgstr "邊框由系統繪製"
 
 #. Translators: The window declares no shadow margin ring of its own.
-#: src/lib/rulePresenter.js:169
+#: src/lib/rulePresenter.js:165
 msgid "no shadow margins"
 msgstr "未宣告陰影邊距"
 
 #. Translators: %s is the entity, parent, frame clause, and size, in that order.
-#: src/lib/rulePresenter.js:174
+#: src/lib/rulePresenter.js:170
 #, javascript-format
 msgid "%s, %s, %s, %s"
 msgstr "%s，%s，%s，%s"
 
 #. Translators: %s is the entity, parent, and size, in that order.
-#: src/lib/rulePresenter.js:178
+#: src/lib/rulePresenter.js:174
 #, javascript-format
 msgid "%s, %s, %s"
 msgstr "%s，%s，%s"
 
-#: src/prefs.js:39
+#: src/prefs.js:37
 msgid "General"
 msgstr "一般"
 
-#: src/prefs.js:45
+#: src/prefs.js:43
 msgid "Display & Rendering"
 msgstr "顯示與轉譯"
 
-#: src/prefs.js:46
+#: src/prefs.js:44
 msgid "Control how windows are decorated at different monitor scales"
 msgstr "依螢幕縮放決定裝飾方式"
 
-#: src/prefs.js:51
+#: src/prefs.js:49
 msgid "Prioritize crisp text"
 msgstr "優先保持文字清晰"
 
-#: src/prefs.js:52
+#: src/prefs.js:50
 msgid ""
 "Skip rounded corners on monitors with fractional scaling to keep text sharp "
 "(the shadow is unaffected)"
 msgstr "分數縮放下不畫圓角，以保持文字清晰（陰影不受影響）"
 
-#: src/prefs.js:58
+#: src/prefs.js:56
 msgid "Force overview corners on every window"
 msgstr "強制所有視窗顯示概覽圓角"
 
-#: src/prefs.js:59
+#: src/prefs.js:57
 msgid ""
 "Round XWayland and the few Wayland windows left square for sharpness (they "
 "come out blurrier)"
@@ -195,31 +195,31 @@ msgstr ""
 "更模糊）為清晰而保持直角的 XWayland 及極少數 Wayland 視窗也畫上圓角（代價是更"
 "模糊）"
 
-#: src/prefs/rulePage.js:56
+#: src/prefs/rulePage.js:55
 msgid "Revert to the automatic decision"
 msgstr "回復自動判斷"
 
 #
-#: src/prefs/rulePage.js:164
+#: src/prefs/rulePage.js:163
 msgid "Pick window…"
 msgstr "選取視窗…"
 
-#: src/prefs/rulePage.js:167
+#: src/prefs/rulePage.js:166
 msgid "The correction applies to every window of its kind"
 msgstr "對所有同類視窗生效"
 
-#: src/prefs/rulePage.js:172
+#: src/prefs/rulePage.js:171
 msgid "Corrections"
 msgstr "誤判修正"
 
 #
-#: src/prefs/rulePage.js:173
+#: src/prefs/rulePage.js:172
 msgid ""
 "Corrections apply per window kind; a switch corrects the automatic decision "
 "for one axis"
 msgstr "修正依視窗種類分別生效；開啟開關，該軸改為與自動判斷相反"
 
-#: src/prefs/rulePage.js:206
+#: src/prefs/rulePage.js:205
 msgid "Use “Pick window…” to correct a window that is decorated incorrectly"
 msgstr "裝飾不正確的視窗，點「選取視窗…」新增修正"
 
@@ -228,58 +228,57 @@ msgstr "裝飾不正確的視窗，點「選取視窗…」新增修正"
 msgid "Turn on to correct the automatic decision for this window kind"
 msgstr "開啟後，這一軸與自動判斷相反"
 
-#: src/prefs/ruleUi.js:126
+#: src/prefs/ruleUi.js:125
 #, javascript-format
 msgid "Picked from the window “%s”"
 msgstr "選自視窗「%s」"
 
 #. Translators: Closes the error dialog.
-#: src/prefs/ruleUi.js:137
+#: src/prefs/ruleUi.js:135
 msgid "Close"
 msgstr "關閉"
 
-#: src/prefs/windowPicker.js:14
+#: src/prefs/windowPicker.js:13
 msgid "No correction added: this window could not be identified"
 msgstr "無法辨識這個視窗，未新增修正"
 
-#: src/prefs/windowPicker.js:18
+#: src/prefs/windowPicker.js:17
 msgid ""
 "No correction added: the extension did not answer — restart the session and "
 "pick again"
 msgstr "擴充功能沒有回應，未新增修正；請重新登入後再選取"
 
-#. The one way a correction cannot act: the window is below the size both cuts need to fit.
-#: src/prefs/windowPicker.js:20
+#: src/prefs/windowPicker.js:18
 msgid "No correction added: this window is too small to decorate"
 msgstr "視窗過小，無法裝飾，未新增修正"
 
-#: src/prefs/windowPicker.js:63
+#: src/prefs/windowPicker.js:60
 msgid "Window Pick Failed"
 msgstr "選取視窗失敗"
 
 #
-#: src/prefs/windowPicker.js:65
+#: src/prefs/windowPicker.js:62
 msgid "A window is already being picked"
 msgstr "正在選取視窗"
 
-#: src/prefs/windowPicker.js:66
+#: src/prefs/windowPicker.js:63
 msgid "Could not connect to the Window Nativizer extension: it is not enabled"
 msgstr "Window Nativizer 擴充功能沒有啟用，無法選取視窗"
 
-#: src/prefs/windowPicker.js:92
+#: src/prefs/windowPicker.js:87
 msgid "No correction added: it could not be saved"
 msgstr "儲存失敗，未新增修正"
 
-#: src/prefs/windowPicker.js:101
+#: src/prefs/windowPicker.js:96
 #, javascript-format
 msgid "Correction updated for %s: %s"
 msgstr "已更新 %s 的修正：%s"
 
-#: src/prefs/windowPicker.js:102
+#: src/prefs/windowPicker.js:97
 #, javascript-format
 msgid "Correction added for %s: %s"
 msgstr "已為 %s 新增修正：%s"
 
-#: src/prefs/windowPicker.js:112
+#: src/prefs/windowPicker.js:106
 msgid "The correction takes effect once the window is restored"
 msgstr "視窗結束最大化或並排後，才能看到修正效果"

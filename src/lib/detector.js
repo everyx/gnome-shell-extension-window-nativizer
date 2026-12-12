@@ -113,6 +113,7 @@ export function inferDecorationBaseline({
     hasSsd = false,
     bufferAlpha = null,
     nativeLikeCorners = false,
+    hasGtk4Client = false,
     clipSafe = null,
     allowsResize = true,
     windowType = WindowType.NORMAL,
@@ -142,6 +143,9 @@ export function inferDecorationBaseline({
         shadow = false;
         reason = `has-csd(${insets})`;
     }
+
+    if (hasGtk4Client && declaresOwnShadow({hasSsd, sideW, sideH}))
+        return {shadow: false, corners: false, reason: `gtk4-csd(${insets}); shadow: ${reason}`};
 
     const verifyReason = clipSafe === true
         ? null
@@ -272,7 +276,7 @@ export function evaluateWindowActions({
     const baseline = visuallyFloored
         ? {corners: false, shadow: false, reason: eligibility.reason}
         : inferDecorationBaseline({
-            isX11, sideW, sideH, hasSsd, bufferAlpha, nativeLikeCorners, clipSafe, allowsResize, windowType,
+            isX11, sideW, sideH, hasSsd, bufferAlpha, nativeLikeCorners, hasGtk4Client, clipSafe, allowsResize, windowType,
         });
 
     const clientOwnRing = clientDeclaredRing({hasSsd, insets, bufferWidth, bufferHeight, frameWidth, frameHeight});

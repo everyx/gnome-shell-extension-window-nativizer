@@ -84,6 +84,24 @@ describe('rulePresenter', () => {
                 .toBe('Automatic: edges draggable');
         });
 
+        it('lists neither corners nor shadow behind a GTK4 client ring', () => {
+            // The gtk4-csd reading: a real GTK4 client with a declared ring is left alone
+            // on both axes, so automatic corners are off where a bare ring would still
+            // read "corners drawn". Both spellings of the flag are accepted: the pick
+            // reply carries hasGtk4Client, a parsed key would carry has_gtk4_client.
+            for (const flag of [{hasGtk4Client: true}, {hasGtk4Client: 'true'}, {has_gtk4_client: true}]) {
+                const gtk4 = props({has_ring: true, ...flag});
+                expect(axisAutomaticState(RuleAxis.CORNERS, gtk4)).toBe('Automatic: no corners');
+                expect(axisAutomaticState(RuleAxis.SHADOW, gtk4)).toBe('Automatic: no shadow');
+            }
+            // A ring alone, without the GTK4 answer, keeps its corners drawn.
+            expect(axisAutomaticState(RuleAxis.CORNERS, props({has_ring: true})))
+                .toBe('Automatic: corners drawn');
+            // And the flag alone, with no ring, changes nothing: a flat GTK4 window decorates.
+            expect(axisAutomaticState(RuleAxis.CORNERS, props({has_ring: false, hasGtk4Client: true})))
+                .toBe('Automatic: corners drawn');
+        });
+
         it('answers nothing for a key that cannot say, or an unknown axis', () => {
             expect(axisAutomaticState(RuleAxis.CORNERS, null)).toBeNull();
             expect(axisAutomaticState('nope', props({}))).toBeNull();

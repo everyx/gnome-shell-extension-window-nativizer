@@ -392,6 +392,82 @@ describe('inferDecorationBaseline', () => {
         expect(r.corners).toBeTrue();
         expect(r.reason).toBe('has-csd(20.0x0.0)');
     });
+
+    it('a plain GTK4 client declaring a ring is left alone on both axes', () => {
+        const r = inferDecorationBaseline({
+            hasGtk4Client: true, nativeLikeCorners: false, clipSafe: true,
+            ...marginsFromRects(850, 650, 800, 600),
+        });
+        expect(r.shadow).toBeFalse();
+        expect(r.corners).toBeFalse();
+        expect(r.reason).toBe('gtk4-csd(25.0x25.0); shadow: has-csd(25.0x25.0)');
+    });
+
+    it('a flat GTK4 client keeps the baseline unchanged', () => {
+        const r = inferDecorationBaseline({
+            hasGtk4Client: true, clipSafe: true,
+            ...marginsFromRects(800, 600, 800, 600),
+        });
+        expect(r.shadow).toBeTrue();
+        expect(r.corners).toBeTrue();
+        expect(r.reason).toBe('no-csd(0.0x0.0)');
+    });
+
+    it('a ring-declaring client that is not a GTK4 client still gets its corners taken over', () => {
+        const r = inferDecorationBaseline({
+            hasGtk4Client: false, clipSafe: true,
+            ...marginsFromRects(850, 650, 800, 600),
+        });
+        expect(r.shadow).toBeFalse();
+        expect(r.corners).toBeTrue();
+        expect(r.reason).toBe('has-csd(25.0x25.0)');
+    });
+
+    it('hasGtk4Client null is read as false at this layer: the takeover stands', () => {
+        // Null is deferred upstream (window.js reconcileOutcome, the pick suggestion), never
+        // here: the baseline is a pure function of booleans, so null falls through as false
+        // and a ring-declaring window nobody has classified yet is taken over exactly as a
+        // known non-GTK4 one is. Pinning it makes that layering a decision, not an accident.
+        const r = inferDecorationBaseline({
+            hasGtk4Client: null, clipSafe: true,
+            ...marginsFromRects(850, 650, 800, 600),
+        });
+        expect(r.shadow).toBeFalse();
+        expect(r.corners).toBeTrue();
+        expect(r.reason).toBe('has-csd(25.0x25.0)');
+    });
+
+    it('an X11 GTK4 window behind an SSD frame keeps its corners in the baseline', () => {
+        const r = inferDecorationBaseline({
+            isX11: true, hasSsd: true, hasGtk4Client: true, bufferAlpha: true,
+            ...marginsFromRects(850, 650, 800, 600),
+        });
+        expect(r.corners).toBeTrue();
+        expect(r.shadow).toBeFalse();
+        expect(r.reason).toBe('has-ssd-frame');
+    });
+
+    it('a fixed-size GTK4 ring window stands both axes down in the baseline', () => {
+        const r = inferDecorationBaseline({
+            hasGtk4Client: true, allowsResize: false, clipSafe: true,
+            ...marginsFromRects(850, 650, 800, 600),
+        });
+        expect(r.corners).toBeFalse();
+        expect(r.shadow).toBeFalse();
+        expect(r.reason).toBe('gtk4-csd(25.0x25.0); shadow: has-csd(25.0x25.0)');
+    });
+
+    it('a libadwaita client is abstained from by gtk4-csd before native-like corners', () => {
+        // The production combo: libadwaita maps libgtk-4.so too, so the gtk4-csd reading
+        // answers first and native-like corners never gets a say on a ring window.
+        const r = inferDecorationBaseline({
+            hasGtk4Client: true, nativeLikeCorners: true, clipSafe: true,
+            ...marginsFromRects(850, 650, 800, 600),
+        });
+        expect(r.corners).toBeFalse();
+        expect(r.shadow).toBeFalse();
+        expect(r.reason).toBe('gtk4-csd(25.0x25.0); shadow: has-csd(25.0x25.0)');
+    });
 });
 
 describe('declaresOwnShadow', () => {
@@ -752,6 +828,150 @@ describe('evaluateWindowActions', () => {
         expect(res.drawShadow).toBeFalse();
         expect(res.drawResize).toBeFalse();
         expect(res.reason).toContain('pending-probe');
+    });
+
+    it('a plain GTK4 client with a declared ring is left alone even when probe-safe', () => {
+        const res = evaluateWindowActions({
+            ...ringedWindow,
+            hasGtk4Client: true, nativeLikeCorners: false, clipSafe: true,
+        });
+        expect(res.drawClip).toBeFalse();
+        expect(res.drawShadow).toBeFalse();
+        expect(res.drawRing).toBeFalse();
+        expect(res.ring.clear).toBeFalse();
+        expect(res.reason).toContain('gtk4-csd(30.0x30.0)');
+    });
+
+    it('a flat GTK4 client keeps the composed baseline', () => {
+        const res = evaluateWindowActions({
+            ...baseWin,
+            hasGtk4Client: true, nativeLikeCorners: false, clipSafe: true,
+        });
+        expect(res.drawClip).toBeTrue();
+        expect(res.drawShadow).toBeTrue();
+        expect(res.reason).toBe('no-csd(0.0x0.0)');
+    });
+
+    it('an X11 GTK4 ring window is left alone on both axes', () => {
+        const res = evaluateWindowActions({
+            ...ringedWindow,
+            isX11: true, bufferAlpha: true,
+            hasGtk4Client: true, nativeLikeCorners: false, clipSafe: true,
+        });
+        expect(res.drawClip).toBeFalse();
+        expect(res.drawShadow).toBeFalse();
+        expect(res.drawResize).toBeFalse();
+        expect(res.ring.clear).toBeFalse();
+        expect(res.reason).toBe('gtk4-csd(30.0x30.0); shadow: has-csd(30.0x30.0)');
+    });
+
+    it('an X11 GTK4 window behind an SSD frame still gets the takeover', () => {
+        // The baseline keeps the corners (see the has-ssd-frame row above); composed, our
+        // corners round the frame's ring, so the ring takeover puts our shadow on it exactly
+        // as it does for any SSD window. The gtk4-csd abstention needs a client ring, and
+        // declaresOwnShadow excludes an SSD frame, so it never fires here.
+        const res = evaluateWindowActions({
+            ...ringedWindow,
+            isX11: true, hasSsd: true, bufferAlpha: true,
+            hasGtk4Client: true, nativeLikeCorners: false, clipSafe: true,
+        });
+        expect(res.drawClip).toBeTrue();
+        expect(res.drawShadow).toBeTrue();
+        expect(res.ring.clear).toBeTrue();
+        expect(res.reason).toBe('ring-cleared(has-ssd-frame)');
+    });
+
+    it('a fixed-size GTK4 ring window draws nothing, band included', () => {
+        const res = evaluateWindowActions({
+            ...ringedWindow,
+            allowsResize: false,
+            hasGtk4Client: true, nativeLikeCorners: false, clipSafe: true,
+        });
+        expect(res.drawClip).toBeFalse();
+        expect(res.drawShadow).toBeFalse();
+        expect(res.drawResize).toBeFalse();
+        expect(res.ring.clear).toBeFalse();
+        expect(res.reason).toBe('gtk4-csd(30.0x30.0); shadow: has-csd(30.0x30.0)');
+    });
+
+    it('structural eligibility wins over gtk4-csd on a maximized GTK4 ring window', () => {
+        const res = evaluateWindowActions({
+            ...ringedWindow, isMaximized: true,
+            hasGtk4Client: true, nativeLikeCorners: false, clipSafe: true,
+        });
+        expect(res.drawClip).toBeFalse();
+        expect(res.drawShadow).toBeFalse();
+        expect(res.drawResize).toBeFalse();
+        expect(res.reason).toBe('maximized/fullscreen');
+    });
+
+    it('a libadwaita production window (native-like and GTK4, ring declared) is left alone', () => {
+        const res = evaluateWindowActions({
+            ...ringedWindow,
+            hasGtk4Client: true, nativeLikeCorners: true, clipSafe: true,
+        });
+        expect(res.drawClip).toBeFalse();
+        expect(res.drawShadow).toBeFalse();
+        expect(res.drawResize).toBeFalse();
+        expect(res.ring.clear).toBeFalse();
+        expect(res.reason).toBe('gtk4-csd(30.0x30.0); shadow: has-csd(30.0x30.0)');
+    });
+
+    it('a GTK4 ring window under the band width still gets the band, and no ring is cleared', () => {
+        // Narrowest side 6px < RESIZE_BAND: GTK's own handle reading needs 12px on every
+        // side, so the band apparatus stays even though both decoration axes abstain.
+        const res = evaluateWindowActions({
+            bufferWidth: 412, bufferHeight: 350,
+            frameWidth: 400, frameHeight: 300,
+            monitorScale: 1, windowType: WindowType.NORMAL, wmClass: 'gtk4-app',
+            hasGtk4Client: true, nativeLikeCorners: false, clipSafe: true,
+        });
+        expect(res.drawClip).toBeFalse();
+        expect(res.drawShadow).toBeFalse();
+        expect(res.drawResize).toBeTrue();
+        expect(res.ring.clear).toBeFalse();
+        expect(res.reason).toBe('gtk4-csd(6.0x25.0); shadow: has-csd(6.0x25.0)');
+    });
+
+    it('rules reverse against the gtk4-csd baseline, couplings included', () => {
+        // A 25px ring: wide enough that the automatic band stands down for a GTK4 client.
+        const gtk4Ring = {
+            bufferWidth: 450, bufferHeight: 350,
+            frameWidth: 400, frameHeight: 300,
+            monitorScale: 1, windowType: WindowType.NORMAL, wmClass: 'gtk4-app',
+            hasGtk4Client: true, nativeLikeCorners: false, clipSafe: true,
+        };
+        const key = buildRuleKey('gtk4-app', {hasRing: true});
+        const withState = state => evaluateWindowActions({...gtk4Ring, rules: {[key]: state}});
+
+        const baseline = evaluateWindowActions(gtk4Ring);
+        expect([baseline.drawClip, baseline.drawShadow, baseline.drawResize]).toEqual([false, false, false]);
+        expect(baseline.reason).toBe('gtk4-csd(25.0x25.0); shadow: has-csd(25.0x25.0)');
+
+        // (a) Corners reversed: our corners come back, and clip && ownRing forces our shadow
+        // with them, clearing the client's ring - the takeover coupling, not the shadow axis.
+        const corners = withState('corners');
+        expect(corners.drawClip).toBeTrue();
+        expect(corners.drawShadow).toBeTrue();
+        expect(corners.ring.clear).toBeTrue();
+        expect(corners.reason).toBe('ring-cleared(rule-applied(gtk4-app:corners))');
+
+        // (b) Corners and shadow both reversed: the corners come back, the shadow axis now
+        // retracts the takeover shadow, and with no shadow of ours and no ring drawn the
+        // client's ring is left painted (clear is false, not cleared via drawRing).
+        const both = withState('corners,shadow');
+        expect(both.drawClip).toBeTrue();
+        expect(both.drawShadow).toBeFalse();
+        expect(both.drawRing).toBeFalse();
+        expect(both.ring.clear).toBeFalse();
+        expect(both.reason).toBe('rule-applied(gtk4-app:corners,shadow)');
+
+        // (c) Resize reversed: the band the native handle stood down is drawn instead.
+        const resize = withState('resize');
+        expect(resize.drawResize).toBeTrue();
+        expect(resize.drawClip).toBeFalse();
+        expect(resize.drawShadow).toBeFalse();
+        expect(resize.reason).toBe('rule-applied(gtk4-app:resize)');
     });
 
     it('corners that already look like ours, with a declared margin: both axes left alone', () => {

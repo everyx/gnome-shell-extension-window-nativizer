@@ -142,6 +142,16 @@ describe('the pick heuristic', () => {
             expect(suggestedRuleWouldChange(propertiesFor(nativeLike), nativeLike, '')).toBeFalse();
         });
 
+        it('returns null while a classification field is still in flight', () => {
+            // Null is "not answered yet", not false: judging the suggestion against it would
+            // read a GTK4 ring window as an ordinary takeover and refuse a pick that the
+            // landed classification would admit. Deferred is null, at this layer as upstream.
+            const gtk4Pending = {...plainWindow, hasGtk4Client: null};
+            expect(suggestedRuleWouldChange(propertiesFor(gtk4Pending), gtk4Pending, 'corners,shadow,resize')).toBeNull();
+            const nativePending = {...plainWindow, nativeLikeCorners: null};
+            expect(suggestedRuleWouldChange(propertiesFor(nativePending), nativePending, 'corners,shadow,resize')).toBeNull();
+        });
+
         it('returns null when the window declares no identity', () => {
             const anonymous = {...plainWindow, wmClass: ''};
             expect(suggestedRuleWouldChange(propertiesFor(anonymous), anonymous, 'corners,shadow')).toBeNull();

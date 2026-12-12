@@ -677,6 +677,8 @@ describe('decideResizeBand', () => {
         // declared margins at least that wide mean its own handle is already native.
         expect(decideResizeBand({...ring(12, 12, 12, 12), hasGtk4Client: true})).toBeFalse();
         expect(decideResizeBand({...ring(25, 25, 25, 25), hasGtk4Client: true})).toBeFalse();
+        // A flat GTK4 client declares no handle, so the band logic is unchanged for it.
+        expect(decideResizeBand({...ring(0, 0, 0, 0), hasGtk4Client: true})).toBeTrue();
     });
 
     it('keeps the band when the margins cannot prove the client has a handle', () => {

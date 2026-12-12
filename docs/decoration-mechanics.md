@@ -6,14 +6,16 @@ and in which units they read it.
 
 ## When a window's corners already look like ours
 
-`nativeLikeCorners.js` answers this, and both the corner axis and the resize band's
-eligibility consult it. Nothing here claims a window is native: most of what it detects
+The process classifier in `nativeLikeCorners.js` answers this, and both the corner axis and the resize
+band's eligibility consult it. The module answers a second question too, the separate `gtk4Client`
+answer below. Nothing here claims a window is native: most of what it detects
 reimplements the Adwaita look outside GNOME. Every provider is a library the process maps,
 and all of them are visible in the same place:
 
 | Provider | How it is visible |
 |---|---|
 | libadwaita, libhandy | the process maps `libadwaita-1.so` / `libhandy-1.so` |
+| `libgtk-4.so` | the process maps `libgtk-4.so`: the `gtk4Client` answer, deliberately **not** an adwaitaLook provider. Its consumers are the gtk4-csd abstention in the detector and the resize band's native-handle gate |
 
 > **QAdwaitaDecorations** (`wayland-decoration-client/libqadwaitadecorations.so`, FedoraQt/QAdwaitaDecorations) is **not** a provider: its `qadwaitadecorations.cpp` rounds only the top two corners (`ceCornerRadius=12`, `arcTo` on `topLeft`/`topRight`), so it cannot supply four-corner Adwaita look. Such windows are now nativized like plain GTK3 - cleared ring + our shadow + 15px four corners - with the expected top 12px vs 15px delta and the other two corners unified by us. Not yet verified on real hardware (requires AUR `qadwaitadecorations`, not installed on Arch dev machine).
 
@@ -58,7 +60,10 @@ tracking happens on `window-created`, so an X11 client that sets `_NET_WM_PID` o
 exists has its pid learned on the next reconcile instead. A `/proc` read that fails is "unknown",
 not a verdict: caching it as definitely not libadwaita would last the process's lifetime, so the
 entry is left empty and a bounded retry is scheduled, rather than answering for a window that
-recovered with our clip and band over its own handle.
+recovered with our clip and band over its own handle. An invalid pid is the deliberate exception: with no
+process to classify, the classifier answers `false` at once, because there is nothing in flight to wait
+for. A valid pid whose read is in flight or has failed answers `null` instead, and the caller defers
+rather than treating it as a verdict.
 
 ## Which rectangle the clip lands on
 
