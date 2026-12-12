@@ -12,8 +12,9 @@ ENV DEBIAN_FRONTEND=noninteractive
 # gnome-shell is the session. accountsservice is what the shell's time-limits manager talks to, and a
 # shell 50 without it aborts at startup; at-spi2-core is the accessibility bus without which GTK logs
 # a warning the audit counts; xwayland is the X11 leg; python3, python3-numpy, python3-pil and
-# imagemagick are the pixel checks; the two gir packages are the typelibs the probes' GTK4/libadwaita
-# clients need; gnome-calculator is the suite's third-party libadwaita witness (it falls back to this
+# imagemagick are the pixel checks; the three gir packages are the typelibs the probes' GTK3/GTK4/
+# libadwaita clients need (gtk3 for the ring-declaring takeover subject, which a GTK4 client can no
+# longer be); gnome-calculator is the suite's third-party libadwaita witness (it falls back to this
 # tree's own probe when absent, but a witness we did not write is the better one).
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
@@ -27,6 +28,7 @@ RUN apt-get update \
         python3-pil \
         imagemagick \
         gir1.2-gtk-4.0 \
+        gir1.2-gtk-3.0 \
         gir1.2-adw-1 \
         gnome-calculator \
     && rm -rf /var/lib/apt/lists/* /usr/share/doc/* /usr/share/man/* /usr/share/locale/*

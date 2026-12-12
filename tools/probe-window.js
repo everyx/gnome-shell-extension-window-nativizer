@@ -3,9 +3,12 @@
 //   ./tools/dev.sh app gjs tools/probe-window.js
 //
 // CSD is off by default, so the window declares no frame extents and the extension draws the
-// decoration. WINDOW_NATIVIZER_DECORATED=1 keeps GTK's own decoration instead, which declares a
-// shadow margin: a subject that reserves the ring the resize band lives in. The size is fixed and the content is the theme's box background, so
-// two screenshots of the same session are comparable.
+// decoration. WINDOW_NATIVIZER_DECORATED=1 keeps GTK4's own decoration, which declares a shadow
+// margin - but a real GTK4 client declaring that ring is now left alone (`gtk4-csd`), so on
+// Wayland this is an abstention witness, not a ring subject; the ring subjects are GTK3 clients
+// (tools/gtk3-probe.py). On X11 DECORATED=1 instead asks for server-side decoration, Mutter's
+// frame, which the policy does not reach. The size is fixed and the content is the theme's box
+// background, so two screenshots of the same session are comparable.
 //
 // WINDOW_NATIVIZER_MODE=native draws the same size and content through libadwaita instead, which
 // is what the decoration is aligned with: same shadow, same corners, drawn by GTK. It also

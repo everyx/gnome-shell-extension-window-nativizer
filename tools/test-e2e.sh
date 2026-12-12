@@ -364,11 +364,314 @@ if ! check_fields "$OVERVIEW_INIT_STATE" '{"overviewVisible": false}'; then
 fi
 echo ">> Shell session confirmed settled onto desktop."
 
+# (c2) runs first, before the band sections: it is self-contained (its own trio, cleaned up
+# below), and a GTK3 window created after section 7's GTK3 subject takes seconds to land its
+# first move in this session - the rect still reads at its initial placement after hundreds of
+# polls, so the geometry read would measure post-move pixels against the pre-move origin.
+# (c2) Subpixel phase straight edge check:
+# Under fractional scales, a client-decorated GTK3 CSD window dragged across
+# continuous device subpixel phases over a white backdrop must maintain clean, monotonic
+# anti-aliased edge transitions without dark dips or shadow/stroke bleed artifacts (< 185).
+echo ">> [test-e2e] Verifying straight edge monotonicity across subpixel phases against white backdrop..."
+EDGE_PHASE_BUS="$(get_dbus_bus)"
+EDGE_PHASE_CHECK=1
+
+# Launch backdrop, GTK3 CSD probe, and saturated E2E-Red subject concurrently. Their output is kept:
+# a client that never maps is the one failure this check cannot explain from the shell side.
+BACKDROP_PHASE_LOG="$STATE_DIR/client-backdrop.log"
+GTK3_PHASE_LOG="$STATE_DIR/client-gtk3.log"
+RED_PHASE_LOG="$STATE_DIR/client-red.log"
+"$DEV" app python3 "$ROOT/tools/backdrop.py" >"$BACKDROP_PHASE_LOG" 2>&1 &
+BACKDROP_PHASE_PID=$!
+"$DEV" app python3 "$ROOT/tools/gtk3-probe.py" >"$GTK3_PHASE_LOG" 2>&1 &
+GTK3_PHASE_PID=$!
+"$DEV" app env WINDOW_NATIVIZER_BODY=#ff0000 WINDOW_NATIVIZER_SIZE=600x450 \
+    WINDOW_NATIVIZER_APP_ID=dev.windownativizer.e2e-red WINDOW_NATIVIZER_TITLE=E2E-Red \
+    gjs "$ROOT/tools/probe-window.js" >"$RED_PHASE_LOG" 2>&1 &
+RED_PHASE_PID=$!
+all_ready=0
+for _ in $(seq 1 60); do
+    all_ready="$(shell_eval '(() => { const ws = global.get_window_actors().map(a => a.meta_window); const ready = w => w && w.get_frame_rect().width > 0; return (ws.some(w => ready(w) && w.is_maximized?.() && w.get_wm_class()?.toLowerCase().includes("backdrop")) && ws.some(w => ready(w) && w.get_title() === "GTK3 CSD Probe") && ws.some(w => ready(w) && w.get_title() === "E2E-Red")) ? 1 : 0; })()' | grep -o '[01]' | head -1 || echo 0)"
+    [ "$all_ready" = "1" ] && break
+    sleep 0.2
+done
+if [[ "$all_ready" != "1" ]]; then
+    echo "!! Timeout waiting for c2 backdrop, GTK3 probe, and red probe to be ready"
+    for log in "$BACKDROP_PHASE_LOG" "$GTK3_PHASE_LOG" "$RED_PHASE_LOG"; do
+        echo "   - $(basename "$log"):"
+        tail -n 10 "$log" 2>/dev/null | sed 's/^/     /'
+    done
+    kill "$BACKDROP_PHASE_PID" "$GTK3_PHASE_PID" "$RED_PHASE_PID" 2>/dev/null || true
+    exit 1
+fi
+
+for test_x in 240 241 242 243; do
+    shell_eval "
+    (() => {
+        const actors = global.get_window_actors();
+        const target = actors.find(a => a.meta_window?.get_title() === 'GTK3 CSD Probe');
+        if (target) {
+            target.visible = true;
+            moveResizeFrame(target.meta_window, $test_x, 200, 600, 450);
+            target.meta_window.activate(global.get_current_time());
+        }
+    })()
+    " >/dev/null
+    shell_eval "
+    (() => {
+        const actors = global.get_window_actors();
+        const target = actors.find(a => a.meta_window?.get_title() === 'E2E-Red');
+        if (target) {
+            target.visible = true;
+            moveResizeFrame(target.meta_window, $((test_x + 660)), 200, 600, 450);
+            target.meta_window.activate(global.get_current_time());
+        }
+    })()
+    " >/dev/null
+    # The frame rect lands long before the pixels do: the decoration pass that redraws the ring at the
+    # new position runs on a later frame, and what the check below measures is that ring's pixel. There
+    # is no event for "the pass has drawn" inside this eval, so this one stays a delay - named for what
+    # it is waiting for, which is the honest form when the observable is a pixel.
+    sleep 0.2
+    # A GTK3 window takes longer than the delay to land a move: the frame rect read below can
+    # still be the placement it started from, and a screenshot taken after the move lands is
+    # then measured against the wrong origin - off by a phase, which reads as a dip on the arc.
+    # Poll the rect itself until it is the requested one, for both subjects. The GTK3 budget is
+    # long because its first configure can take seconds to land after the application registers;
+    # a poll that gives up early reads the pre-move rect and measures the post-move pixels.
+    for _ in $(seq 1 200); do
+        landed="$(shell_eval '(() => { const t = global.get_window_actors().find(a => a.meta_window?.get_title() === "GTK3 CSD Probe"); if (!t) return ""; const f = t.meta_window.get_frame_rect(); return f.x + "," + f.y; })()' | grep -oE '[0-9]+,[0-9]+' | head -1 || echo '')"
+        [ "$landed" = "$test_x,200" ] && break
+        sleep 0.05
+    done
+    for _ in $(seq 1 40); do
+        landed="$(shell_eval '(() => { const t = global.get_window_actors().find(a => a.meta_window?.get_title() === "E2E-Red"); if (!t) return ""; const f = t.meta_window.get_frame_rect(); return f.x + "," + f.y; })()' | grep -oE '[0-9]+,[0-9]+' | head -1 || echo '')"
+        [ "$landed" = "$((test_x + 660)),200" ] && break
+        sleep 0.05
+    done
+    PHASE_POS="$(shell_eval '
+    (() => {
+        const actors = global.get_window_actors();
+        const target = actors.find(a => a.meta_window?.get_title() === "GTK3 CSD Probe");
+        if (!target) return JSON.stringify({error: "no target window"});
+        const w = target.meta_window;
+        const f = w.get_frame_rect();
+        const s = global.display.get_monitor_scale(w.get_monitor());
+        const sh = shadowFor(target);
+        return JSON.stringify({
+            x: f.x,
+            left: Math.round(f.x * s),
+            top: Math.round(f.y * s),
+            y: Math.round((f.y + 150) * s),
+            scale: s,
+            focused: Boolean(w.appears_focused),
+            shadowKey: sh?.style?.key ?? null,
+            shadowSettled: sh ? sh.isSettled : null,
+        });
+    })()
+    ')"
+    echo ">> Phase $test_x subject: $PHASE_POS"
+    RED_POS="$(shell_eval '
+    (() => {
+        const actors = global.get_window_actors();
+        const target = actors.find(a => a.meta_window?.get_title() === "E2E-Red");
+        if (!target) return JSON.stringify({error: "no red window"});
+        const w = target.meta_window;
+        const f = w.get_frame_rect();
+        const s = global.display.get_monitor_scale(w.get_monitor());
+        return JSON.stringify({
+            x: f.x,
+            left: Math.round(f.x * s),
+            midy: Math.round((f.y + f.height / 2) * s),
+            scale: s
+        });
+    })()
+    ')"
+    # One frame serves both reads: the GTK3 subject (x 240..243) and the red subject
+    # (x 900..903) sit side by side, so a single screenshot holds both windows. Two
+    # back-to-back shots could even straddle a repaint and disagree with each other;
+    # one frame cannot.
+    # The delay above is not the whole wait: activating the red subject hands focus back, and
+    # the shadow blends focused-to-backdrop over 200ms - a sample taken mid-blend reads the
+    # focused top border (204) against an already-backdrop body (246), a step the monotonicity
+    # check rightly calls a dip. The fade only advances on paint, so poll the pixels themselves:
+    # screenshot until the deg-0 ray across the top-left arc is identical twice in a row, which
+    # is the settled frame the check below is written for.
+    prev_ray=""
+    for _ in $(seq 1 25); do
+        rm -f "$STATE_DIR/phase.png"
+        gdbus call --address "$EDGE_PHASE_BUS" --dest org.gnome.Shell --object-path /org/gnome/Shell/Screenshot \
+            --method org.gnome.Shell.Screenshot.Screenshot false false "$STATE_DIR/phase.png" >/dev/null 2>&1
+        ray="$(PYTHONPATH="$ROOT/tools" python3 - "$PHASE_POS" "$STATE_DIR/phase.png" <<'PYEOF'
+import sys
+from shot_profile import parse_reply, load_rgb
+try:
+    pos = parse_reply(sys.argv[1])
+except ValueError:
+    sys.exit(0)
+if "error" in pos:
+    sys.exit(0)
+im = load_rgb(sys.argv[2])
+s = pos.get("scale", 1.0)
+cx, cy = pos["left"] + 15 * s, pos["top"] + 15 * s
+prof = []
+for step in range(-int(6 * s), int(7 * s)):
+    y = int(round(cy - (15 * s + step)))
+    x = int(round(cx))
+    prof.append(str(im.getpixel((x, y))[0]) if 0 <= x < im.width and 0 <= y < im.height else "-")
+print(",".join(prof))
+PYEOF
+)"
+        [ -z "$ray" ] && break
+        [ "$ray" = "$prev_ray" ] && break
+        prev_ray="$ray"
+        sleep 0.1
+    done
+    rm -f "$STATE_DIR/phase.png"
+    gdbus call --address "$EDGE_PHASE_BUS" --dest org.gnome.Shell --object-path /org/gnome/Shell/Screenshot \
+        --method org.gnome.Shell.Screenshot.Screenshot false false "$STATE_DIR/phase.png" >/dev/null 2>&1
+    if ! PYTHONPATH="$ROOT/tools" python3 - "$PHASE_POS" "$test_x" "$RED_POS" "$STATE_DIR/phase.png" <<'PYEOF'
+import math, sys
+from shot_profile import parse_reply, load_rgb, run_samples
+
+try:
+    pos = parse_reply(sys.argv[1])
+except ValueError:
+    sys.exit("invalid position")
+if "error" in pos:
+    sys.exit(f"target error: {pos}")
+test_x = sys.argv[2]
+try:
+    red = parse_reply(sys.argv[3])
+except ValueError:
+    sys.exit("invalid red position")
+if "error" in red:
+    sys.exit(f"red target error: {red}")
+im = load_rgb(sys.argv[4])
+rim = load_rgb(sys.argv[4])  # same frame as im: both windows share the shot
+s = pos.get('scale', 1.0)
+cx, cy = pos['left'], pos['top']
+
+# 1. Straight edge transition check:
+px, py = pos['left'], pos['y']
+straight_row = run_samples(im, px - 5, py, px + 5, 0)
+straight_min = min(straight_row)
+
+# In pure white backdrop (>240), Adwaita shadow layers have a theoretical maximum saturation
+# of ~27% opacity (intensity >= 185, reference Libadwaita settles around ~200).
+# A pixel strictly darker than 185 represents an anomalous dark seam/stroke bleed artifact.
+if straight_min < 185:
+    sys.exit(f"dark straight edge seam detected: min intensity {straight_min} < 185 in edge profile {straight_row}")
+
+# 1b. Bright straight edge check on the red subject's left edge: the body is (255,0,0), the
+# backdrop green is 255 and the darkest shadow green is ~200. A clean cut is a single step from
+# shadow to body, so the last green sample before the body stays at the shadow's darkest level.
+# The 1.25x hairline is a neutral (245) pixel there: its green rebounds toward white before the
+# body, which is the signature the downward-only check above cannot see.
+rleft, rmidy = red['left'], red['midy']
+red_col = run_samples(rim, rleft - 8, rmidy, rleft + 8, 1)
+body_at = next((i for i, g in enumerate(red_col) if g < 64), None)
+if body_at is None:
+    sys.exit(f"red straight edge: body not reached in profile {red_col}")
+pre_body = red_col[body_at - 1]
+shadow_min = min(red_col[:body_at])
+if shadow_min < 185:
+    sys.exit(f"red straight edge dark seam: {shadow_min} < 185 in profile {red_col}")
+if pre_body - shadow_min > 25 or pre_body > 225:
+    sys.exit(f"bright straight edge hairline at 1.25x: pre-body green {pre_body} vs shadow {shadow_min} in profile {red_col}")
+
+# 2. Continuous Radial Ray Scan across entire corner arc from top shoulder to left shoulder:
+# Arc center is at (cx + 15*s, cy + 15*s), radius is 15*s:
+r_center_x = cx + 15.0 * s
+r_center_y = cy + 15.0 * s
+arc_r = 15.0 * s
+
+ray_mins = []
+for deg in range(0, 91, 5):
+    rad = math.radians(deg)
+    dx_dir = -math.sin(rad)
+    dy_dir = -math.cos(rad)
+
+    ray_profile = []
+    for step in range(-int(6 * s), int(7 * s)):
+        r = arc_r + step
+        sample_x = int(round(r_center_x + r * dx_dir))
+        sample_y = int(round(r_center_y + r * dy_dir))
+        if 0 <= sample_x < im.width and 0 <= sample_y < im.height:
+            ray_profile.append(im.getpixel((sample_x, sample_y))[0])
+
+    if not ray_profile:
+        continue
+
+    ray_min = min(ray_profile)
+    ray_mins.append((deg, ray_min, ray_profile))
+
+    # (a) Absolute dark dip assertion along the ray:
+    if ray_min < 185:
+        sys.exit(f"dark corner seam detected at deg={deg}: min intensity {ray_min} < 185 in ray {ray_profile}")
+
+    # (b) Radial color jump / V-notch detection:
+    # A smooth physical AA transition ramps gradually (|step delta| <= 25).
+    # An anomalous dark stroke dip and rebound (|delta| > 35) represents an edge notch artifact.
+    for i in range(len(ray_profile) - 1):
+        step_delta = abs(ray_profile[i + 1] - ray_profile[i])
+        if step_delta > 35:
+            sys.exit(f"radial color jump detected at deg={deg}: step delta {step_delta} > 35 between {ray_profile[i]} and {ray_profile[i + 1]} in ray {ray_profile}")
+
+# (c) Tangential continuity:
+# The minimum edge value must transition smoothly between consecutive rays (no abrupt step discontinuity > 25):
+for i in range(len(ray_mins) - 1):
+    deg_curr, min_curr, _ = ray_mins[i]
+    deg_next, min_next, _ = ray_mins[i + 1]
+    tangential_step = abs(min_next - min_curr)
+    if tangential_step > 25:
+        sys.exit(f"tangential corner discontinuity detected between deg={deg_curr} ({min_curr}) and deg={deg_next} ({min_next}): step {tangential_step} > 25")
+
+PYEOF
+    then
+        echo "!! Straight edge or corner dark dip artifact detected at phase x=$test_x!"
+        EDGE_PHASE_CHECK=0
+        break
+    fi
+done
+
+# Gracefully close temporary backdrop and probe instances via compositor delete:
+shell_eval '
+(() => {
+    global.get_window_actors().forEach(a => {
+        const t = a.meta_window?.get_title() || "";
+        const c = a.meta_window?.get_wm_class() || "";
+        if (t === "GTK3 CSD Probe" || t === "E2E-Red" || c.toLowerCase().includes("backdrop")) {
+            a.meta_window?.delete(global.get_current_time());
+        }
+    });
+})()
+' >/dev/null || true
+for _ in $(seq 1 40); do
+    remains="$(shell_eval 'global.get_window_actors().some(a => { const t = a.meta_window?.get_title() || ""; const c = a.meta_window?.get_wm_class() || ""; return t === "GTK3 CSD Probe" || t === "E2E-Red" || c.toLowerCase().includes("backdrop"); }) ? 1 : 0' | grep -o '[01]' | head -1 || echo 0)"
+    [ "$remains" = "0" ] && break
+    sleep 0.1
+done
+kill "$BACKDROP_PHASE_PID" 2>/dev/null || true
+[ -n "$GTK3_PHASE_PID" ] && kill "$GTK3_PHASE_PID" 2>/dev/null || true
+[ -n "$RED_PHASE_PID" ] && kill "$RED_PHASE_PID" 2>/dev/null || true
+wait "$BACKDROP_PHASE_PID" 2>/dev/null || true
+[ -n "$GTK3_PHASE_PID" ] && wait "$GTK3_PHASE_PID" 2>/dev/null || true
+[ -n "$RED_PHASE_PID" ] && wait "$RED_PHASE_PID" 2>/dev/null || true
+
+
+if [[ "$EDGE_PHASE_CHECK" -ne 1 ]]; then
+    exit 1
+fi
+echo ">> Subpixel phase straight edge & corner verified: smooth monotonic transition across all 4 phases."
+
 if [[ "$SCALE_ONLY" == "1" ]]; then
-    # Scale-only leg: open one decorated probe window and vertically maximize it for the tiled
-    # ring & MosaicWM scaled-ring pixel checks.
-    "$DEV" app env WINDOW_NATIVIZER_DECORATED=1 WINDOW_NATIVIZER_APP_ID=dev.windownativizer.scalering \
-        gjs "$ROOT/tools/probe-window.js" >/dev/null 2>&1 &
+    # Scale-only leg: open one GTK3 ring window (one we take over) and vertically maximize it
+    # for the tiled ring & MosaicWM scaled-ring pixel checks. A ring window because the scaled
+    # cutout reading is the ring case's - on a bare window it leaves the sampled column as bare
+    # desktop - and a decorated GTK4 window is abstained from now, so it would never grow the
+    # shadow this waits for.
+    "$DEV" app env WN_PROBE_SIZE=900x600 python3 "$ROOT/tools/gtk3-probe.py" >/dev/null 2>&1 &
     SCALE_RING_PID=$!
     ready=0
     for _ in $(seq 1 40); do
@@ -406,6 +709,9 @@ rm -f "$STATE_DIR/e2e-client.log"
 # wrong guess is either the old race or a stalled run.
 TIMELINE_GO="$STATE_DIR/timeline-go"
 rm -f "$TIMELINE_GO"
+# --decorated stays on purpose: a real GTK4 client declaring its own ring is the window the
+# policy now abstains from, and the attachment check below is its witness. The timeline this
+# client runs is compositor-driven movement, which needs no decoration of ours.
 "$DEV" app python3 "$ROOT/tools/e2e-client.py" --decorated --go-file "$TIMELINE_GO" \
     > "$STATE_DIR/e2e-client.log" 2>&1 &
 CLIENT_PID=$!
@@ -481,6 +787,10 @@ CHECK_RESULT="$(shell_eval '
         stateViewClip: stateView?.hasClip ?? false,
         stateViewShadow: stateView?.hasShadow ?? false,
         stateViewBand: stateView?.hasResizeBand ?? false,
+        // The abstention below is a fact about the decision, so it is only read once the
+        // classifier has landed: before that, "nothing attached" is also what a window whose
+        // decoration is still pending looks like, and the check would pass on either.
+        probeLanded: classifier ? classifier.hasGtk4Client(pid) !== null : false,
         actorCount: actors.length,
         facts: {
             windowType: String(win?.get_window_type?.()),
@@ -493,24 +803,24 @@ CHECK_RESULT="$(shell_eval '
             frame: f ? [f.x, f.y, f.width, f.height] : null,
             pid,
             adwaitaLook: classifier ? String(classifier.adwaitaLook(pid)) : "no-classifier",
-            gtk4: classifier ? String(classifier.hasGtk4Client(pid)) : "no-classifier"
+            gtk4Client: classifier ? String(classifier.hasGtk4Client(pid)) : "no-classifier"
         }
     });
 })()
 ')"
 
 echo ">> Attachment check: $CHECK_RESULT"
-if check_fields "$CHECK_RESULT" '{"hasClip": true, "hasShadow": true, "hasBand": true, "hasStateView": true, "stateViewClip": true, "stateViewShadow": true, "stateViewBand": true}'; then
+if check_fields "$CHECK_RESULT" '{"hasClip": false, "hasShadow": false, "hasBand": false, "hasStateView": true, "stateViewClip": false, "stateViewShadow": false, "stateViewBand": false, "probeLanded": true}'; then
     break
 fi
 sleep 0.1
 done
 
-if ! check_fields "$CHECK_RESULT" '{"hasClip": true, "hasShadow": true, "hasBand": true, "hasStateView": true, "stateViewClip": true, "stateViewShadow": true, "stateViewBand": true}'; then
-    echo "!! RoundedClipEffect, WindowNativizerShadowActor or WindowNativizerResizeBand was not attached, or stateView mismatch!"
+if ! check_fields "$CHECK_RESULT" '{"hasClip": false, "hasShadow": false, "hasBand": false, "hasStateView": true, "stateViewClip": false, "stateViewShadow": false, "stateViewBand": false, "probeLanded": true}'; then
+    echo "!! A real GTK4 client declaring its own ring was decorated anyway (clip, shadow or band attached), or stateView mismatch!"
     exit 1
 fi
-echo ">> Clip effect, shadow actor and resize band successfully verified on active window."
+echo ">> Abstention verified on the decorated GTK4 client: no clip, shadow or band attached, classifier landed."
 
 # The blend exists for one direction only: libadwaita declares `transition: box-shadow` inside the
 # backdrop state alone, so losing focus fades while gaining it snaps - and mutter's own X11 shadow
@@ -522,11 +832,11 @@ echo ">> [test-e2e] Verifying a focus change blends one way and snaps the other.
 # Two clients of the guard's own, with distinct application ids so both exist. The client under test
 # closes itself on its own schedule, and a probe that outlives it activates an unmanaged window -
 # which makes mutter warn, and the log audit fails on that. The probe still picks the first two
-# decorated windows rather than its own, so the liveness checks below are what make that safe.
+# windows we decorate rather than its own, so the liveness checks below are what make that safe.
 # Distinct application ids, because GApplication is single-instance per id: two launches under one
 # id produce one window, which is how this guard ended up borrowing the client under test.
-"$DEV" app env WINDOW_NATIVIZER_DECORATED=1 WINDOW_NATIVIZER_APP_ID=dev.windownativizer.blenda gjs "$ROOT/tools/probe-window.js" >/dev/null 2>&1 &
-"$DEV" app env WINDOW_NATIVIZER_DECORATED=1 WINDOW_NATIVIZER_APP_ID=dev.windownativizer.blendb gjs "$ROOT/tools/probe-window.js" >/dev/null 2>&1 &
+"$DEV" app env WINDOW_NATIVIZER_APP_ID=dev.windownativizer.blenda gjs "$ROOT/tools/probe-window.js" >/dev/null 2>&1 &
+"$DEV" app env WINDOW_NATIVIZER_APP_ID=dev.windownativizer.blendb gjs "$ROOT/tools/probe-window.js" >/dev/null 2>&1 &
 BLEND_RESULT="$(shell_eval "
 (async () => {
     const GLib = (await import('gi://GLib')).default;
@@ -700,7 +1010,7 @@ for i in $(seq 1 100); do
     sleep 0.1
 done
 if [ "$READY" != 1 ]; then
-    echo "!! The decorated client is not ready for the move check (gone or maximized)"
+    echo "!! The client is not ready for the move check (gone or maximized)"
     exit 1
 fi
 # One eval for the moves and the read: the window is pinned by title rather than by stack position
@@ -797,8 +1107,9 @@ echo ">> 0 leaked actors confirmed."
 #    the band is the only actor that takes clicks, so one that survived disable would keep
 #    swallowing them. tools/probe-window.js is a plain non-CSD GTK4 window that stays open.
 echo ">> [test-e2e] Testing extension disable / re-enable lifecycle with an open window..."
-# Decorated: the band lives in the ring the client reserved.
-"$DEV" app env WINDOW_NATIVIZER_DECORATED=1 gjs "$ROOT/tools/probe-window.js" >/dev/null 2>&1 &
+# Bare: the band sits on the desktop around the body. The lifecycle - attached, removed on
+# disable, rebuilt on enable - is the same one the ring case exercises.
+"$DEV" app gjs "$ROOT/tools/probe-window.js" >/dev/null 2>&1 &
 PROBE_PID=$!
 PROBE_UP=0
 for i in $(seq 1 30); do
@@ -878,6 +1189,31 @@ if [[ "$BAND_RESTORED" -ne 1 ]]; then
     exit 1
 fi
 echo ">> Band lifecycle across disable / re-enable confirmed."
+
+# Section 7 and the scaled-ring check (b2) below read the shadow cutout on this window, and that
+# reading is the ring case's: on a bare window the cutout under an actor scale leaves the sampled
+# column as bare desktop, so b2 would measure the desktop instead of the ring. Swap the lifecycle
+# window for a GTK3 ring window we take over; section 7 runs on actors[0] either way.
+# WN_PROBE_SIZE keeps the size_request off the box, so the moves in section 7 can take the frame
+# below the probe's legacy 600x450 content request.
+kill "$PROBE_PID" 2>/dev/null || true
+pkill -f "probe-window[.]js" 2>/dev/null || true
+for _ in $(seq 1 30); do
+    count="$(shell_eval 'global.get_window_actors().length' | grep -o '[0-9]\+' || echo "0")"
+    [ "$count" = "0" ] && break
+    sleep 0.1
+done
+"$DEV" app env WN_PROBE_SIZE=900x600 python3 "$ROOT/tools/gtk3-probe.py" >/dev/null 2>&1 &
+PROBE_PID=$!
+for _ in $(seq 1 60); do
+    [ "$(shell_eval '(() => String(bandActors().length))()' | grep -o '[0-9]\+' | head -1 || echo 0)" -gt 0 ] && break
+    sleep 0.05
+done
+if [[ "$(band_count)" -lt 1 ]]; then
+    echo "!! No resize band on the GTK3 ring window for section 7!"
+    kill "$PROBE_PID" 2>/dev/null || true
+    exit 1
+fi
 
 # 7. Test band geometry under partial (tiled) and full maximization:
 #    - Vertically maximized (half-tiled proxy): band remains active, top and bottom strips
@@ -1368,250 +1704,16 @@ sys.exit(0 if d.get("hasBand") and live else 1)
 echo ">> Restored state: $RESTORED_STATE"
 echo ">> Unmaximized state verified: resize band restored on all sides."
 
-fi # end !SCALE_ONLY before (c2)
-
-# (c2) Subpixel phase straight edge check:
-# Under fractional scales, a client-decorated GTK3 CSD window dragged across
-# continuous device subpixel phases over a white backdrop must maintain clean, monotonic
-# anti-aliased edge transitions without dark dips or shadow/stroke bleed artifacts (< 185).
-echo ">> [test-e2e] Verifying straight edge monotonicity across subpixel phases against white backdrop..."
-EDGE_PHASE_BUS="$(get_dbus_bus)"
-EDGE_PHASE_CHECK=1
-
-# Launch backdrop, GTK3 CSD probe, and saturated E2E-Red subject concurrently. Their output is kept:
-# a client that never maps is the one failure this check cannot explain from the shell side.
-BACKDROP_PHASE_LOG="$STATE_DIR/client-backdrop.log"
-GTK3_PHASE_LOG="$STATE_DIR/client-gtk3.log"
-RED_PHASE_LOG="$STATE_DIR/client-red.log"
-"$DEV" app python3 "$ROOT/tools/backdrop.py" >"$BACKDROP_PHASE_LOG" 2>&1 &
-BACKDROP_PHASE_PID=$!
-"$DEV" app python3 "$ROOT/tools/gtk3-probe.py" >"$GTK3_PHASE_LOG" 2>&1 &
-GTK3_PHASE_PID=$!
-"$DEV" app env WINDOW_NATIVIZER_BODY=#ff0000 WINDOW_NATIVIZER_SIZE=600x450 \
-    WINDOW_NATIVIZER_APP_ID=dev.windownativizer.e2e-red WINDOW_NATIVIZER_TITLE=E2E-Red \
-    gjs "$ROOT/tools/probe-window.js" >"$RED_PHASE_LOG" 2>&1 &
-RED_PHASE_PID=$!
-all_ready=0
-for _ in $(seq 1 60); do
-    all_ready="$(shell_eval '(() => { const ws = global.get_window_actors().map(a => a.meta_window); const ready = w => w && w.get_frame_rect().width > 0; return (ws.some(w => ready(w) && w.is_maximized?.() && w.get_wm_class()?.toLowerCase().includes("backdrop")) && ws.some(w => ready(w) && w.get_title() === "GTK3 CSD Probe") && ws.some(w => ready(w) && w.get_title() === "E2E-Red")) ? 1 : 0; })()' | grep -o '[01]' | head -1 || echo 0)"
-    [ "$all_ready" = "1" ] && break
-    sleep 0.2
-done
-if [[ "$all_ready" != "1" ]]; then
-    echo "!! Timeout waiting for c2 backdrop, GTK3 probe, and red probe to be ready"
-    for log in "$BACKDROP_PHASE_LOG" "$GTK3_PHASE_LOG" "$RED_PHASE_LOG"; do
-        echo "   - $(basename "$log"):"
-        tail -n 10 "$log" 2>/dev/null | sed 's/^/     /'
-    done
-    kill "$BACKDROP_PHASE_PID" "$GTK3_PHASE_PID" "$RED_PHASE_PID" 2>/dev/null || true
-    exit 1
-fi
-
-for test_x in 240 241 242 243; do
-    shell_eval "
-    (() => {
-        const actors = global.get_window_actors();
-        const target = actors.find(a => a.meta_window?.get_title() === 'GTK3 CSD Probe');
-        if (target) {
-            target.visible = true;
-            moveResizeFrame(target.meta_window, $test_x, 200, 600, 450);
-            target.meta_window.activate(global.get_current_time());
-        }
-    })()
-    " >/dev/null
-    shell_eval "
-    (() => {
-        const actors = global.get_window_actors();
-        const target = actors.find(a => a.meta_window?.get_title() === 'E2E-Red');
-        if (target) {
-            target.visible = true;
-            moveResizeFrame(target.meta_window, $((test_x + 660)), 200, 600, 450);
-            target.meta_window.activate(global.get_current_time());
-        }
-    })()
-    " >/dev/null
-    # The frame rect lands long before the pixels do: the decoration pass that redraws the ring at the
-    # new position runs on a later frame, and what the check below measures is that ring's pixel. There
-    # is no event for "the pass has drawn" inside this eval, so this one stays a delay - named for what
-    # it is waiting for, which is the honest form when the observable is a pixel.
-    sleep 0.2
-    PHASE_POS="$(shell_eval '
-    (() => {
-        const actors = global.get_window_actors();
-        const target = actors.find(a => a.meta_window?.get_title() === "GTK3 CSD Probe");
-        if (!target) return JSON.stringify({error: "no target window"});
-        const w = target.meta_window;
-        const f = w.get_frame_rect();
-        const s = global.display.get_monitor_scale(w.get_monitor());
-        return JSON.stringify({
-            x: f.x,
-            left: Math.round(f.x * s),
-            top: Math.round(f.y * s),
-            y: Math.round((f.y + 150) * s),
-            scale: s
-        });
-    })()
-    ')"
-    RED_POS="$(shell_eval '
-    (() => {
-        const actors = global.get_window_actors();
-        const target = actors.find(a => a.meta_window?.get_title() === "E2E-Red");
-        if (!target) return JSON.stringify({error: "no red window"});
-        const w = target.meta_window;
-        const f = w.get_frame_rect();
-        const s = global.display.get_monitor_scale(w.get_monitor());
-        return JSON.stringify({
-            x: f.x,
-            left: Math.round(f.x * s),
-            midy: Math.round((f.y + f.height / 2) * s),
-            scale: s
-        });
-    })()
-    ')"
-    # One frame serves both reads: the GTK3 subject (x 240..243) and the red subject
-    # (x 900..903) sit side by side, so a single screenshot holds both windows. Two
-    # back-to-back shots could even straddle a repaint and disagree with each other;
-    # one frame cannot.
-    rm -f "$STATE_DIR/phase.png"
-    gdbus call --address "$EDGE_PHASE_BUS" --dest org.gnome.Shell --object-path /org/gnome/Shell/Screenshot \
-        --method org.gnome.Shell.Screenshot.Screenshot false false "$STATE_DIR/phase.png" >/dev/null 2>&1
-    if ! PYTHONPATH="$ROOT/tools" python3 - "$PHASE_POS" "$test_x" "$RED_POS" "$STATE_DIR/phase.png" <<'PYEOF'
-import math, sys
-from shot_profile import parse_reply, load_rgb, run_samples
-
-try:
-    pos = parse_reply(sys.argv[1])
-except ValueError:
-    sys.exit("invalid position")
-if "error" in pos:
-    sys.exit(f"target error: {pos}")
-test_x = sys.argv[2]
-try:
-    red = parse_reply(sys.argv[3])
-except ValueError:
-    sys.exit("invalid red position")
-if "error" in red:
-    sys.exit(f"red target error: {red}")
-im = load_rgb(sys.argv[4])
-rim = load_rgb(sys.argv[4])  # same frame as im: both windows share the shot
-s = pos.get('scale', 1.0)
-cx, cy = pos['left'], pos['top']
-
-# 1. Straight edge transition check:
-px, py = pos['left'], pos['y']
-straight_row = run_samples(im, px - 5, py, px + 5, 0)
-straight_min = min(straight_row)
-
-# In pure white backdrop (>240), Adwaita shadow layers have a theoretical maximum saturation
-# of ~27% opacity (intensity >= 185, reference Libadwaita settles around ~200).
-# A pixel strictly darker than 185 represents an anomalous dark seam/stroke bleed artifact.
-if straight_min < 185:
-    sys.exit(f"dark straight edge seam detected: min intensity {straight_min} < 185 in edge profile {straight_row}")
-
-# 1b. Bright straight edge check on the red subject's left edge: the body is (255,0,0), the
-# backdrop green is 255 and the darkest shadow green is ~200. A clean cut is a single step from
-# shadow to body, so the last green sample before the body stays at the shadow's darkest level.
-# The 1.25x hairline is a neutral (245) pixel there: its green rebounds toward white before the
-# body, which is the signature the downward-only check above cannot see.
-rleft, rmidy = red['left'], red['midy']
-red_col = run_samples(rim, rleft - 8, rmidy, rleft + 8, 1)
-body_at = next((i for i, g in enumerate(red_col) if g < 64), None)
-if body_at is None:
-    sys.exit(f"red straight edge: body not reached in profile {red_col}")
-pre_body = red_col[body_at - 1]
-shadow_min = min(red_col[:body_at])
-if shadow_min < 185:
-    sys.exit(f"red straight edge dark seam: {shadow_min} < 185 in profile {red_col}")
-if pre_body - shadow_min > 25 or pre_body > 225:
-    sys.exit(f"bright straight edge hairline at 1.25x: pre-body green {pre_body} vs shadow {shadow_min} in profile {red_col}")
-
-# 2. Continuous Radial Ray Scan across entire corner arc from top shoulder to left shoulder:
-# Arc center is at (cx + 15*s, cy + 15*s), radius is 15*s:
-r_center_x = cx + 15.0 * s
-r_center_y = cy + 15.0 * s
-arc_r = 15.0 * s
-
-ray_mins = []
-for deg in range(0, 91, 5):
-    rad = math.radians(deg)
-    dx_dir = -math.sin(rad)
-    dy_dir = -math.cos(rad)
-
-    ray_profile = []
-    for step in range(-int(6 * s), int(7 * s)):
-        r = arc_r + step
-        sample_x = int(round(r_center_x + r * dx_dir))
-        sample_y = int(round(r_center_y + r * dy_dir))
-        if 0 <= sample_x < im.width and 0 <= sample_y < im.height:
-            ray_profile.append(im.getpixel((sample_x, sample_y))[0])
-
-    if not ray_profile:
-        continue
-
-    ray_min = min(ray_profile)
-    ray_mins.append((deg, ray_min, ray_profile))
-
-    # (a) Absolute dark dip assertion along the ray:
-    if ray_min < 185:
-        sys.exit(f"dark corner seam detected at deg={deg}: min intensity {ray_min} < 185 in ray {ray_profile}")
-
-    # (b) Radial color jump / V-notch detection:
-    # A smooth physical AA transition ramps gradually (|step delta| <= 25).
-    # An anomalous dark stroke dip and rebound (|delta| > 35) represents an edge notch artifact.
-    for i in range(len(ray_profile) - 1):
-        step_delta = abs(ray_profile[i + 1] - ray_profile[i])
-        if step_delta > 35:
-            sys.exit(f"radial color jump detected at deg={deg}: step delta {step_delta} > 35 between {ray_profile[i]} and {ray_profile[i + 1]} in ray {ray_profile}")
-
-# (c) Tangential continuity:
-# The minimum edge value must transition smoothly between consecutive rays (no abrupt step discontinuity > 25):
-for i in range(len(ray_mins) - 1):
-    deg_curr, min_curr, _ = ray_mins[i]
-    deg_next, min_next, _ = ray_mins[i + 1]
-    tangential_step = abs(min_next - min_curr)
-    if tangential_step > 25:
-        sys.exit(f"tangential corner discontinuity detected between deg={deg_curr} ({min_curr}) and deg={deg_next} ({min_next}): step {tangential_step} > 25")
-
-PYEOF
-    then
-        echo "!! Straight edge or corner dark dip artifact detected at phase x=$test_x!"
-        EDGE_PHASE_CHECK=0
-        break
-    fi
-done
-
-# Gracefully close temporary backdrop and probe instances via compositor delete:
-shell_eval '
-(() => {
-    global.get_window_actors().forEach(a => {
-        const t = a.meta_window?.get_title() || "";
-        const c = a.meta_window?.get_wm_class() || "";
-        if (t === "GTK3 CSD Probe" || t === "E2E-Red" || c.toLowerCase().includes("backdrop")) {
-            a.meta_window?.delete(global.get_current_time());
-        }
-    });
-})()
-' >/dev/null || true
-for _ in $(seq 1 40); do
-    remains="$(shell_eval 'global.get_window_actors().some(a => { const t = a.meta_window?.get_title() || ""; const c = a.meta_window?.get_wm_class() || ""; return t === "GTK3 CSD Probe" || t === "E2E-Red" || c.toLowerCase().includes("backdrop"); }) ? 1 : 0' | grep -o '[01]' | head -1 || echo 0)"
-    [ "$remains" = "0" ] && break
-    sleep 0.1
-done
-kill "$BACKDROP_PHASE_PID" 2>/dev/null || true
-[ -n "$GTK3_PHASE_PID" ] && kill "$GTK3_PHASE_PID" 2>/dev/null || true
-[ -n "$RED_PHASE_PID" ] && kill "$RED_PHASE_PID" 2>/dev/null || true
-wait "$BACKDROP_PHASE_PID" 2>/dev/null || true
-[ -n "$GTK3_PHASE_PID" ] && wait "$GTK3_PHASE_PID" 2>/dev/null || true
-[ -n "$RED_PHASE_PID" ] && wait "$RED_PHASE_PID" 2>/dev/null || true
+fi # end !SCALE_ONLY (§3-§7)
 
 
-if [[ "$EDGE_PHASE_CHECK" -ne 1 ]]; then
-    exit 1
-fi
-echo ">> Subpixel phase straight edge & corner verified: smooth monotonic transition across all 4 phases."
 
 if [[ "$SCALE_ONLY" == "1" ]]; then
-    "$DEV" app python3 "$ROOT/tools/e2e-client.py" --decorated --title "Window Nativizer E2E Declared" --hold 40000 >/dev/null 2>&1 &
+    # A GTK3 ring window we take over, as in (e) below: the corner check (f2) needs a window we
+    # decorate, and a bare one's corner is cut by our clip alone, which measures against the live
+    # libadwaita preview at a different contour than a client-rounded corner does. A decorated
+    # GTK4 window is abstained from now, so it would wait forever for its shadow.
+    "$DEV" app env WN_PROBE_TITLE="Window Nativizer E2E Declared" WN_PROBE_SIZE=400x300 WN_PROBE_HOLD_MS=40000 python3 "$ROOT/tools/gtk3-probe.py" >/dev/null 2>&1 &
     DECLARED_PID=$!
     found=0
     for _ in $(seq 1 60); do
@@ -1667,14 +1769,20 @@ for i in $(seq 1 30); do
     sleep 0.1
 done
 
-# (e) A client that draws its own CSD declares margins with it. The old reading took any wide
-# enough ring for a native-width handle and skipped the band; only GTK4 can prove that from the
-# outside, so this window keeps its band. Where the strips sit relative to the frame is a
-# pure-function fact the unit specs own; the e2e asserts the band is on every edge.
+# (e) A GTK3 client that draws its own CSD declares margins with it, and those margins are its
+# theme's shadow inflated - they say nothing about the grip its theme actually offers, because
+# GTK3 computes its extents from the shadow while its handle is only margin+border+padding. Only
+# a GTK4 client can prove a native-width handle from the outside (libgtk-4 mapped, ring at least
+# the 12px handle), and a plain GTK4 ring window is now abstained from entirely - pinned by the
+# main client's attachment check above - so the band-on-a-ring case is this GTK3 window's: it
+# keeps its band on every edge. Where the strips sit relative to the frame is a pure-function
+# fact the unit specs own; the e2e asserts the band is on every edge. The same window carries
+# (f): it is a ring takeover, so its clip's clearStroke is the exercised path.
 echo ">> [test-e2e] Verifying the band on a window that declares its own margins..."
 # The hold is a self-destruct timer: it has to outlast the lifecycle check, the animation
 # sampler and the corner check below, which together add a few seconds of live animation.
-"$DEV" app python3 "$ROOT/tools/e2e-client.py" --decorated --title "Window Nativizer E2E Declared" --hold 40000 >/dev/null 2>&1 &
+# The kill after (f2) is the normal close; the hold is only the backstop.
+"$DEV" app env WN_PROBE_APP_ID=dev.windownativizer.declared WN_PROBE_TITLE="Window Nativizer E2E Declared" WN_PROBE_HOLD_MS=40000 python3 "$ROOT/tools/gtk3-probe.py" >/dev/null 2>&1 &
 DECLARED_PID=$!
 for i in $(seq 1 60); do
     found="$(shell_eval 'global.get_window_actors().some(a => a.meta_window && a.meta_window.get_title() === "Window Nativizer E2E Declared") ? 1 : 0' | grep -o '[01]' | head -1 || echo 0)"
@@ -2023,6 +2131,10 @@ OVERVIEW_BOX="$(shell_eval '
             const [x, y] = preview.get_transformed_position();
             const [pw, ph] = preview.get_transformed_size();
             const r = w.get_frame_rect();
+            // A preview can report mapped while the frame of its window is still 0x0 (the reference
+            // client right after launch): recording that as settled hands the pixel check a
+            // preview scale of box-width over zero. Keep polling until the frame is real.
+            if (!(r.width > 0)) return null;
             out[key] = {box: {x, y, w: pw, h: ph}, frame: {width: r.width, height: r.height}};
         }
         return out.declared ? out : null;
@@ -2180,7 +2292,7 @@ echo ">> Forced animations for this leg: $FORCED_ANIMATIONS"
 # The hold is longer than the sampling loop needs, not shorter: on a slow machine the launch and the
 # shell_eval round trip can outlast a two-second window, and a window that closed before the first
 # sample is not the same finding as a shadow that did not fade.
-"$DEV" app python3 "$ROOT/tools/e2e-client.py" --decorated --app-id "org.test.windownativizer.fade" --title "ShadowFadeProbe" --hold 6000 &
+"$DEV" app python3 "$ROOT/tools/e2e-client.py" --app-id "org.test.windownativizer.fade" --title "ShadowFadeProbe" --hold 6000 &
 SHADOW_FADE_CLIENT_PID=$!
 MAPPED=0
 for i in $(seq 1 40); do
@@ -2608,7 +2720,7 @@ fi
 #    left in the scene graph, shows up here as a surviving WindowNativizer actor or a
 #    decoration that is not rebuilt.
 echo ">> [test-e2e] Stress: repeated disable/enable cycles with a window open..."
-"$DEV" app env WINDOW_NATIVIZER_DECORATED=1 gjs "$ROOT/tools/probe-window.js" >/dev/null 2>&1 &
+"$DEV" app gjs "$ROOT/tools/probe-window.js" >/dev/null 2>&1 &
 STRESS_PID=$!
 STRESS_UP=0
 for i in $(seq 1 30); do
@@ -3400,7 +3512,7 @@ echo ">> Lifecycle Summary:"
 if [[ "$SCALE_ONLY" != "1" ]]; then
 summary "GJS Surface: PASSED (every member we call is callable, and the platform seams resolved; signatures above)"
 summary "Shell Modules: PASSED (Main.overview.visible and Main.uiGroup are as assumed)"
-summary "Window Map: PASSED (WindowNativizerRoundedClipEffect, WindowNativizerShadowActor & WindowNativizerResizeBand attached)"
+summary "Window Map: PASSED (real GTK4 client declaring its own ring left alone - no clip, shadow or band attached, classifier landed)"
 summary "Shadow Blend: $BLEND_RESULT_SUMMARY"
 summary "Compositor Move: PASSED (Positions tracked synchronously)"
 summary "Dynamic Resize Stress: PASSED (No allocation stalls or crashes)"

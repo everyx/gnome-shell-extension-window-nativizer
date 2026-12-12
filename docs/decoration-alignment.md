@@ -509,7 +509,7 @@ window we decorate is decorated the way libadwaita decorates one.
 
 ```bash
 pnpm run test:decoration          # measure and print every profile
-pnpm run check:decoration         # exit 1 unless both decorated windows match the reference
+pnpm run check:decoration         # exit 1 unless both windows we decorate match the reference
 ```
 
 Source: `tools/check-decoration.py`.
@@ -520,7 +520,7 @@ screenshot is compared:
 | Subject | What it is | Why |
 |---|---|---|
 | `native` | an `Adw.ApplicationWindow`, decorated by libadwaita | the reference |
-| `declared` | a GTK4 client with its own decoration left on, so it **declares a shadow margin ring** | the extension clears that ring and takes the shadow over |
+| `declared` | a GTK3 client whose own CSD **declares a shadow margin ring** | the ring takeover path: the extension clears that ring and takes the shadow and corners over. A plain GTK4 client declaring a ring is left alone (`gtk4-csd`) - GTK's own decoration system draws it - so it cannot stand in for this subject: comparing it against libadwaita would compare GTK against itself |
 | `bare` | a GTK4 client with no decoration at all | the extension draws corners and a shadow where the client reserved nothing |
 
 Because the reference is in the same screenshot, nothing about the machine - colour management, scale,
@@ -545,7 +545,7 @@ without a stored profile. The standards are fixed from that measurement, and eac
 
 | Comparison | Standard | Why |
 |---|---|---|
-| unfocused, same frame | **0** | the two decorations are identical here, on both paths, so nothing has to be allowed |
+| unfocused, same frame | **0** | the two decorations are identical here, on both our paths (the bare window and the GTK3 ring takeover), so nothing has to be allowed |
 | focused, alternating frames | **1** | one extra 8-bit quantisation, and the architecture is why: libadwaita paints the shadow into the window's own buffer, while this extension bakes it into a texture and slices that - the same curve (the bake runs the GLSL generated from GTK4's own `gskgpuboxshadow.glsl`) through one more quantisation. It shows on the focused set, whose three layers accumulate to about 0.30 near the edge, and not on the backdrop set, whose largest layer is transparent. It is not an unsettled fade: that would lighten the whole curve rather than move one step up and two steps down |
 | environment witness | **0** | it is a control, not a claim: the same window in the same state read from two frames. Any difference at all means the frames do not describe the same machine, and every alternating comparison built on them is void |
 
@@ -566,12 +566,13 @@ Four things are asserted, and the split matters when one fails:
 Nothing is stored for later comparison: both witnesses compare live reads of the same session against `libadwaita`, avoiding stale baseline drift.
 
 **This check needs a session.** It runs from the pre-commit hook (`run-checks` skips it only on a
-machine without `gnome-shell`). No CI job runs it: the e2e job does create a nested session, so the
-missing piece is a job, not a session.
+machine without `gnome-shell`), and in CI both session legs run it against the nested session they
+already create (`tools/check-decoration.py --check` in `.github/workflows/ci.yml`).
 
 ### GTK3 CSD Pixel-Level Verification in E2E
 
-While `check-decoration.py` focuses on GTK4 shadow curves, GTK3 CSD edge transitions and
+While `check-decoration.py` compares our shadow curves against libadwaita's (a bare GTK4 window
+and a GTK3 ring takeover), GTK3 CSD edge transitions and
 corner anti-aliasing are asserted directly in the automated E2E test suite (`tools/test-e2e.sh`).
 A minimal GTK3 client with declared margins (`tools/gtk3-probe.py`) is rendered over a pure white
 backdrop across four subpixel phase positions (x = 240, 241, 242, 243). A continuous radial ray

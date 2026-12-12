@@ -14,8 +14,9 @@ Three windows are measured at once, because "we decorate it" is two different jo
 paths through the code:
 
     native     an Adw.ApplicationWindow, decorated by libadwaita   - the reference
-    declared   a GTK4 client whose own decoration is left on, so it declares a shadow margin ring,
-               and the extension clears that ring and takes the shadow over
+    declared   a GTK3 client whose own CSD declares a shadow margin ring, and the extension
+               clears that ring and takes the shadow over (a real GTK4 client declaring a ring
+               is left alone now - `gtk4-csd` - so the takeover path needs a non-GTK4 ring)
     bare       a GTK4 client with no decoration at all, so the extension draws corners and a shadow
                around a body that reserved nothing
 
@@ -39,8 +40,9 @@ is unfocused. The focused half of the claim needs a second run and is not what t
 
 Usage:
   python3 tools/check-decoration.py            # Measure and print all three profiles
-  python3 tools/check-decoration.py --check    # Exit 1 unless both decorated windows match the
-                                                   # reference within the tolerance below
+  python3 tools/check-decoration.py --check    # Exit 1 unless both windows we decorate (the GTK3
+                                                   # takeover subject and the bare one) match the reference
+                                                   # within the tolerance below
   python3 tools/check-decoration.py --keep     # Leave the windows up afterwards, to look at
 """
 
@@ -163,6 +165,22 @@ def launch(env, name, extra_env, size=(SUBJECT_WIDTH, SUBJECT_HEIGHT)):
                f"WINDOW_NATIVIZER_SIZE={size[0]}x{size[1]}"]
     command += extra_env + ["gjs", os.path.join(ROOT, "tools", "probe-window.js")]
     subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def launch_declared(env):
+    """The takeover subject: a GTK3 ring client, because a real GTK4 client declaring a ring is
+    abstained from (`gtk4-csd`) and would compare GTK's own shadow against libadwaita's."""
+    command = [os.path.join(ROOT, "tools", "dev.sh"), "app", "env",
+               "WN_PROBE_APP_ID=dev.windownativizer.declared",
+               f"WN_PROBE_SIZE={SUBJECT_WIDTH}x{SUBJECT_HEIGHT}",
+               f"WN_PROBE_BODY={SUBJECT_BODY}",
+               "python3", os.path.join(ROOT, "tools", "gtk3-probe.py")]
+    subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
+def kill_subjects():
+    for pattern in ("probe-window.js", "gtk3-probe[.]py"):
+        subprocess.call(["pkill", "-9", "-f", pattern], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 FOCUS_HOLDER = {"x": 20, "y": 20, "width": 120, "height": 80}
@@ -425,13 +443,13 @@ def focus_subject(env, name):
 
 
 def measure(env):
-    subprocess.call(["pkill", "-9", "-f", "probe-window.js"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    kill_subjects()
     time.sleep(0.5)
 
     launch(env, "backdrop", ["WINDOW_NATIVIZER_BACKDROP=1"])
     launch(env, "focus", [], size=(FOCUS_HOLDER["width"], FOCUS_HOLDER["height"]))
     launch(env, "native", ["WINDOW_NATIVIZER_MODE=native", f"WINDOW_NATIVIZER_BODY={SUBJECT_BODY}"])
-    launch(env, "declared", [f"WINDOW_NATIVIZER_DECORATED=1", f"WINDOW_NATIVIZER_BODY={SUBJECT_BODY}"])
+    launch_declared(env)
     launch(env, "bare", [f"WINDOW_NATIVIZER_BODY={SUBJECT_BODY}"])
     wait_for_launch(env)
 
@@ -489,7 +507,8 @@ COMPARISONS = (
 def main():
     parser = argparse.ArgumentParser(description="Window Nativizer decoration fidelity")
     parser.add_argument("--check", action="store_true",
-                        help="Exit 1 unless both decorated windows match the live libadwaita one, "
+                        help="Exit 1 unless both windows we decorate (the GTK3 takeover subject "
+                             "and the bare one) match the live libadwaita one, "
                              "straight edges and corners, focused and unfocused")
     parser.add_argument("--keep", action="store_true", help="Leave the windows up, to look at")
     args = parser.parse_args()
@@ -602,11 +621,11 @@ def main():
                 for failure in failures:
                     print(f"[FAIL] {failure}")
                 sys.exit(1)
-            print("\n[OK] Both decorated windows wear libadwaita's decoration - straight edges and "
-                  "corners alike, focused and unfocused.")
+            print("\n[OK] Both windows we decorate (GTK3 ring takeover and bare GTK4) wear "
+                  "libadwaita's decoration - straight edges and corners alike, focused and unfocused.")
     finally:
         if not args.keep:
-            subprocess.call(["pkill", "-9", "-f", "probe-window.js"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            kill_subjects()
 
 
 if __name__ == "__main__":
