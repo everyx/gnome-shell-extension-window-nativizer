@@ -56,14 +56,15 @@ const CODE = `
             sampleP = p - normal * max(0.0, d + inset);
         }
     }
-    cogl_color_out = cogl_color_in * texture2D(cogl_sampler0, sampleP / quadSize);
+    vec4 tex = texture2D(cogl_sampler0, sampleP / quadSize);
+    cogl_color_out = cogl_color_in * tex;
 
     vec2 beyond = step(vec2(0.0), abs(fromCenter) - frameHalf);
     float inSquare = 1.0 - max(beyond.x, beyond.y);
 
     if (uOutline.a > 0.0) {
         // A 1px outline at device resolution, centred half a device px inside the body:
-        float m = clamp((d + 0.5) * uScale + 1.0, 0.0, 1.0) * inSquare * uOutline.a * cogl_color_in.a;
+        float m = clamp((d + 0.5) * uScale + 1.0, 0.0, 1.0) * inSquare * uOutline.a * cogl_color_in.a * tex.a;
         cogl_color_out.rgb = uOutline.rgb * m + cogl_color_out.rgb * (1.0 - m);
         cogl_color_out.a = m + cogl_color_out.a * (1.0 - m);
     }
