@@ -70,7 +70,13 @@ rounding them?             the client's own ring is cleared exactly when the rin
    wl-clipboard's 1x1 transparent toplevel). These are facts about the window,
    and a user rule must never override them.
 2. **Inferred baseline**. The two axes do not rest on
-   the same kind of evidence, and each is answered only from its own:
+   the same kind of evidence, and each is answered only from its own. One reading stands
+   both axes down together and belongs to neither axis alone: a real GTK4 client (it maps
+   `libgtk-4.so`) that declares a ring is left alone on both (`gtk4-csd`), because the ring
+   means GTK's own decoration system is already drawing the window. A flat GTK4 window
+   declaring no ring keeps the baseline below. A GTK4 ring window whose narrowest inset
+   side is under 12 logical px still gets the resize band (and ring-clear when drawRing),
+   matching the libadwaita precedent.
    - **Shadows** are a *reading*, not an observation: the window declares a margin
      (`buffer_rect - frame_rect`), Mutter says whether it drew the frame instead (SSD),
      and Mutter paints the shadow of a bare XWayland window unless one of `has_shadow()`'s
@@ -99,7 +105,14 @@ rounding them?             the client's own ring is cleared exactly when the rin
      (`decoration-mechanics.md` § Which rectangle the clip lands on).
 3. **User rules** - `src/lib/rules.js`. One state per window kind names the axes
    (corners, shadow, resize) whose decision the user reversed. The only layer that may
-   overturn an inference.
+   overturn an inference. Stored rules are baseline-relative: a state names the axes to
+   reverse, not the outcome to force, so a baseline flip inverts a stored rule's effect
+   for that kind. A `corners` rule stored against one baseline draws our corners after a
+   flip to the other, and the ring takeover brings our shadow with them. Nothing migrates
+   a stored rule across such a flip: re-pick or rebuild the rule against the new baseline.
+   The re-pick dialog's Automatic subtitle cannot see the GTK4 reading (a stored rule's
+   fingerprint carries no GTK4 field), so for a GTK4-ring kind it can say corners are drawn
+   while the automatic decision abstains; the window itself is decided by the live reading.
 4. **State modifiers**. Applied last, on top of
    both of the above, because they are visual policies rather than inferences about
    who already paints what.
@@ -231,10 +244,14 @@ scale-aware decision are the crisp-text clip gate's, not this one's.
 ## Where the problems actually are
 
 Every entry in `decoration-boundaries.md` § Known boundaries, and every case that has needed a per-window rule, has one
-thing in common: the window does not follow the Adwaita conventions. GTK4 and libadwaita do, and
-GTK3 with a theme that copies them comes close - it declares a normal margin, draws its shadow
-where Adwaita draws one, and rounds its top corners the same way, so taking such a window over
-amounts to finishing its bottom two corners. Non-GTK toolkits are the other case: they declare
+thing in common: the window does not follow the Adwaita conventions. GTK4 and libadwaita do follow
+them. The one exception is the `gtk4-csd` reading in layer 2. A GTK4 client that declares a ring
+is left alone there. Its shadow and corners stay the theme's, which is the user's choice to keep or
+change. A flat GTK4 window declaring no ring is decorated as before. A rule can still overturn that
+reading, as it can any inference in layer 2. GTK3 with a theme that copies them comes close - it declares
+a normal margin, draws
+its shadow where Adwaita draws one, and rounds its top corners the same way, so taking such a
+window over amounts to finishing its bottom two corners. Non-GTK toolkits are the other case: they declare
 margins ranging from none to twenty-odd pixels, and they paint borders, grips and shadows
 *inside* their own surface, where no reading of the geometry can see them.
 

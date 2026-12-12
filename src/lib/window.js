@@ -120,7 +120,7 @@ export function readWindow(win, {classifier = null, cornerProbe = null} = {}) {
             return classifier.adwaitaLook(pid);
         return false;
     }, null);
-    const hasGtk4 = safeRead(() => {
+    const hasGtk4Client = safeRead(() => {
         if (classifier && typeof classifier.hasGtk4Client === 'function')
             return classifier.hasGtk4Client(pid);
         return false;
@@ -173,7 +173,7 @@ export function readWindow(win, {classifier = null, cornerProbe = null} = {}) {
         nativeLikeCorners,
         cornerProbeKey: probeKey,
         clipSafe,
-        hasGtk4Client: hasGtk4,
+        hasGtk4Client,
         windowType,
         hasParent,
         isAttachedDialog,

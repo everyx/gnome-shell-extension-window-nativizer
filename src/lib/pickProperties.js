@@ -20,6 +20,9 @@ export function extractWindowProperties(reading, wmClassOverride = null) {
         bufferAlpha: reading.bufferAlpha === null || reading.bufferAlpha === undefined
             ? 'unknown'
             : boolString(reading.bufferAlpha),
+        hasGtk4Client: reading.hasGtk4Client === null || reading.hasGtk4Client === undefined
+            ? 'unknown'
+            : boolString(reading.hasGtk4Client),
     };
 
     const f = reading.frameRect;

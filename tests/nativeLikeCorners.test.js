@@ -38,26 +38,27 @@ function withManualTimers() {
 
 describe('classifyProcess (pure function)', () => {
     // The two answers a process gives: the Adwaita look (any provider) and whether the
-    // client is GTK4 (libadwaita only), which is the one the resize band reads.
+    // client is a real GTK4 client (libgtk-4 mapped), which the resize band and the
+    // gtk4-csd abstention read.
     const look = mapsText => classifyProcess(mapsText).adwaitaLook;
-    const gtk4 = mapsText => classifyProcess(mapsText).gtk4;
+    const gtk4Client = mapsText => classifyProcess(mapsText).gtk4Client;
 
-    it('takes libadwaita as a provider, and as the GTK4 one', () => {
+    it('takes libadwaita as a provider, and libgtk-4 as the GTK4 client', () => {
         const mapsText = maps('/usr/lib/libgtk-4.so.1', '/usr/lib/libadwaita-1.so.0');
         expect(look(mapsText)).toBeTrue();
-        expect(gtk4(mapsText)).toBeTrue();
+        expect(gtk4Client(mapsText)).toBeTrue();
     });
 
     it('takes libhandy as a provider, but not as a GTK4 client', () => {
         const mapsText = maps('/usr/lib/libhandy-1.so.0');
         expect(look(mapsText)).toBeTrue();
-        expect(gtk4(mapsText)).toBeFalse();
+        expect(gtk4Client(mapsText)).toBeFalse();
     });
 
     it('does not take the Qt 6 built-in decoration plugin as a provider — it is top-only (ceCornerRadius=12)', () => {
         const plugin = '/usr/lib/qt6/plugins/wayland-decoration-client/libadwaita.so';
         expect(look(maps(plugin))).toBeFalse();
-        expect(gtk4(maps(plugin))).toBeFalse();
+        expect(gtk4Client(maps(plugin))).toBeFalse();
     });
 
     it('does not take QAdwaitaDecorations as a provider — it will be nativized (top-only radius)', () => {
@@ -71,11 +72,14 @@ describe('classifyProcess (pure function)', () => {
         expect(look(maps('/usr/lib/libadwaita-1.so.0', '/usr/lib/libhandy-1.so.0'))).toBeTrue();
     });
 
-    it('reports a plain GTK program as holding no provider, GTK4 included', () => {
+    it('reports a plain GTK4 program as a GTK4 client holding no provider', () => {
         expect(look(maps('/usr/lib/libgtk-4.so.1'))).toBeFalse();
+        expect(gtk4Client(maps('/usr/lib/libgtk-4.so.1'))).toBeTrue();
+    });
+
+    it('reports a GTK3-only program as neither a provider nor a GTK4 client', () => {
         expect(look(maps('/usr/lib/libgtk-3.so.0'))).toBeFalse();
-        // A GTK4 program without libadwaita has the same handle, but nothing readable says so.
-        expect(gtk4(maps('/usr/lib/libgtk-4.so.1'))).toBeFalse();
+        expect(gtk4Client(maps('/usr/lib/libgtk-3.so.0'))).toBeFalse();
     });
 
     it('reports Qt, Chromium and libc as holding no provider', () => {
@@ -86,7 +90,7 @@ describe('classifyProcess (pure function)', () => {
     it('treats missing input as holding no provider', () => {
         for (const input of [null, undefined, '']) {
             expect(look(input)).toBeFalse();
-            expect(gtk4(input)).toBeFalse();
+            expect(gtk4Client(input)).toBeFalse();
         }
     });
 });
@@ -113,8 +117,14 @@ describe('ProcessClassifier (instance-scoped lifecycle)', () => {
         });
 
         it('answers yes for a libadwaita process', () => {
-            classifier.probeAdwaitaLook(828282, {readMaps: reader(maps('/usr/lib/libadwaita-1.so.0'))});
+            classifier.probeAdwaitaLook(828282, {readMaps: reader(maps('/usr/lib/libgtk-4.so.1', '/usr/lib/libadwaita-1.so.0'))});
             expect(classifier.hasGtk4Client(828282)).toBeTrue();
+        });
+
+        it('answers yes for a plain GTK4 process with no libadwaita', () => {
+            classifier.probeAdwaitaLook(828283, {readMaps: reader(maps('/usr/lib/libgtk-4.so.1'))});
+            expect(classifier.hasGtk4Client(828283)).toBeTrue();
+            expect(classifier.adwaitaLook(828283)).toBeFalse();
         });
 
         it('answers no for a process that is not GTK4', () => {
@@ -134,7 +144,7 @@ describe('ProcessClassifier (instance-scoped lifecycle)', () => {
             classifier.probeAdwaitaLook(838383, {readMaps});
             expect(classifier.hasGtk4Client(838383)).toBeNull();
             expect(classifier.adwaitaLook(838383)).toBeNull();
-            finish(maps('/usr/lib/libadwaita-1.so.0'));
+            finish(maps('/usr/lib/libgtk-4.so.1', '/usr/lib/libadwaita-1.so.0'));
             expect(classifier.hasGtk4Client(838383)).toBeTrue();
         });
     });
@@ -193,7 +203,7 @@ describe('ProcessClassifier (instance-scoped lifecycle)', () => {
                 if (reads === 1)
                     done(null, new Error('EACCES'));
                 else
-                    done(maps('/usr/lib/libadwaita-1.so.0'));
+                    done(maps('/usr/lib/libgtk-4.so.1', '/usr/lib/libadwaita-1.so.0'));
             };
             const known = [];
             local.setOnProcessKnown(pid => known.push(pid));
@@ -292,6 +302,7 @@ describe('ProcessClassifier (instance-scoped lifecycle)', () => {
             expect(classifier.adwaitaLook(313131)).toBeNull();
             finish(maps('/usr/lib/libgtk-4.so.1'));
             expect(classifier.adwaitaLook(313131)).toBeFalse();
+            expect(classifier.hasGtk4Client(313131)).toBeTrue();
         });
 
         it('reports the pid whose answer landed', () => {
@@ -412,7 +423,7 @@ describe('ProcessClassifier (instance-scoped lifecycle)', () => {
             const c2 = new ProcessClassifier();
 
             const pid = 556677;
-            c1.probeAdwaitaLook(pid, {readMaps: (p, done) => done(maps('/usr/lib/libadwaita-1.so.0'))});
+            c1.probeAdwaitaLook(pid, {readMaps: (p, done) => done(maps('/usr/lib/libgtk-4.so.1', '/usr/lib/libadwaita-1.so.0'))});
 
             // c1 has cached libadwaita
             expect(c1.hasGtk4Client(pid)).toBeTrue();

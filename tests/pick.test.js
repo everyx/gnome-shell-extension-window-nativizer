@@ -45,6 +45,7 @@ describe('extractWindowProperties', () => {
             isFullscreen: 'false',
             hasTileMatch: 'false',
             bufferAlpha: 'unknown',
+            hasGtk4Client: 'false',
         });
     });
 
@@ -70,6 +71,7 @@ describe('extractWindowProperties', () => {
             isFullscreen: 'false',
             hasTileMatch: 'false',
             bufferAlpha: 'unknown',
+            hasGtk4Client: 'false',
         });
     });
 
@@ -137,6 +139,18 @@ describe('extractWindowProperties', () => {
         expect(extractWindowProperties(readWindow(noWmClassWin), 'wechat').wmClass).toBe('wechat');
     });
 
+    it('carries the GTK4-client answer as a tri-state string', () => {
+        // The reply is a{ss}, so the classification is threaded as 'true' / 'false' /
+        // 'unknown': a pending read must not collapse into 'false' on the wire. No
+        // classifier in readWindow also lands on 'false' (nothing maps libgtk-4.so
+        // that we could have read), which the exact-object cases above pin.
+        const reading = hasGtk4Client => ({wmClass: 'app', hasGtk4Client});
+        expect(extractWindowProperties(reading(true), 'app').hasGtk4Client).toBe('true');
+        expect(extractWindowProperties(reading(false), 'app').hasGtk4Client).toBe('false');
+        expect(extractWindowProperties(reading(null), 'app').hasGtk4Client).toBe('unknown');
+        expect(extractWindowProperties({wmClass: 'app'}, 'app').hasGtk4Client).toBe('unknown');
+    });
+
     it('handles null and undefined safely', () => {
         expect(extractWindowProperties(null)).toEqual({});
         expect(extractWindowProperties(undefined)).toEqual({});
@@ -166,6 +180,7 @@ describe('extractWindowProperties', () => {
             isFullscreen: 'false',
             hasTileMatch: 'false',
             bufferAlpha: 'unknown',
+            hasGtk4Client: 'false',
         });
     });
 

@@ -367,7 +367,7 @@ describe('window inspection (readWindow)', () => {
             expect(pending.nativeLikeCorners).toBeNull();
             expect(pending.hasGtk4Client).toBeNull();
 
-            finish('7f00000-7f01000 r-xp 00000000 00:00 0 /usr/lib/libadwaita-1.so.0\n');
+            finish('7f00000-7f01000 r-xp 00000000 00:00 0 /usr/lib/libgtk-4.so.1\n7f01000-7f02000 r-xp 00000000 00:00 0 /usr/lib/libadwaita-1.so.0\n');
             const landed = readWindow(mockWin, {classifier});
             expect(landed.nativeLikeCorners).toBeTrue();
             expect(landed.hasGtk4Client).toBeTrue();
