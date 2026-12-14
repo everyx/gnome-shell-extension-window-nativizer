@@ -669,8 +669,8 @@ if [[ "$SCALE_ONLY" == "1" ]]; then
     # Scale-only leg: open one GTK3 ring window (one we take over) and vertically maximize it
     # for the tiled ring & MosaicWM scaled-ring pixel checks. A ring window because the scaled
     # cutout reading is the ring case's - on a bare window it leaves the sampled column as bare
-    # desktop - and a decorated GTK4 window is abstained from now, so it would never grow the
-    # shadow this waits for.
+    # desktop. The GTK3 subject's opaque body fills its frame, so the edge probe lands opaque
+    # and the shadow this waits for grows.
     "$DEV" app env WN_PROBE_SIZE=900x600 python3 "$ROOT/tools/gtk3-probe.py" >/dev/null 2>&1 &
     SCALE_RING_PID=$!
     ready=0
@@ -709,9 +709,10 @@ rm -f "$STATE_DIR/e2e-client.log"
 # wrong guess is either the old race or a stalled run.
 TIMELINE_GO="$STATE_DIR/timeline-go"
 rm -f "$TIMELINE_GO"
-# --decorated stays on purpose: a real GTK4 client declaring its own ring is the window the
-# policy now abstains from, and the attachment check below is its witness. The timeline this
-# client runs is compositor-driven movement, which needs no decoration of ours.
+# --decorated stays on purpose: a real GTK4 client declaring its own ring, whose body GTK paints
+# flush to the frame edge, is the WeChat-class window the edge-alpha policy takes over again once
+# the probe lands, and the attachment check below is its witness. The timeline this client runs
+# is compositor-driven movement, which needs no decoration of ours.
 "$DEV" app python3 "$ROOT/tools/e2e-client.py" --decorated --go-file "$TIMELINE_GO" \
     > "$STATE_DIR/e2e-client.log" 2>&1 &
 CLIENT_PID=$!
@@ -755,7 +756,7 @@ echo ">> Window geometry is $GEOM."
 # told apart by waiting rather than by failing on the first look.
 echo ">> [test-e2e] Verifying shadow and clip effect attachment..."
 CHECK_RESULT=""
-for attempt in $(seq 1 20); do
+for attempt in $(seq 1 60); do
 CHECK_RESULT="$(shell_eval '
 (() => {
     const actors = global.get_window_actors();
@@ -787,9 +788,9 @@ CHECK_RESULT="$(shell_eval '
         stateViewClip: stateView?.hasClip ?? false,
         stateViewShadow: stateView?.hasShadow ?? false,
         stateViewBand: stateView?.hasResizeBand ?? false,
-        // The abstention below is a fact about the decision, so it is only read once the
+        // The takeover below is a fact about the decision, so it is only read once the
         // classifier has landed: before that, "nothing attached" is also what a window whose
-        // decoration is still pending looks like, and the check would pass on either.
+        // decoration is still pending looks like, and the check must not pass on either.
         probeLanded: classifier ? classifier.hasGtk4Client(pid) !== null : false,
         actorCount: actors.length,
         facts: {
@@ -803,24 +804,25 @@ CHECK_RESULT="$(shell_eval '
             frame: f ? [f.x, f.y, f.width, f.height] : null,
             pid,
             adwaitaLook: classifier ? String(classifier.adwaitaLook(pid)) : "no-classifier",
-            gtk4Client: classifier ? String(classifier.hasGtk4Client(pid)) : "no-classifier"
+            gtk4Client: classifier ? String(classifier.hasGtk4Client(pid)) : "no-classifier",
+            edgeAlpha: ext?._manager?.cornerProbe?.edgeAlpha ? String(ext._manager.cornerProbe.edgeAlpha(win, f)) : "no-probe"
         }
     });
 })()
 ')"
 
 echo ">> Attachment check: $CHECK_RESULT"
-if check_fields "$CHECK_RESULT" '{"hasClip": false, "hasShadow": false, "hasBand": false, "hasStateView": true, "stateViewClip": false, "stateViewShadow": false, "stateViewBand": false, "probeLanded": true}'; then
+if check_fields "$CHECK_RESULT" '{"hasClip": true, "hasShadow": true, "hasBand": false, "hasStateView": true, "stateViewClip": true, "stateViewShadow": true, "stateViewBand": false, "probeLanded": true}'; then
     break
 fi
 sleep 0.1
 done
 
-if ! check_fields "$CHECK_RESULT" '{"hasClip": false, "hasShadow": false, "hasBand": false, "hasStateView": true, "stateViewClip": false, "stateViewShadow": false, "stateViewBand": false, "probeLanded": true}'; then
-    echo "!! A real GTK4 client declaring its own ring was decorated anyway (clip, shadow or band attached), or stateView mismatch!"
+if ! check_fields "$CHECK_RESULT" '{"hasClip": true, "hasShadow": true, "hasBand": false, "hasStateView": true, "stateViewClip": true, "stateViewShadow": true, "stateViewBand": false, "probeLanded": true}'; then
+    echo "!! A real GTK4 client declaring its own ring was not taken over (clip or shadow missing), or stateView mismatch!"
     exit 1
 fi
-echo ">> Abstention verified on the decorated GTK4 client: no clip, shadow or band attached, classifier landed."
+echo ">> Takeover verified on the decorated GTK4 client: clip and shadow attached, no band (GTK's own handle stands it down), classifier landed."
 
 # The blend exists for one direction only: libadwaita declares `transition: box-shadow` inside the
 # backdrop state alone, so losing focus fades while gaining it snaps - and mutter's own X11 shadow
@@ -1711,8 +1713,9 @@ fi # end !SCALE_ONLY (§3-§7)
 if [[ "$SCALE_ONLY" == "1" ]]; then
     # A GTK3 ring window we take over, as in (e) below: the corner check (f2) needs a window we
     # decorate, and a bare one's corner is cut by our clip alone, which measures against the live
-    # libadwaita preview at a different contour than a client-rounded corner does. A decorated
-    # GTK4 window is abstained from now, so it would wait forever for its shadow.
+    # libadwaita preview at a different contour than a client-rounded corner does. This wait
+    # also requires a band, and a decorated GTK4 ring window's band stands down at the native
+    # handle, so it would wait forever for that.
     "$DEV" app env WN_PROBE_TITLE="Window Nativizer E2E Declared" WN_PROBE_SIZE=400x300 WN_PROBE_HOLD_MS=40000 python3 "$ROOT/tools/gtk3-probe.py" >/dev/null 2>&1 &
     DECLARED_PID=$!
     found=0
@@ -1773,8 +1776,9 @@ done
 # theme's shadow inflated - they say nothing about the grip its theme actually offers, because
 # GTK3 computes its extents from the shadow while its handle is only margin+border+padding. Only
 # a GTK4 client can prove a native-width handle from the outside (libgtk-4 mapped, ring at least
-# the 12px handle), and a plain GTK4 ring window is now abstained from entirely - pinned by the
-# main client's attachment check above - so the band-on-a-ring case is this GTK3 window's: it
+# the 12px handle), and there the band stands down at that handle - pinned by the main client's
+# attachment check above, where the band is off while clip and shadow are taken over - so the
+# band-on-a-ring case is this GTK3 window's: it
 # keeps its band on every edge. Where the strips sit relative to the frame is a pure-function
 # fact the unit specs own; the e2e asserts the band is on every edge. The same window carries
 # (f): it is a ring takeover, so its clip's clearStroke is the exercised path.
