@@ -449,6 +449,22 @@ for test_x in 240 241 242 243; do
         [ "$landed" = "$((test_x + 660)),200" ] && break
         sleep 0.05
     done
+    # The rect landing above is not the decoration landing: both subjects pend on the edge
+    # probe (transition wait, retries and read time on a slow runner), and an undecorated
+    # red body antialiases straight into the white backdrop as exactly the dark dip this
+    # check exists to catch. Wait for both shadows to exist and settle, or say so and stop.
+    decorated=0
+    for _ in $(seq 1 120); do
+        decorated="$(shell_eval '(() => { const settled = t => { const a = global.get_window_actors().find(x => x.meta_window?.get_title() === t); const sh = a ? shadowFor(a) : null; return Boolean(sh && sh.isSettled); }; return (settled("GTK3 CSD Probe") && settled("E2E-Red")) ? 1 : 0; })()' | grep -o '[01]' | head -1 || echo 0)"
+        [ "$decorated" = "1" ] && break
+        sleep 0.1
+    done
+    if [[ "$decorated" != "1" ]]; then
+        echo "!! Timeout waiting for c2 subjects to be decorated and settled at phase x=$test_x"
+        shell_eval '(() => { const ext = typeof Main !== "undefined" ? Main.extensionManager.lookup("'"$UUID"'")?.stateObj : null; const probe = ext?._manager?.cornerProbe ?? null; const state = t => { const a = global.get_window_actors().find(x => x.meta_window?.get_title() === t); if (!a) return t + ":no-actor"; const f = a.meta_window.get_frame_rect(); return t + ":shadow=" + Boolean(shadowFor(a)) + ",edgeAlpha=" + (probe ? String(probe.edgeAlpha(a.meta_window, f)) : "no-probe"); }; return JSON.stringify([state("GTK3 CSD Probe"), state("E2E-Red")]); })()'
+        kill "$BACKDROP_PHASE_PID" "$GTK3_PHASE_PID" "$RED_PHASE_PID" 2>/dev/null || true
+        exit 1
+    fi
     PHASE_POS="$(shell_eval '
     (() => {
         const actors = global.get_window_actors();
@@ -674,7 +690,7 @@ if [[ "$SCALE_ONLY" == "1" ]]; then
     "$DEV" app env WN_PROBE_SIZE=900x600 python3 "$ROOT/tools/gtk3-probe.py" >/dev/null 2>&1 &
     SCALE_RING_PID=$!
     ready=0
-    for _ in $(seq 1 40); do
+    for _ in $(seq 1 120); do
         ready="$(shell_eval '(() => { const a = global.get_window_actors()[0]; const r = a?.meta_window?.get_frame_rect(); return r && r.width > 0 && shadowFor(a) ? 1 : 0; })()' | grep -o '[01]' | head -1 || echo 0)"
         [ "$ready" = "1" ] && break
         sleep 0.1
