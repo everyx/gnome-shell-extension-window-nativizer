@@ -71,12 +71,21 @@ rounding them?             the client's own ring is cleared exactly when the rin
    and a user rule must never override them.
 2. **Inferred baseline**. The two axes do not rest on
    the same kind of evidence, and each is answered only from its own. One reading stands
-   both axes down together and belongs to neither axis alone: a real GTK4 client (it maps
-   `libgtk-4.so`) that declares a ring is left alone on both (`gtk4-csd`), because the ring
-   means GTK's own decoration system is already drawing the window. A flat GTK4 window
-   declaring no ring keeps the baseline below. A GTK4 ring window whose narrowest inset
+   both axes down together and belongs to neither axis alone: the measured frame edge.
+   Our geometry is anchored to the frame rect, so it is safe only where the client's
+   painted body fills the frame, with texels just inside the edge matching the interior
+   alpha. A measured transparent edge (`transparent-edge(<ring>)`, a mid-edge sample more
+   than 32 levels below the interior) means the body is inset from the frame or genuinely
+   transparent, and frame-anchored decoration would detach from it, so both axes abstain.
+   Toolkit identity is not evidence either way, and neither is the ring width: a
+   Chromium-based client mapping `libgtk-4.so` with a 4px ring paints an opaque body flush
+   to the frame and is taken over, while a self-drawn canvas with a transparent root is
+   left alone at any ring width. Where a probe is required (every alpha-buffer window
+   not behind an SSD frame and not native-like; an opaque buffer's texels cannot be
+   transparent, so it needs none) an unmeasured edge pends like `clipSafe` does, never
+   reading as opaque. A GTK4 ring window whose narrowest inset
    side is under 12 logical px still gets the resize band (and ring-clear when drawRing),
-   matching the libadwaita precedent.
+   matching the libadwaita precedent: the GTK4 answer keeps that one job.
    - **Shadows** are a *reading*, not an observation: the window declares a margin
      (`buffer_rect - frame_rect`), Mutter says whether it drew the frame instead (SSD),
      and Mutter paints the shadow of a bare XWayland window unless one of `has_shadow()`'s
@@ -110,9 +119,12 @@ rounding them?             the client's own ring is cleared exactly when the rin
    for that kind. A `corners` rule stored against one baseline draws our corners after a
    flip to the other, and the ring takeover brings our shadow with them. Nothing migrates
    a stored rule across such a flip: re-pick or rebuild the rule against the new baseline.
-   The re-pick dialog's Automatic subtitle cannot see the GTK4 reading (a stored rule's
-   fingerprint carries no GTK4 field), so for a GTK4-ring kind it can say corners are drawn
-   while the automatic decision abstains; the window itself is decided by the live reading.
+   The re-pick dialog's Automatic subtitle reads the live measured edge when the pick
+   carries it, but a stored rule's fingerprint carries no edge field (the published pick
+   properties do, as a tri-state string), so for a kind whose stored key has no edge it
+   rests on the remaining approximation and can say corners are drawn while the automatic
+   decision abstains on a transparent edge; the window itself is decided by the live
+   reading.
 4. **State modifiers**. Applied last, on top of
    both of the above, because they are visual policies rather than inferences about
    who already paints what.
@@ -156,9 +168,10 @@ splash, a collapsed panel - and grows it afterwards is judged on that tiny frame
 decoration it should have had. The exit is a rule on that window kind, which is why the floor is
 reversible.
 
-A third reading stands both axes down until pixels answer it: `pending-probe`. Two shapes enter it -
-a window that cannot be resized, and a dialog or utility window whose type and buffer leave the same
-question open (below). Both are windows that may draw their own frame *inside the buffer* - a rounded
+A third reading stands both axes down until pixels answer it: `pending-probe`. Shapes enter it -
+a window that cannot be resized, a dialog or utility window whose type and buffer leave the same
+question open (below), and any window whose frame edge has not been measured yet, which the same
+probe answers in the same pass. Both are windows that may draw their own frame *inside the buffer* - a rounded
 corner painted in pixels, not declared as an extent. Two failures follow if we decorate one: our clip
 cuts a second arc over the client's own, which shows as two arcs, and our square shadow's corners
 peek out around a rounded client. So both axes answer off, and `CornerProbe` lifts that answer as
@@ -189,20 +202,21 @@ the other seven, `330x194` through `770x610`, paint their own rounded corners an
 not get a second pair. Every metadata attribute is identical across all nine except size (`size=WxH`).
 While direct `Cogl.Texture.get_data()` and `Cogl.Framebuffer.read_pixels()` do not fill caller
 buffers in GJS, `Meta.WindowActor.paint_to_content(null)` combined with
-`Shell.Screenshot.composite_to_stream` reads 1x1 RGBA samples 1px inside the four corners and at the
-centre after the map transition settles. The question the sample answers is whether **our** cut is
+`Shell.Screenshot.composite_to_stream` reads 1x1 RGBA samples 1px inside the four corners, the
+four edge midpoints and the centre after the map transition settles (inside the frame rect,
+so a ring-declaring window is sampled at its body, not at its buffer edge). The question the sample answers is whether **our** cut is
 safe, not what the client intended: at radius 15 the point 1px in from a corner already lies inside
 the arc we remove. Opaque corners (`alpha` matches interior) mean the clip cuts solid content and the
 window decorates; a corner that drops below `interior - 32` means something was painted there and we
 stand down. The entry is keyed by the kind the correction model uses, so a verdict and a rule always
 name the same window - the size joins that key only where it is stable, on a fixed-size window.
 
-Only the safe answer is remembered, in `$XDG_CACHE_HOME` (`corner-probe.json`) as a list of kinds,
-so a familiar window applies on frame 1 without a visible undecorated flash. The other answer needs
-no entry: an unprobed window of the kind already stands down, so a client whose corners carry content
-is measured again on its next window and cannot be remembered as a kind-wide verdict - which also
-means a client that stops painting them needs no revalidation to be decorated. Rules still reverse
-either answer.
+Only the safe clip answer is remembered, in `$XDG_CACHE_HOME` (`corner-probe.json`) as a list of kinds,
+so a familiar window applies on frame 1 without a visible undecorated flash. The edge classification
+is remembered separately beside it: an opaque or self-rounded edge kind is stored, so a self-rounded
+kind reads back as not clip-safe for its next window, while a transparent edge is never remembered.
+Entries written before the stored format carried its prefixes are dropped on load and measured again.
+Rules still reverse either answer.
 
 The sample is never taken on a window our own clip is on: `paint_to_content()` paints the actor with
 its effects, so those corners are the ones we cut, and reading them back would report our work as the
@@ -245,10 +259,11 @@ scale-aware decision are the crisp-text clip gate's, not this one's.
 
 Every entry in `decoration-boundaries.md` § Known boundaries, and every case that has needed a per-window rule, has one
 thing in common: the window does not follow the Adwaita conventions. GTK4 and libadwaita do follow
-them. The one exception is the `gtk4-csd` reading in layer 2. A GTK4 client that declares a ring
-is left alone there. Its shadow and corners stay the theme's, which is the user's choice to keep or
-change. A flat GTK4 window declaring no ring is decorated as before. A rule can still overturn that
-reading, as it can any inference in layer 2. GTK3 with a theme that copies them comes close - it declares
+them. The measured edge in layer 2 is the one reading measured from the client's own
+paint: a body flush to the frame is taken over whatever toolkit drew it, and a body inset
+from the frame (or a genuinely transparent one, Mica over a transparent root) is left
+alone, because there is nothing at the frame edge for our geometry to sit on. A rule can
+still overturn that reading, as it can any inference in layer 2. GTK3 with a theme that copies them comes close - it declares
 a normal margin, draws
 its shadow where Adwaita draws one, and rounds its top corners the same way, so taking such a
 window over amounts to finishing its bottom two corners. Non-GTK toolkits are the other case: they declare
@@ -257,5 +272,6 @@ margins ranging from none to twenty-odd pixels, and they paint borders, grips an
 
 That is why a rule, rather than a better predicate, is the answer for those windows: what they
 draw inside their surface is invisible to us. The corner probe samples the four corner pixels the
-clip would cut, which settles whether a corner is solid; it does not find a stroke drawn inside the
+clip would cut, which settles whether a corner is solid, and the four edge midpoints, which
+settle whether the body fills the frame at all; it does not find a stroke drawn inside the
 surface, so it does not become a predicate for these windows.

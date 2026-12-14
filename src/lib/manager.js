@@ -29,7 +29,8 @@ import {
     getTabList,
 } from '../platform/display.js';
 import {invalidateMonitorCache} from '../platform/monitor.js';
-import {getWindowActor} from '../platform/window.js';
+import {getWindowActor, getWindowBufferRect, getWindowFrameRect} from '../platform/window.js';
+import {insetsFromRects} from './frame.js';
 
 export class Manager {
     constructor(ext) {
@@ -63,6 +64,17 @@ export class Manager {
         this._classifier = new ProcessClassifier();
         this._cornerProbe = new CornerProbe({
             isDecorated: win => Boolean(this._tracking?.get(win)?.decoration?.hasClip),
+            getGeometry: win => {
+                try {
+                    const frame = getWindowFrameRect(win, {throwOnError: true});
+                    const buffer = getWindowBufferRect(win, {throwOnError: true});
+                    if (!frame || !buffer)
+                        return null;
+                    return {width: frame.width, height: frame.height, insets: insetsFromRects(buffer, frame)};
+                } catch {
+                    return null;
+                }
+            },
             onCornerKnown: win => this._reconcileWindow(win),
         });
         this._tracking = new WindowTracking({
@@ -235,7 +247,7 @@ export class Manager {
         if (outcome === 'defer')
             return;
         if (outcome === 'apply' && needsCornerAlphaProbe(reading))
-            this._cornerProbe?.probe(win, actor, reading.frameRect, reading.cornerProbeKey);
+            this._cornerProbe?.probe(win, actor, reading.frameRect, reading.cornerProbeKey, {insets: reading.insets});
         if (outcome === 'apply')
             record.decoration.latchInitialFrameSize(reading);
         const inputs = this._inputsFrom(reading, record.decoration);

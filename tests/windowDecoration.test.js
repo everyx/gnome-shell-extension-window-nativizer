@@ -2841,7 +2841,7 @@ describe('WindowDecoration.initialFrameSize (the visual-floor latch)', () => {
         const actions = evaluateWindowActions({
             bufferWidth: 800, bufferHeight: 600, frameWidth: 800, frameHeight: 600,
             initialFrameWidth: latched.width, initialFrameHeight: latched.height,
-            wmClass: 'test-app',
+            wmClass: 'test-app', edgeAlpha: 'opaque',
         });
         expect(actions.drawClip).toBeTrue();
         expect(actions.drawShadow).toBeTrue();

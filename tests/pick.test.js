@@ -46,6 +46,7 @@ describe('extractWindowProperties', () => {
             hasTileMatch: 'false',
             bufferAlpha: 'unknown',
             hasGtk4Client: 'false',
+            edgeAlpha: 'unknown',
         });
     });
 
@@ -72,6 +73,7 @@ describe('extractWindowProperties', () => {
             hasTileMatch: 'false',
             bufferAlpha: 'unknown',
             hasGtk4Client: 'false',
+            edgeAlpha: 'unknown',
         });
     });
 
@@ -151,6 +153,16 @@ describe('extractWindowProperties', () => {
         expect(extractWindowProperties({wmClass: 'app'}, 'app').hasGtk4Client).toBe('unknown');
     });
 
+    it('carries the measured edge as a tri-state string', () => {
+        const reading = edgeAlpha => ({wmClass: 'app', edgeAlpha});
+        expect(extractWindowProperties(reading('opaque'), 'app').edgeAlpha).toBe('opaque');
+        expect(extractWindowProperties(reading('transparent'), 'app').edgeAlpha).toBe('transparent');
+        expect(extractWindowProperties(reading('self-rounded'), 'app').edgeAlpha).toBe('self-rounded');
+        expect(extractWindowProperties(reading('unknown'), 'app').edgeAlpha).toBe('unknown');
+        expect(extractWindowProperties(reading(null), 'app').edgeAlpha).toBe('unknown');
+        expect(extractWindowProperties({wmClass: 'app'}, 'app').edgeAlpha).toBe('unknown');
+    });
+
     it('handles null and undefined safely', () => {
         expect(extractWindowProperties(null)).toEqual({});
         expect(extractWindowProperties(undefined)).toEqual({});
@@ -181,6 +193,7 @@ describe('extractWindowProperties', () => {
             hasTileMatch: 'false',
             bufferAlpha: 'unknown',
             hasGtk4Client: 'false',
+            edgeAlpha: 'unknown',
         });
     });
 

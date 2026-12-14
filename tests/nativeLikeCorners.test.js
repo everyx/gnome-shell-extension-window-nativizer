@@ -38,8 +38,8 @@ function withManualTimers() {
 
 describe('classifyProcess (pure function)', () => {
     // The two answers a process gives: the Adwaita look (any provider) and whether the
-    // client is a real GTK4 client (libgtk-4 mapped), which the resize band and the
-    // gtk4-csd abstention read.
+    // client is a real GTK4 client (libgtk-4 mapped), which the resize band's
+    // native-handle gate reads.
     const look = mapsText => classifyProcess(mapsText).adwaitaLook;
     const gtk4Client = mapsText => classifyProcess(mapsText).gtk4Client;
 

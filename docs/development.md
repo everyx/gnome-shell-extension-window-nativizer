@@ -501,7 +501,7 @@ live objects say `unavailable` explicitly rather than being omitted.
 
 `wmClass`, `windowTitle`, `width`, `height`, `clientType`, `hasRing`, `hasSsd`, `isMaximized`,
 `isFullscreen`, `hasTileMatch`, `allowsResize`, `isAttachedDialog`, `hasParent`, `windowType`,
-`bufferAlpha`, `suggestedState`, `suggestedStateWouldChange`, and the environment a report would
+`bufferAlpha`, `edgeAlpha`, `hasGtk4Client`, `suggestedState`, `suggestedStateWouldChange`, and the environment a report would
 otherwise have to ask for: `extensionVersion`, `monitorScale`, `theme`, `highContrast`, `ruleState`.
 
 **Diagnostics-only - present only when `debug` is `true`**:
@@ -536,8 +536,8 @@ for all of it.
 
 | What you see | Decision | Evidence in the pick reply | Reasoning |
 |---|---|---|---|
-| square corners on a window that should be round | `inferDecorationBaseline` in `lib/detector.js` | `hasRing`, `hasSsd`, `bufferAlpha`, `windowType`, `allowsResize` | `decoration-model.md`, the four layers |
-| a window left alone that should have been decorated | `requiresCornerVerification`, then `isClipSafe` in `lib/cornerReading.js` | `cornerAlpha` (diagnostics), `nativeLikeCorners` | `decoration-mechanics.md`, when a window's corners already look like ours |
+| square corners on a window that should be round | `inferDecorationBaseline` in `lib/detector.js` | `hasRing`, `hasSsd`, `bufferAlpha`, `edgeAlpha`, `windowType`, `allowsResize` | `decoration-model.md`, the four layers |
+| a window left alone that should have been decorated | `requiresCornerVerification`, then `isClipSafe` in `lib/cornerReading.js` | `cornerAlpha` (diagnostics), `edgeAlpha`, `nativeLikeCorners` | `decoration-mechanics.md`, when a window's corners already look like ours |
 | no shadow under a window | `declaresOwnShadow` and `bareX11ShadowOwner` in `lib/detector.js` | `hasRing`, `hasSsd`, `bufferAlpha` | `decoration-boundaries.md`, why that question is X11-only |
 | two shadows | a rule naming the shadow axis on a bare X11 window, or a client shadow nobody declared | `hasRing`, `ruleState` | `decoration-boundaries.md`, the shadow Mutter draws |
 | the edge does not drag, or drags in the wrong direction | `decideResizeBand` in `lib/detector.js`, then `pressIntent` in `lib/resizeBand.js` | `allowsResize`, `clipFrame`, `containerBox` | `resize-band.md` |

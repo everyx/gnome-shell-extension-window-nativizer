@@ -23,6 +23,9 @@ export function extractWindowProperties(reading, wmClassOverride = null) {
         hasGtk4Client: reading.hasGtk4Client === null || reading.hasGtk4Client === undefined
             ? 'unknown'
             : boolString(reading.hasGtk4Client),
+        edgeAlpha: ['opaque', 'transparent', 'self-rounded'].includes(reading.edgeAlpha)
+            ? reading.edgeAlpha
+            : 'unknown',
     };
 
     const f = reading.frameRect;

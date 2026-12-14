@@ -2,6 +2,7 @@ import GLib from 'gi://GLib';
 
 import {CornerProbe} from '../src/lib/cornerProbe.js';
 import {
+    classifyEdgeAlpha,
     isClipSafe,
     cornerProbeKey,
     needsCornerAlphaProbe,
@@ -21,20 +22,67 @@ function flushAsync() {
 
 describe('isClipSafe', () => {
     it('counts a clip as safe when every corner matches the interior alpha', () => {
-        expect(isClipSafe({corners: [255, 255, 255, 255], interior: 255})).toBeTrue();
+        expect(isClipSafe({corners: [255, 255, 255, 255], edges: [255, 255, 255, 255], interior: 255})).toBeTrue();
         expect(isClipSafe({corners: [220, 220, 220, 220], interior: 220})).toBeTrue();
     });
 
     it('counts a clip as unsafe when a corner carries other content', () => {
-        expect(isClipSafe({corners: [0, 0, 0, 0], interior: 255})).toBeFalse();
+        expect(isClipSafe({corners: [0, 0, 0, 0], edges: [255, 255, 255, 255], interior: 255})).toBeFalse();
         expect(isClipSafe({corners: [14, 14, 14, 14], interior: 255})).toBeFalse();
         expect(isClipSafe({corners: [0, 0, 255, 255], interior: 255})).toBeFalse();
     });
 
     it('returns null when the window has not painted its first frame yet or read failed', () => {
         expect(isClipSafe(null)).toBeNull();
-        expect(isClipSafe({corners: [0, 0, 0, 0], interior: 0})).toBeNull();
+        expect(isClipSafe({corners: [0, 0, 0, 0], edges: [0, 0, 0, 0], interior: 0})).toBeNull();
         expect(isClipSafe({corners: [null, 255, 255, 255], interior: 255})).toBeNull();
+    });
+});
+
+describe('classifyEdgeAlpha', () => {
+    const sample = over => ({
+        corners: [255, 255, 255, 255],
+        edges: [255, 255, 255, 255],
+        interior: 255,
+        ...over,
+    });
+
+    it('calls a body that fills the frame opaque', () => {
+        expect(classifyEdgeAlpha(sample())).toBe('opaque');
+        expect(classifyEdgeAlpha(sample({edges: [223, 255, 255, 255]}))).toBe('opaque');
+    });
+
+    it('calls a dropped mid-edge transparent, at any one of the four edges', () => {
+        expect(classifyEdgeAlpha(sample({edges: [0, 255, 255, 255]}))).toBe('transparent');
+        expect(classifyEdgeAlpha(sample({edges: [255, 255, 255, 222]}))).toBe('transparent');
+        expect(classifyEdgeAlpha(sample({corners: [0, 0, 0, 0], edges: [0, 0, 0, 0]}))).toBe('transparent');
+    });
+
+    it('calls corners dropped under opaque mid-edges self-rounded', () => {
+        expect(classifyEdgeAlpha(sample({corners: [0, 0, 0, 0]}))).toBe('self-rounded');
+        expect(classifyEdgeAlpha(sample({corners: [255, 14, 255, 255]}))).toBe('self-rounded');
+    });
+
+    it('calls a dropped deep edge transparent even when the rim reads opaque', () => {
+        expect(classifyEdgeAlpha(sample({edgesDeep: [0, 255, 255, 255]}))).toBe('transparent');
+        expect(classifyEdgeAlpha(sample({edgesDeep: [255, 255, 255, 222]}))).toBe('transparent');
+        expect(classifyEdgeAlpha(sample({edgesDeep: [255, 255, 255, 255]}))).toBe('opaque');
+        expect(classifyEdgeAlpha(sample({edgesDeep: [255, null, 255, 255]}))).toBe('unknown');
+    });
+
+    it('calls an all-zero sample transparent only once settled', () => {
+        const zero = {corners: [0, 0, 0, 0], edges: [0, 0, 0, 0], edgesDeep: [0, 0, 0, 0], interior: 0};
+        expect(classifyEdgeAlpha(zero)).toBe('unknown');
+        expect(classifyEdgeAlpha(zero, {settled: true})).toBe('transparent');
+        expect(classifyEdgeAlpha({...zero, corners: [255, 0, 0, 0]}, {settled: true})).toBe('unknown');
+    });
+
+    it('answers unknown for an unreadable or unpainted sample', () => {
+        expect(classifyEdgeAlpha(null)).toBe('unknown');
+        expect(classifyEdgeAlpha(sample({interior: 0, edges: [0, 0, 0, 0]}))).toBe('unknown');
+        expect(classifyEdgeAlpha(sample({interior: Number.NaN}))).toBe('unknown');
+        expect(classifyEdgeAlpha({corners: [255, 255, 255, 255], interior: 255})).toBe('unknown');
+        expect(classifyEdgeAlpha(sample({edges: [255, null, 255, 255]}))).toBe('unknown');
     });
 });
 
@@ -47,6 +95,8 @@ describe('needsCornerAlphaProbe', () => {
         nativeLikeCorners: false,
         allowsResize: true,
         windowType: WindowType.NORMAL,
+        frameWidth: 400,
+        frameHeight: 300,
     };
 
     it('probes fixed-size and unverified alpha windows without SSD or ring', () => {
@@ -58,19 +108,34 @@ describe('needsCornerAlphaProbe', () => {
     it('skips a maximized window, which Mutter reports as not resizable', () => {
         // `meta_window_allows_resize()` answers false when maximized or fullscreen, so those read as
         // fixed-size; neither is ever decorated, and probing one only costs a read and a cache line.
-        const fixed = {hasValidGeometry: true, hasSsd: false, hasRing: false, bufferAlpha: true,
+        const fixed = {...baseReading, hasValidGeometry: true, hasSsd: false, hasRing: false, bufferAlpha: true,
             nativeLikeCorners: false, allowsResize: false, windowType: 0};
         expect(needsCornerAlphaProbe(fixed)).toBeTrue();
         expect(needsCornerAlphaProbe({...fixed, isMaximized: true})).toBeFalse();
         expect(needsCornerAlphaProbe({...fixed, isFullscreen: true})).toBeFalse();
     });
 
-    it('skips resizable normal windows, native-like windows, SSD, and declared rings', () => {
-        expect(needsCornerAlphaProbe(baseReading)).toBeFalse();
+    it('probes a resizable normal alpha window too, and skips native-like, SSD and opaque buffers', () => {
+        expect(needsCornerAlphaProbe(baseReading)).toBeTrue();
         expect(needsCornerAlphaProbe({...baseReading, allowsResize: false, nativeLikeCorners: true})).toBeFalse();
         expect(needsCornerAlphaProbe({...baseReading, allowsResize: false, hasSsd: true})).toBeFalse();
-        expect(needsCornerAlphaProbe({...baseReading, allowsResize: false, hasRing: true})).toBeFalse();
         expect(needsCornerAlphaProbe({...baseReading, allowsResize: false, bufferAlpha: false})).toBeFalse();
+    });
+
+    it('skips window types that are never decorated and frames under the probe minimum', () => {
+        expect(needsCornerAlphaProbe({...baseReading, windowType: WindowType.DESKTOP})).toBeFalse();
+        expect(needsCornerAlphaProbe({...baseReading, windowType: WindowType.DOCK})).toBeFalse();
+        expect(needsCornerAlphaProbe({...baseReading, frameWidth: 31, frameHeight: 300})).toBeFalse();
+        expect(needsCornerAlphaProbe({...baseReading, frameWidth: 400, frameHeight: 31})).toBeFalse();
+        expect(needsCornerAlphaProbe({...baseReading, frameWidth: 32, frameHeight: 32})).toBeTrue();
+    });
+
+    it('probes a ring-declaring window, whose edge the baseline now waits on', () => {
+        expect(needsCornerAlphaProbe({...baseReading, hasRing: true})).toBeTrue();
+        expect(needsCornerAlphaProbe({...baseReading, hasRing: true, allowsResize: false})).toBeTrue();
+        expect(needsCornerAlphaProbe({...baseReading, hasRing: true, hasSsd: true})).toBeFalse();
+        expect(needsCornerAlphaProbe({...baseReading, hasRing: true, nativeLikeCorners: true})).toBeFalse();
+        expect(needsCornerAlphaProbe({...baseReading, hasRing: true, bufferAlpha: false})).toBeFalse();
     });
 });
 
@@ -124,7 +189,7 @@ describe('CornerProbe', () => {
                 cachePath,
                 readCorners: async () => {
                     reads++;
-                    return {corners: [255, 255, 255, 255], interior: 255};
+                    return {corners: [255, 255, 255, 255], edges: [255, 255, 255, 255], interior: 255};
                 },
                 onCornerKnown: w => notified.push(w),
             });
@@ -145,7 +210,7 @@ describe('CornerProbe', () => {
                 cachePath,
                 readCorners: async () => {
                     reads++;
-                    return {corners: [255, 255, 255, 255], interior: 255};
+                    return {corners: [255, 255, 255, 255], edges: [255, 255, 255, 255], interior: 255};
                 },
             });
             expect(probe2.clipSafe(win2, rect, kindKey)).toBeTrue();
@@ -178,7 +243,7 @@ describe('CornerProbe', () => {
             cachePath: null,
             readCorners: async () => {
                 reads++;
-                return {corners: [255, 255, 255, 255], interior: 255};
+                return {corners: [255, 255, 255, 255], edges: [255, 255, 255, 255], interior: 255};
             },
             timeoutAdd: () => 99,
             timeoutRemove: () => {},
@@ -224,7 +289,7 @@ describe('CornerProbe', () => {
             cachePath: null,
             readCorners: async () => {
                 reads++;
-                return {corners: [255, 255, 255, 255], interior: 255};
+                return {corners: [255, 255, 255, 255], edges: [255, 255, 255, 255], interior: 255};
             },
             timeoutAdd: () => {
                 timers++;
@@ -254,8 +319,8 @@ describe('CornerProbe', () => {
             readCorners: async () => {
                 attempt++;
                 if (attempt === 1)
-                    return {corners: [0, 0, 0, 0], interior: 0};
-                return {corners: [0, 0, 0, 0], interior: 255};
+                    return {corners: [0, 0, 0, 0], edges: [0, 0, 0, 0], interior: 0};
+                return {corners: [0, 0, 0, 0], edges: [255, 255, 255, 255], interior: 255};
             },
             timeoutAdd: (_ms, cb) => {
                 const id = timers.length + 1;
@@ -303,11 +368,11 @@ describe('CornerProbe', () => {
         await flushAsync();
         expect(reads).toBe(2);
 
-        pending[0]({corners: [0, 0, 0, 0], interior: 255});
+        pending[0]({corners: [0, 0, 0, 0], edges: [255, 255, 255, 255], interior: 255});
         await flushAsync();
         expect(probe.clipSafe(win, large)).toBeNull();
 
-        pending[1]({corners: [255, 255, 255, 255], interior: 255});
+        pending[1]({corners: [255, 255, 255, 255], edges: [255, 255, 255, 255], interior: 255});
         await flushAsync();
         expect(probe.clipSafe(win, large)).toBeTrue();
         probe.destroy();
@@ -326,7 +391,7 @@ describe('CornerProbe', () => {
             isDecorated: () => true,
             readCorners: async () => {
                 reads++;
-                return {corners: [255, 255, 255, 255], interior: 255};
+                return {corners: [255, 255, 255, 255], edges: [255, 255, 255, 255], interior: 255};
             },
         });
 
@@ -353,7 +418,7 @@ describe('CornerProbe', () => {
             isDecorated: () => decorated,
             readCorners: async () => {
                 reads++;
-                return {corners: [0, 0, 0, 0], interior: 255};
+                return {corners: [0, 0, 0, 0], edges: [255, 255, 255, 255], interior: 255};
             },
             onCornerKnown: w => notified.push(w),
         });
@@ -379,7 +444,7 @@ describe('CornerProbe', () => {
 
         const opaque = new CornerProbe({
             cachePath: null,
-            readCorners: async () => ({corners: [255, 255, 255, 255], interior: 255}),
+            readCorners: async () => ({corners: [255, 255, 255, 255], edges: [255, 255, 255, 255], interior: 255}),
         });
         opaque.probe(win, {}, rect, kindKey);
         await flushAsync();
@@ -389,14 +454,15 @@ describe('CornerProbe', () => {
 
         const unsafe = new CornerProbe({
             cachePath: null,
-            readCorners: async () => ({corners: [0, 0, 0, 0], interior: 255}),
+            readCorners: async () => ({corners: [0, 0, 0, 0], edges: [255, 255, 255, 255], interior: 255}),
         });
         unsafe.probe(win, {}, rect, kindKey);
         await flushAsync();
         expect(unsafe.clipSafe(win, rect, kindKey)).toBeFalse();
-        // Nothing to remember: an unprobed window of the kind already stands down, so an unsafe
-        // sample cannot leave a verdict behind for the rest of the session or in the file.
-        expect(unsafe.clipSafe({}, rect, kindKey)).toBeNull();
+        // No clip entry is remembered, but the opaque mid-edges are: the kind reads back as
+        // self-rounded, which is definitionally not clip-safe.
+        expect(unsafe.clipSafe({}, rect, kindKey)).toBeFalse();
+        expect(unsafe.edgeAlpha({}, rect, kindKey)).toBe('self-rounded');
         unsafe.destroy();
     });
 
@@ -410,7 +476,7 @@ describe('CornerProbe', () => {
         try {
             const probe = new CornerProbe({
                 cachePath,
-                readCorners: async () => ({corners: [255, 255, 255, 255], interior: 255}),
+                readCorners: async () => ({corners: [255, 255, 255, 255], edges: [255, 255, 255, 255], interior: 255}),
                 onCornerKnown: w => notified.push(w),
             });
 
@@ -443,7 +509,7 @@ describe('CornerProbe', () => {
         const probe = new CornerProbe({
             cachePath: null,
             readCorners: () => new Promise(resolve => pending.push(() =>
-                resolve({corners: [255, 255, 255, 255], interior: 255}))),
+                resolve({corners: [255, 255, 255, 255], edges: [255, 255, 255, 255], interior: 255}))),
             onCornerKnown: w => notified.push(w),
         });
         const first = {};
@@ -468,14 +534,14 @@ describe('CornerProbe', () => {
         probe.destroy();
     });
 
-    it('reconciles the window on a self-rounded answer too, and stores nothing for the kind', async () => {
+    it('reconciles the window on a self-rounded answer too, and remembers the edge kind', async () => {
         const rect = {x: 0, y: 0, width: 280, height: 380};
         const kindKey = 'wechat:client_type=wayland,window_type=0,has_parent=false,' +
             'allows_resize=false,attached_dialog=false,has_ring=false,has_ssd=false,size=280x380';
         const notified = [];
         const probe = new CornerProbe({
             cachePath: null,
-            readCorners: async () => ({corners: [0, 0, 0, 0], interior: 255}),
+            readCorners: async () => ({corners: [0, 0, 0, 0], edges: [255, 255, 255, 255], interior: 255}),
             onCornerKnown: w => notified.push(w),
         });
         const win = {};
@@ -486,8 +552,231 @@ describe('CornerProbe', () => {
         expect(probe.clipSafe(win, rect, kindKey)).toBeFalse();
         // The window was drawn under "unknown", so its answer - either answer - has to reach it.
         expect(notified).toEqual([win]);
-        // But nothing about it is worth a kind entry: an unprobed window already stands down.
-        expect(probe.clipSafe({}, rect, kindKey)).toBeNull();
+        // An unprobed window of the kind reads not clip-safe from the remembered edge kind.
+        expect(probe.clipSafe({}, rect, kindKey)).toBeFalse();
+        expect(probe.edgeAlpha({}, rect, kindKey)).toBe('self-rounded');
+        probe.destroy();
+    });
+
+    it('publishes the measured edge classification beside the clip verdict', async () => {
+        const rect = {x: 0, y: 0, width: 280, height: 380};
+        const kindKey = 'wechat:client_type=wayland,window_type=0,has_parent=false,' +
+            'allows_resize=false,attached_dialog=false,has_ring=true,has_ssd=false,size=280x380';
+        const probeFor = sample => new CornerProbe({
+            cachePath: null,
+            readCorners: async () => sample,
+        });
+
+        const opaque = probeFor({corners: [255, 255, 255, 255], edges: [255, 255, 255, 255], interior: 255});
+        const opaqueWin = {};
+        opaque.probe(opaqueWin, {}, rect, kindKey);
+        await flushAsync();
+        expect(opaque.edgeAlpha(opaqueWin, rect, kindKey)).toBe('opaque');
+        expect(opaque.edgeAlpha({}, rect, kindKey)).toBe('opaque');
+        opaque.destroy();
+
+        const inset = probeFor({corners: [255, 255, 255, 255], edges: [0, 255, 255, 255], interior: 255});
+        const insetWin = {};
+        inset.probe(insetWin, {}, rect, kindKey);
+        await flushAsync();
+        expect(inset.edgeAlpha(insetWin, rect, kindKey)).toBe('transparent');
+        expect(inset.clipSafe(insetWin, rect, kindKey)).toBeTrue();
+        // A transparent edge is never remembered for the kind, however safe its corners are.
+        expect(inset.edgeAlpha({}, rect, kindKey)).toBe('unknown');
+        expect(inset.clipSafe({}, rect, kindKey)).toBeNull();
+        inset.destroy();
+
+        const rounded = probeFor({corners: [0, 0, 0, 0], edges: [255, 255, 255, 255], interior: 255});
+        const roundedWin = {};
+        rounded.probe(roundedWin, {}, rect, kindKey);
+        await flushAsync();
+        expect(rounded.edgeAlpha(roundedWin, rect, kindKey)).toBe('self-rounded');
+        expect(rounded.clipSafe(roundedWin, rect, kindKey)).toBeFalse();
+        // An opaque mid-edge is remembered for the kind even though its corners are not
+        // clip-safe, so the next window of the kind reads its edge without re-probing.
+        expect(rounded.edgeAlpha({}, rect, kindKey)).toBe('self-rounded');
+        expect(rounded.clipSafe({}, rect, kindKey)).toBeFalse();
+        rounded.destroy();
+    });
+
+    it('drops a legacy bare cache entry instead of synthesizing an opaque edge from it', async () => {
+        const cachePath = GLib.build_filenamev([GLib.get_tmp_dir(), `wn-probe-legacy-${GLib.get_monotonic_time()}.json`]);
+        const rect = {x: 0, y: 0, width: 280, height: 380};
+        const kindKey = 'wechat:client_type=wayland,window_type=0,has_parent=false,' +
+            'allows_resize=false,attached_dialog=false,has_ring=false,has_ssd=false,size=280x380';
+        let reads = 0;
+
+        try {
+            GLib.file_set_contents(cachePath, JSON.stringify([kindKey]));
+            const probe = new CornerProbe({
+                cachePath,
+                readCorners: async () => {
+                    reads++;
+                    return {corners: [255, 255, 255, 255], edges: [0, 255, 255, 255], interior: 255};
+                },
+            });
+            const win = {};
+            expect(probe.edgeAlpha(win, rect, kindKey)).toBe('unknown');
+            expect(probe.clipSafe(win, rect, kindKey)).toBeNull();
+            probe.probe(win, {}, rect, kindKey);
+            await flushAsync();
+            // The legacy texture-corner verdict must not suppress the edge probe...
+            expect(reads).toBe(1);
+            // ...and the measured transparent edge replaces it wholesale.
+            expect(probe.edgeAlpha(win, rect, kindKey)).toBe('transparent');
+            probe.destroy();
+        } finally {
+            GLib.unlink(cachePath);
+        }
+    });
+
+    it('honours a versioned clip entry from the persisted cache', async () => {
+        const cachePath = GLib.build_filenamev([GLib.get_tmp_dir(), `wn-probe-v2-${GLib.get_monotonic_time()}.json`]);
+        const rect = {x: 0, y: 0, width: 280, height: 380};
+        const kindKey = 'wechat:client_type=wayland,window_type=0,has_parent=false,' +
+            'allows_resize=false,attached_dialog=false,has_ring=false,has_ssd=false,size=280x380';
+
+        try {
+            GLib.file_set_contents(cachePath, JSON.stringify([`clip:${kindKey}`]));
+            const probe = new CornerProbe({cachePath, readCorners: async () => null});
+            expect(probe.clipSafe({}, rect, kindKey)).toBeTrue();
+            expect(probe.edgeAlpha({}, rect, kindKey)).toBe('unknown');
+            probe.destroy();
+        } finally {
+            GLib.unlink(cachePath);
+        }
+    });
+
+    it('publishes transparent terminally once an all-zero sample outlives the retries', async () => {
+        const win = {};
+        const rect = {x: 0, y: 0, width: 280, height: 380};
+        const kindKey = 'wechat:client_type=wayland,window_type=0,has_parent=false,' +
+            'allows_resize=false,attached_dialog=false,has_ring=false,has_ssd=false,size=280x380';
+        const timers = [];
+        const notified = [];
+        let reads = 0;
+        const zero = {corners: [0, 0, 0, 0], edges: [0, 0, 0, 0], edgesDeep: [0, 0, 0, 0], interior: 0};
+
+        const probe = new CornerProbe({
+            cachePath: null,
+            readCorners: async () => {
+                reads++;
+                return zero;
+            },
+            onCornerKnown: w => notified.push(w),
+            timeoutAdd: (_ms, cb) => {
+                timers.push(cb);
+                return timers.length;
+            },
+            timeoutRemove: () => {},
+        });
+
+        probe.probe(win, {}, rect, kindKey);
+        await flushAsync();
+        // First frame unpainted: still unknown, retry armed, nothing published.
+        expect(probe.edgeAlpha(win, rect, kindKey)).toBe('unknown');
+        expect(probe.clipSafe(win, rect, kindKey)).toBeNull();
+        expect(notified).toEqual([]);
+
+        for (let i = 0; i < 3; i++) {
+            timers[i]();
+            await flushAsync();
+            expect(probe.edgeAlpha(win, rect, kindKey)).toBe('unknown');
+        }
+        timers[3]();
+        await flushAsync();
+
+        expect(reads).toBe(5);
+        expect(probe.edgeAlpha(win, rect, kindKey)).toBe('transparent');
+        expect(probe.clipSafe(win, rect, kindKey)).toBeFalse();
+        expect(notified).toEqual([win]);
+        // Terminal for this window and size: a later reconcile must not sample again.
+        probe.probe(win, {}, rect, kindKey);
+        await flushAsync();
+        expect(reads).toBe(5);
+        // Transparent is never remembered for the kind.
+        expect(probe.edgeAlpha({}, rect, kindKey)).toBe('unknown');
+        probe.destroy();
+    });
+
+    it('does not sample at all when the insets are unknown', async () => {
+        const rect = {x: 0, y: 0, width: 280, height: 380};
+        let reads = 0;
+        const probe = new CornerProbe({
+            cachePath: null,
+            readCorners: async () => {
+                reads++;
+                return {corners: [255, 255, 255, 255], edges: [255, 255, 255, 255], interior: 255};
+            },
+        });
+        const win = {};
+        probe.probe(win, {}, rect, null, {insets: null});
+        await flushAsync();
+        expect(reads).toBe(0);
+        expect(probe.edgeAlpha(win, rect)).toBe('unknown');
+        expect(probe.clipSafe(win, rect)).toBeNull();
+        probe.destroy();
+    });
+
+    it('discards a sample whose frame size went stale during the read', async () => {
+        const rect = {x: 0, y: 0, width: 280, height: 380};
+        const kindKey = 'wechat:client_type=wayland,window_type=0,has_parent=false,' +
+            'allows_resize=true,attached_dialog=false,has_ring=false,has_ssd=false';
+        const insets = {left: 0, top: 0, right: 0, bottom: 0};
+        const probe = new CornerProbe({
+            cachePath: null,
+            getGeometry: () => ({width: 300, height: 400, insets}),
+            readCorners: async () => ({corners: [255, 255, 255, 255], edges: [255, 255, 255, 255], interior: 255}),
+        });
+        const win = {};
+        probe.probe(win, {}, rect, kindKey, {insets});
+        await flushAsync();
+        expect(probe.edgeAlpha(win, rect, kindKey)).toBe('unknown');
+        expect(probe.clipSafe(win, rect, kindKey)).toBeNull();
+        expect(probe.edgeAlpha({}, rect, kindKey)).toBe('unknown');
+        probe.destroy();
+    });
+
+    it('discards a sample whose insets went stale during the read, size unchanged', async () => {
+        const rect = {x: 0, y: 0, width: 280, height: 380};
+        const flat = {left: 0, top: 0, right: 0, bottom: 0};
+        const ringed = {left: 26, top: 23, right: 26, bottom: 29};
+        const probe = new CornerProbe({
+            cachePath: null,
+            getGeometry: () => ({width: 280, height: 380, insets: ringed}),
+            readCorners: async () => ({corners: [255, 255, 255, 255], edges: [255, 255, 255, 255], interior: 255}),
+        });
+        const win = {};
+        probe.probe(win, {}, rect, null, {insets: flat});
+        await flushAsync();
+        expect(probe.edgeAlpha(win, rect)).toBe('unknown');
+        expect(probe.clipSafe(win, rect)).toBeNull();
+        probe.destroy();
+    });
+
+    it('resamples when the insets change under a cached answer at the same size', async () => {
+        const rect = {x: 0, y: 0, width: 280, height: 380};
+        const flat = {left: 0, top: 0, right: 0, bottom: 0};
+        const ringed = {left: 26, top: 23, right: 26, bottom: 29};
+        let reads = 0;
+        const probe = new CornerProbe({
+            cachePath: null,
+            readCorners: async () => {
+                reads++;
+                return {corners: [255, 255, 255, 255], edges: [255, 255, 255, 255], interior: 255};
+            },
+        });
+        const win = {};
+        probe.probe(win, {}, rect, null, {insets: flat});
+        await flushAsync();
+        expect(reads).toBe(1);
+        probe.probe(win, {}, rect, null, {insets: flat});
+        await flushAsync();
+        expect(reads).toBe(1);
+        probe.probe(win, {}, rect, null, {insets: ringed});
+        await flushAsync();
+        expect(reads).toBe(2);
+        expect(probe.edgeAlpha(win, rect)).toBe('opaque');
         probe.destroy();
     });
 });
@@ -501,6 +790,7 @@ describe('detector with a clip-safe reading', () => {
             bufferAlpha: true,
             allowsResize: false,
             clipSafe: true,
+            edgeAlpha: 'opaque',
         });
         expect(wechatOpaque.corners).toBeTrue();
         expect(wechatOpaque.shadow).toBeTrue();
@@ -523,6 +813,7 @@ describe('detector with a clip-safe reading', () => {
             windowType: WindowType.DIALOG,
             bufferAlpha: true,
             clipSafe: true,
+            edgeAlpha: 'opaque',
             wmClass: 'wechat',
         });
         expect(opaqueDialog.drawClip).toBeTrue();
