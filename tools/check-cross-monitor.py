@@ -496,8 +496,8 @@ def main():
     # The same seam, one frame earlier: a client that reserved a shadow margin is allocated at its
     # buffer rect, so the engine sizes the FBO by the higher-scale monitor as soon as that *ring*
     # reaches the seam - before the frame, and so before the clip's declared display scale, does.
-    # The subject is the GTK3 probe: its CSD declares the ring, where a real GTK4 client declaring
-    # one is abstained from now (`gtk4-csd`). The candidate set has to name the higher scale from
+    # The subject is the GTK3 probe: its CSD declares the ring and its opaque body fills the
+    # frame, so the extension takes it over once the measured edge lands. The candidate set has to name the higher scale from
     # the buffer, or the read cannot be explained and the body is masked down to the declared
     # scale's fraction while the shadow stays whole.
     close_app(env, "dev.windownativizer.subject")

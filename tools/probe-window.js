@@ -4,9 +4,10 @@
 //
 // CSD is off by default, so the window declares no frame extents and the extension draws the
 // decoration. WINDOW_NATIVIZER_DECORATED=1 keeps GTK4's own decoration, which declares a shadow
-// margin - but a real GTK4 client declaring that ring is now left alone (`gtk4-csd`), so on
-// Wayland this is an abstention witness, not a ring subject; the ring subjects are GTK3 clients
-// (tools/gtk3-probe.py). On X11 DECORATED=1 instead asks for server-side decoration, Mutter's
+// margin. The body GTK paints fills the frame to its edge, so the measured edge alpha reads
+// opaque and the extension takes the ring over again; the GTK3 probes (tools/gtk3-probe.py)
+// remain the square-cornered ring subjects the fidelity guards measure against. On X11
+// DECORATED=1 instead asks for server-side decoration, Mutter's
 // frame, which the policy does not reach. The size is fixed and the content is the theme's box
 // background, so two screenshots of the same session are comparable.
 //

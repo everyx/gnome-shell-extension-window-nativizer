@@ -15,8 +15,10 @@ paths through the code:
 
     native     an Adw.ApplicationWindow, decorated by libadwaita   - the reference
     declared   a GTK3 client whose own CSD declares a shadow margin ring, and the extension
-               clears that ring and takes the shadow over (a real GTK4 client declaring a ring
-               is left alone now - `gtk4-csd` - so the takeover path needs a non-GTK4 ring)
+               clears that ring and takes the shadow over. The subject stays GTK3, whose square
+               opaque body fills its frame, so the takeover comparison does not rest on how a
+               GTK4 theme paints its corners; a GTK4 ring window is now decided by the measured
+               edge alpha, not by its toolkit
     bare       a GTK4 client with no decoration at all, so the extension draws corners and a shadow
                around a body that reserved nothing
 
@@ -168,8 +170,8 @@ def launch(env, name, extra_env, size=(SUBJECT_WIDTH, SUBJECT_HEIGHT)):
 
 
 def launch_declared(env):
-    """The takeover subject: a GTK3 ring client, because a real GTK4 client declaring a ring is
-    abstained from (`gtk4-csd`) and would compare GTK's own shadow against libadwaita's."""
+    """The takeover subject: a GTK3 ring client with an opaque body filling its frame, so the
+    extension clears its ring and takes the shadow over measured against libadwaita's."""
     command = [os.path.join(ROOT, "tools", "dev.sh"), "app", "env",
                "WN_PROBE_APP_ID=dev.windownativizer.declared",
                f"WN_PROBE_SIZE={SUBJECT_WIDTH}x{SUBJECT_HEIGHT}",
