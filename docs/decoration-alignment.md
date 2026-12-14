@@ -520,7 +520,7 @@ screenshot is compared:
 | Subject | What it is | Why |
 |---|---|---|
 | `native` | an `Adw.ApplicationWindow`, decorated by libadwaita | the reference |
-| `declared` | a GTK3 client whose own CSD **declares a shadow margin ring** | the ring takeover path: the extension clears that ring and takes the shadow and corners over. A plain GTK4 client declaring a ring is left alone (`gtk4-csd`) - GTK's own decoration system draws it - so it cannot stand in for this subject: comparing it against libadwaita would compare GTK against itself |
+| `declared` | a GTK3 client whose own CSD **declares a shadow margin ring** | the ring takeover path: the extension clears that ring and takes the shadow and corners over. The subject stays GTK3, whose square opaque body fills its frame, so the comparison does not rest on how a GTK4 theme paints its corners; a GTK4 ring window is decided by its measured edge alpha and is taken over where the body fills the frame |
 | `bare` | a GTK4 client with no decoration at all | the extension draws corners and a shadow where the client reserved nothing |
 
 Because the reference is in the same screenshot, nothing about the machine - colour management, scale,

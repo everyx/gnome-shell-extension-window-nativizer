@@ -15,6 +15,8 @@ import {INTEGRAL_EPSILON} from '../platform/numeric.js';
 /** 2× the radius: below it the corner arcs overlap, so no rounded rect fits a 1×1 helper. */
 export const MIN_DECORABLE_SIZE = 2 * ADWAITA_STYLE.window.radius;
 
+export const CORNER_PROBE_MIN_SIZE = 32;
+
 const SHADOW_REACH = Math.max(...ADWAITA_STYLE.window.shadows.map(({blur, spread}) => blur + spread));
 
 /** Pill below 2.5× radius, shadow-dominated below 2× reach. */
@@ -113,10 +115,12 @@ export function inferDecorationBaseline({
     hasSsd = false,
     bufferAlpha = null,
     nativeLikeCorners = false,
-    hasGtk4Client = false,
+    edgeAlpha = 'unknown',
     clipSafe = null,
     allowsResize = true,
     windowType = WindowType.NORMAL,
+    frameWidth = Number.POSITIVE_INFINITY,
+    frameHeight = Number.POSITIVE_INFINITY,
 }) {
     const insets = `${sideW.toFixed(1)}x${sideH.toFixed(1)}`;
 
@@ -144,14 +148,20 @@ export function inferDecorationBaseline({
         reason = `has-csd(${insets})`;
     }
 
-    if (hasGtk4Client && declaresOwnShadow({hasSsd, sideW, sideH}))
-        return {shadow: false, corners: false, reason: `gtk4-csd(${insets}); shadow: ${reason}`};
+    if (!hasSsd && edgeAlpha === 'transparent')
+        return {shadow: false, corners: false, reason: `transparent-edge(${insets}); shadow: ${reason}`};
 
     const verifyReason = clipSafe === true
         ? null
         : requiresCornerVerification({hasSsd, sideW, sideH, bufferAlpha, allowsResize, windowType});
     if (verifyReason)
         return {shadow: false, corners: false, reason: `${verifyReason}; shadow: ${reason}`};
+
+    const edgePending = edgeAlpha === 'unknown' && !hasSsd && !nativeLikeCorners &&
+        bufferAlpha !== false && isDecoratableWindowType(windowType) &&
+        frameWidth >= CORNER_PROBE_MIN_SIZE && frameHeight >= CORNER_PROBE_MIN_SIZE;
+    if (edgePending)
+        return {shadow: false, corners: false, reason: `pending-probe; shadow: ${reason}`};
 
     if (nativeLikeCorners)
         return {shadow, corners: false, reason: `native-like-corners; shadow: ${reason}`};
@@ -246,6 +256,7 @@ export function evaluateWindowActions({
     bufferAlpha = null,
     nativeLikeCorners = false,
     clipSafe = null,
+    edgeAlpha = 'unknown',
     hasGtk4Client = false,
     windowType = WindowType.NORMAL,
     hasParent = false,
@@ -276,7 +287,7 @@ export function evaluateWindowActions({
     const baseline = visuallyFloored
         ? {corners: false, shadow: false, reason: eligibility.reason}
         : inferDecorationBaseline({
-            isX11, sideW, sideH, hasSsd, bufferAlpha, nativeLikeCorners, hasGtk4Client, clipSafe, allowsResize, windowType,
+            isX11, sideW, sideH, hasSsd, bufferAlpha, nativeLikeCorners, edgeAlpha, clipSafe, allowsResize, windowType, frameWidth, frameHeight,
         });
 
     const clientOwnRing = clientDeclaredRing({hasSsd, insets, bufferWidth, bufferHeight, frameWidth, frameHeight});

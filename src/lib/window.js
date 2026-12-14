@@ -146,6 +146,11 @@ export function readWindow(win, {classifier = null, cornerProbe = null} = {}) {
             return cornerProbe.clipSafe(win, frameRect, probeKey);
         return null;
     }, null);
+    const edgeAlpha = safeRead(() => {
+        if (cornerProbe && typeof cornerProbe.edgeAlpha === 'function')
+            return cornerProbe.edgeAlpha(win, frameRect, probeKey);
+        return 'unknown';
+    }, 'unknown');
     const tiled = safeRead(() => isWindowTiled(win, {isMaximized, hasTileMatch}), false);
 
     return {
@@ -173,6 +178,7 @@ export function readWindow(win, {classifier = null, cornerProbe = null} = {}) {
         nativeLikeCorners,
         cornerProbeKey: probeKey,
         clipSafe,
+        edgeAlpha,
         hasGtk4Client,
         windowType,
         hasParent,

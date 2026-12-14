@@ -263,6 +263,23 @@ describe('window inspection (readWindow)', () => {
         expect(reading.hasGtk4Client).toBeTrue();
     });
 
+    it('reads the measured edge from the corner probe, unknown without one', () => {
+        const mockWin = {
+            get_buffer_rect: () => ({x: 0, y: 0, width: 800, height: 600}),
+            get_frame_rect: () => ({x: 0, y: 0, width: 800, height: 600}),
+            get_pid: () => 9876,
+        };
+        expect(readWindow(mockWin).edgeAlpha).toBe('unknown');
+
+        const probe = {
+            clipSafe: () => true,
+            edgeAlpha: () => 'transparent',
+        };
+        const reading = readWindow(mockWin, {cornerProbe: probe});
+        expect(reading.clipSafe).toBeTrue();
+        expect(reading.edgeAlpha).toBe('transparent');
+    });
+
     it('reads the buffer alpha for a client-owned buffer on either protocol', () => {
         const read = (clientType, {decorated = false, hasRing = null} = {}) => {
             let calls = 0;
@@ -399,8 +416,8 @@ describe('window inspection (readWindow)', () => {
         // The manager returns on the pending reading instead of running this; the two landed answers
         // decide differently, so a null folded into either boolean would dress the window the answer
         // had not chosen.
-        const nativeActions = evaluateWindowActions({...nativeLike, rules: {}});
-        const plainActions = evaluateWindowActions({...plain, rules: {}});
+        const nativeActions = evaluateWindowActions({...nativeLike, edgeAlpha: 'opaque', rules: {}});
+        const plainActions = evaluateWindowActions({...plain, edgeAlpha: 'opaque', rules: {}});
         expect(nativeActions.drawClip).not.toBe(plainActions.drawClip);
     });
 

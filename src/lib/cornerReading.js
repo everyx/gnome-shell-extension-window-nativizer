@@ -1,7 +1,6 @@
-import {requiresCornerVerification} from './detector.js';
-
 const ALPHA_DROP_THRESHOLD = 32;
 import {buildRuleKey} from './rules.js';
+import {CORNER_PROBE_MIN_SIZE, isDecoratableWindowType} from './detector.js';
 
 /** Whether our corner arc cuts only solid pixels; null before the first frame or unreadable. */
 export function isClipSafe(sample) {
@@ -17,25 +16,59 @@ export function isClipSafe(sample) {
     return !corners.some(alpha => alpha < interior - ALPHA_DROP_THRESHOLD);
 }
 
-/** Whether metadata alone cannot tell an opaque square surface from a self-rounded one. */
+export function isAllZeroSample(sample) {
+    if (!sample || !Array.isArray(sample.corners) || sample.corners.length < 4 ||
+        !Array.isArray(sample.edges) || sample.edges.length < 4)
+        return false;
+    if (sample.interior !== 0)
+        return false;
+    const deep = sample.edgesDeep === undefined ? [] : sample.edgesDeep;
+    if (!Array.isArray(deep) || (deep.length > 0 && deep.length < 4))
+        return false;
+    return [...sample.corners.slice(0, 4), ...sample.edges.slice(0, 4), ...deep.slice(0, 4)]
+        .every(alpha => alpha === 0);
+}
+
+export function classifyEdgeAlpha(sample, {settled = false} = {}) {
+    if (!sample || !Array.isArray(sample.corners) || sample.corners.length < 4 ||
+        !Array.isArray(sample.edges) || sample.edges.length < 4)
+        return 'unknown';
+    const {corners, edges, interior, edgesDeep} = sample;
+    const deep = edgesDeep === undefined ? [] : edgesDeep;
+    if (!Array.isArray(deep) || (deep.length > 0 && deep.length < 4))
+        return 'unknown';
+    if (!Number.isFinite(interior))
+        return 'unknown';
+    for (const alpha of [...corners.slice(0, 4), ...edges.slice(0, 4), ...deep.slice(0, 4)]) {
+        if (!Number.isFinite(alpha))
+            return 'unknown';
+    }
+    if (interior <= 0)
+        return settled && isAllZeroSample(sample) ? 'transparent' : 'unknown';
+    if (edges.slice(0, 4).some(alpha => alpha < interior - ALPHA_DROP_THRESHOLD) ||
+        deep.slice(0, 4).some(alpha => alpha < interior - ALPHA_DROP_THRESHOLD))
+        return 'transparent';
+    if (corners.slice(0, 4).some(alpha => alpha < interior - ALPHA_DROP_THRESHOLD))
+        return 'self-rounded';
+    return 'opaque';
+}
+
+/** Whether the frame edge needs measuring before the detector may decide it. */
 export function needsCornerAlphaProbe(reading) {
     if (!reading?.hasValidGeometry)
+        return false;
+    if (!isDecoratableWindowType(reading.windowType))
+        return false;
+    if (!(reading.frameWidth >= CORNER_PROBE_MIN_SIZE) || !(reading.frameHeight >= CORNER_PROBE_MIN_SIZE))
         return false;
     // Maximized and fullscreen answer allows_resize false, and neither is ever decorated.
     if (reading.isMaximized || reading.isFullscreen)
         return false;
-    if (reading.hasSsd || reading.hasRing)
+    if (reading.hasSsd)
         return false;
     if (reading.bufferAlpha === false || reading.nativeLikeCorners)
         return false;
-    return requiresCornerVerification({
-        hasSsd: reading.hasSsd,
-        sideW: 0,
-        sideH: 0,
-        bufferAlpha: reading.bufferAlpha,
-        allowsResize: reading.allowsResize,
-        windowType: reading.windowType,
-    }) !== null;
+    return true;
 }
 
 export function cornerProbeKey(reading) {

@@ -15,7 +15,7 @@ and all of them are visible in the same place:
 | Provider | How it is visible |
 |---|---|
 | libadwaita, libhandy | the process maps `libadwaita-1.so` / `libhandy-1.so` |
-| `libgtk-4.so` | the process maps `libgtk-4.so`: the `gtk4Client` answer, deliberately **not** an adwaitaLook provider. Its consumers are the gtk4-csd abstention in the detector and the resize band's native-handle gate |
+| `libgtk-4.so` | the process maps `libgtk-4.so`: the `gtk4Client` answer, deliberately **not** an adwaitaLook provider. Its consumers are the resize band's native-handle gate (a real GTK4 ring at least 12 logical px wide on every side provides its own handle) and the pick reply's tri-state label; the detector's corners and shadow axes do not read it at all |
 
 > **QAdwaitaDecorations** (`wayland-decoration-client/libqadwaitadecorations.so`, FedoraQt/QAdwaitaDecorations) is **not** a provider: its `qadwaitadecorations.cpp` rounds only the top two corners (`ceCornerRadius=12`, `arcTo` on `topLeft`/`topRight`), so it cannot supply four-corner Adwaita look. Such windows are now nativized like plain GTK3 - cleared ring + our shadow + 15px four corners - with the expected top 12px vs 15px delta and the other two corners unified by us. Not yet verified on real hardware (requires AUR `qadwaitadecorations`, not installed on Arch dev machine).
 
@@ -31,6 +31,33 @@ a program maps `libhandy-1.so`, already caught above. A theme name could therefo
 ever have *skipped* the bottom two corners of a window that needs them - the bright wedge
 with a square shadow shoulder at the bottom corners. The theme branch that used to read
 `gtk-theme` was removed for exactly that reason.
+
+The same probe machinery also measures the frame edge, in `src/platform/cornerAlpha.js`:
+`CornerProbe` samples the four corners, the four edge midpoints and the centre, each one
+device pixel just inside the frame rect (offset by the declared ring insets, scaled to the
+actor texture), plus a second point three device pixels inside each edge midpoint, and
+`classifyEdgeAlpha` in `src/lib/cornerReading.js` reduces those alphas to `opaque`,
+`transparent`, `self-rounded` or `unknown` against the interior at the same 32-level drop
+`isClipSafe` uses for a corner; both depths must read opaque, so a one-pixel anti-aliased
+rim alone cannot pass for a body. A dropped midpoint at either depth is `transparent`
+(the body does not fill the frame); dropped corners under opaque midpoints are
+`self-rounded` and keep the existing `clipSafe` meaning. The probe runs for every
+decoratable alpha-buffer window the detector would otherwise decide (ring-declaring and
+flat alike) that is at least the probe's minimum size, and never behind an SSD frame,
+whose actor is the frame client's rather than the window's, nor for a native-like window
+or a buffer with no alpha channel, whose texels cannot be transparent. Where a probe is
+required the detector answers `pending-probe` until it lands, exactly as it does for an
+unmeasured `clipSafe`; everywhere else an `unknown` edge is not applicable and the old
+readings decide. A sample is remembered for its kind only when it is both clip-safe and
+opaque-edged, and an opaque or self-rounded edge classification is remembered beside it
+(in the same `$XDG_CACHE_HOME/corner-probe.json` list, prefixed by its classification), so
+a resizable window of a known kind is decided on its first frame at any size; a
+transparent edge is never remembered. Edge-kind verdicts are remembered per kind with no
+theme invalidation, the same trade-off the clipSafe cache always made, and poisoning can
+only flow toward decorating, never toward standing a window down forever. Sampling with
+unknown insets never falls back to the buffer edge: it answers unknown instead. A sample
+that is still all-zero after the probe's retries settles as transparent for that window
+only, so an unpainted surface abstains instead of re-probing on every pass.
 
 The probe reads the process, not the window, so a process that maps libadwaita and
 also opens a window without client-side decoration - a splash, or one forced to SSD -

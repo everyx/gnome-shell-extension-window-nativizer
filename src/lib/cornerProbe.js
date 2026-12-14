@@ -1,6 +1,6 @@
 import GLib from 'gi://GLib';
 
-import {isClipSafe} from './cornerReading.js';
+import {classifyEdgeAlpha, isAllZeroSample, isClipSafe} from './cornerReading.js';
 import {journal} from '../platform/journal.js';
 import {readActorCornerAlpha} from '../platform/cornerAlpha.js';
 import {defaultProbeCachePath, loadProbeCache, saveProbeCache} from '../platform/probeCache.js';
@@ -10,6 +10,15 @@ import {sameSize} from '../platform/rect.js';
 const RETRY_DELAYS_MS = [100, 200, 350, 600];
 const TRANSITION_FALLBACK_MS = 400;
 const SAVE_DEBOUNCE_MS = 500;
+
+function sameInsets(a, b) {
+    if (!a || !b)
+        return a === b;
+    return Math.abs((a.left ?? 0) - (b.left ?? 0)) < 1 &&
+        Math.abs((a.top ?? 0) - (b.top ?? 0)) < 1 &&
+        Math.abs((a.right ?? 0) - (b.right ?? 0)) < 1 &&
+        Math.abs((a.bottom ?? 0) - (b.bottom ?? 0)) < 1;
+}
 
 function isActorSettled(actor) {
     if (!actor)
@@ -25,14 +34,25 @@ export class CornerProbe {
         this._cachePath = options.cachePath !== undefined
             ? options.cachePath
             : defaultProbeCachePath(options.uuid);
-        this._kindCache = this._cachePath ? loadProbeCache(this._cachePath) : new Set();
+        const stored = this._cachePath ? loadProbeCache(this._cachePath) : new Set();
+        this._kindCache = new Set();
+        this._edgeKindCache = new Map();
+        for (const entry of stored) {
+            const edgeMatch = /^edge:(opaque|self-rounded):([\s\S]+)$/.exec(entry);
+            if (edgeMatch)
+                this._edgeKindCache.set(edgeMatch[2], edgeMatch[1]);
+            else if (entry.startsWith('clip:'))
+                this._kindCache.add(entry.slice('clip:'.length));
+        }
         this._winCache = new Map();
+        this._zeroStreaks = new Map();
         this._lastSamples = new Map();
         this._pendingWaits = new Map();
         this._saveTimer = null;
         this._onCornerKnown = options.onCornerKnown ?? null;
         this._readCorners = options.readCorners ?? readActorCornerAlpha;
         this._isDecorated = options.isDecorated ?? (() => false);
+        this._getGeometry = options.getGeometry ?? null;
         this._timeoutAdd = options.timeoutAdd ?? ((delayMs, cb) =>
             GLib.timeout_add(GLib.PRIORITY_DEFAULT, delayMs, () => {
                 cb();
@@ -45,6 +65,7 @@ export class CornerProbe {
             onForget: win => {
                 this._clearWait(win);
                 this._winCache.delete(win);
+                this._zeroStreaks.delete(win);
                 this._lastSamples.delete(win);
             },
             timeoutAdd: this._timeoutAdd,
@@ -63,25 +84,43 @@ export class CornerProbe {
         const cached = this._winCache.get(win);
         if (cached && sameSize(cached, frameRect))
             return cached.value;
+        if (kindKey && this._edgeKindCache.get(kindKey) === 'self-rounded')
+            return false;
         if (kindKey && this._kindCache.has(kindKey))
             return true;
         return null;
     }
 
+    edgeAlpha(win, frameRect, kindKey = null) {
+        if (!win || !frameRect)
+            return 'unknown';
+        const cached = this._winCache.get(win);
+        if (cached && sameSize(cached, frameRect))
+            return cached.edge ?? 'unknown';
+        if (kindKey && this._edgeKindCache.has(kindKey))
+            return this._edgeKindCache.get(kindKey);
+        return 'unknown';
+    }
+
     probe(win, actor, frameRect, kindKey = null, deps = {}) {
         if (this._destroyed || !win || !actor || !frameRect || frameRect.width < 32 || frameRect.height < 32)
+            return;
+        const insets = deps.insets === undefined
+            ? {left: 0, top: 0, right: 0, bottom: 0}
+            : deps.insets;
+        if (!insets)
             return;
         if (this._isDecorated(win))
             return;
 
         const size = {width: frameRect.width, height: frameRect.height};
         const cached = this._winCache.get(win);
-        if (cached && sameSize(cached, size))
+        if (cached && sameSize(cached, size) && sameInsets(cached.insets, insets))
             return;
         if (cached)
             this._winCache.delete(win);
 
-        if (kindKey && this._kindCache.has(kindKey))
+        if (kindKey && (this._kindCache.has(kindKey) || this._edgeKindCache.has(kindKey)))
             return;
 
         const active = this._reads.pending(win);
@@ -97,6 +136,7 @@ export class CornerProbe {
             this._clearWait(win);
 
         this._reads.resetRetries(win);
+        this._zeroStreaks.delete(win);
         const rect = {
             x: frameRect.x,
             y: frameRect.y,
@@ -105,13 +145,13 @@ export class CornerProbe {
         };
         const reader = deps.readCorners ?? this._readCorners;
         if (!isActorSettled(actor)) {
-            this._waitForTransition(win, actor, rect, kindKey, reader);
+            this._waitForTransition(win, actor, rect, kindKey, reader, insets);
             return;
         }
-        this._startRead(win, actor, rect, kindKey, reader);
+        this._startRead(win, actor, rect, kindKey, reader, insets);
     }
 
-    _waitForTransition(win, actor, frameRect, kindKey, reader) {
+    _waitForTransition(win, actor, frameRect, kindKey, reader, insets = null) {
         if (this._destroyed)
             return;
         let signalId = null;
@@ -131,7 +171,7 @@ export class CornerProbe {
                 timerId = null;
             }
             if (!this._destroyed)
-                this._startRead(win, actor, frameRect, kindKey, reader);
+                this._startRead(win, actor, frameRect, kindKey, reader, insets);
         };
         if (typeof actor.connect === 'function')
             signalId = actor.connect('transitions-completed', finish);
@@ -169,22 +209,23 @@ export class CornerProbe {
         wait.cancel();
     }
 
-    _startRead(win, actor, frameRect, kindKey, reader) {
+    _startRead(win, actor, frameRect, kindKey, reader, insets = null) {
         // The transition wait and the retries land frames later, by which time the pass may have drawn.
         if (this._isDecorated(win))
             return;
         const read = (done, cancellable) => {
             Promise.resolve()
-                .then(() => reader(actor, frameRect, cancellable))
+                .then(() => reader(actor, frameRect, cancellable, insets))
                 .then(sample => done(sample, null), error => done(null, error));
         };
         this._reads.start(win, read,
-            (sample, error) => this._onSample(win, actor, frameRect, kindKey, reader, sample, error),
+            (sample, error) => this._onSample(win, actor, frameRect, kindKey, reader, insets, sample, error),
             frameRect);
     }
 
-    _onSample(win, actor, frameRect, kindKey, reader, sample, error) {
+    _onSample(win, actor, frameRect, kindKey, reader, insets, sample, error) {
         const verdict = error ? null : isClipSafe(sample);
+        const edge = error ? 'unknown' : classifyEdgeAlpha(sample);
         // Kept for the inspector only.
         const discarded = verdict !== null && this._isDecorated(win);
         this._lastSamples.set(win, {
@@ -196,24 +237,58 @@ export class CornerProbe {
         if (discarded)
             return;
         if (verdict === null) {
-            this._reads.retry(win, () => this._startRead(win, actor, frameRect, kindKey, reader), frameRect);
+            if (!error && isAllZeroSample(sample)) {
+                const streak = this._zeroStreaks.get(win);
+                const count = (streak && sameSize(streak, frameRect) ? streak.count : 0) + 1;
+                this._zeroStreaks.set(win, {width: frameRect.width, height: frameRect.height, count});
+                if (count > RETRY_DELAYS_MS.length) {
+                    this._zeroStreaks.delete(win);
+                    this._reads.resetRetries(win);
+                    this._publish(win, frameRect, kindKey, false, classifyEdgeAlpha(sample, {settled: true}), insets);
+                    return;
+                }
+            } else {
+                this._zeroStreaks.delete(win);
+            }
+            this._reads.retry(win, () => this._startRead(win, actor, frameRect, kindKey, reader, insets), frameRect);
             return;
         }
+        this._zeroStreaks.delete(win);
         this._reads.resetRetries(win);
-        this._publish(win, frameRect, kindKey, verdict);
+        this._publish(win, frameRect, kindKey, verdict, edge, insets);
     }
 
-    _publish(win, frameRect, kindKey, verdict) {
-        this._winCache.set(win, {width: frameRect.width, height: frameRect.height, value: verdict});
-        if (verdict === true && kindKey && !this._kindCache.has(kindKey)) {
-            this._kindCache.add(kindKey);
-            this._scheduleSave();
+    _publish(win, frameRect, kindKey, verdict, edge = 'unknown', insets = null) {
+        if (this._getGeometry) {
+            const current = this._getGeometry(win);
+            const fresh = current && sameSize(current, frameRect) && sameInsets(current.insets, insets);
+            if (!fresh)
+                return;
         }
+        this._winCache.set(win, {width: frameRect.width, height: frameRect.height, value: verdict, edge, insets});
+        let remembered = false;
+        if (verdict === true && edge === 'opaque' && kindKey && !this._kindCache.has(kindKey)) {
+            this._kindCache.add(kindKey);
+            remembered = true;
+        }
+        if ((edge === 'opaque' || edge === 'self-rounded') && kindKey && !this._edgeKindCache.has(kindKey)) {
+            this._edgeKindCache.set(kindKey, edge);
+            remembered = true;
+        }
+        if (remembered)
+            this._scheduleSave();
         try {
             this._onCornerKnown?.(win);
         } catch (cbError) {
             journal.failure(cbError, 'Error in onCornerKnown callback');
         }
+    }
+
+    _storedKinds() {
+        const stored = new Set([...this._kindCache].map(kindKey => `clip:${kindKey}`));
+        for (const [kindKey, edge] of this._edgeKindCache)
+            stored.add(`edge:${edge}:${kindKey}`);
+        return stored;
     }
 
     _scheduleSave() {
@@ -222,7 +297,7 @@ export class CornerProbe {
         this._saveTimer = this._timeoutAdd(SAVE_DEBOUNCE_MS, () => {
             this._saveTimer = null;
             if (!this._destroyed)
-                saveProbeCache(this._cachePath, this._kindCache);
+                saveProbeCache(this._cachePath, this._storedKinds());
         });
     }
 
@@ -235,7 +310,9 @@ export class CornerProbe {
         if (!entry.sample)
             return `null(verdict=${entry.verdict})`;
         const discarded = entry.discarded ? ' discarded=decorated' : '';
-        return `corners=[${entry.sample.corners.join(',')}] interior=${entry.sample.interior} ` +
+        const edges = Array.isArray(entry.sample.edges) ? entry.sample.edges.join(',') : 'none';
+        const deep = Array.isArray(entry.sample.edgesDeep) ? ` edgesDeep=[${entry.sample.edgesDeep.join(',')}]` : '';
+        return `corners=[${entry.sample.corners.join(',')}] edges=[${edges}]${deep} interior=${entry.sample.interior} ` +
             `verdict=${entry.verdict}${discarded}`;
     }
 
@@ -251,7 +328,7 @@ export class CornerProbe {
         if (this._saveTimer !== null) {
             this._timeoutRemove(this._saveTimer);
             this._saveTimer = null;
-            saveProbeCache(this._cachePath, this._kindCache);
+            saveProbeCache(this._cachePath, this._storedKinds());
         }
         const waits = [...this._pendingWaits.values()];
         this._pendingWaits.clear();
@@ -260,6 +337,7 @@ export class CornerProbe {
         for (const wait of waits)
             wait.cancel();
         this._winCache.clear();
+        this._zeroStreaks.clear();
         this._lastSamples.clear();
     }
 }
