@@ -519,7 +519,7 @@ otherwise have to ask for: `extensionVersion`, `monitorScale`, `theme`, `highCon
 `{"left":…,"top":…,"right":…,"bottom":…}`. `containerBox` is the resolved clip target's live box
 in that same JSON - the surface container on the container path, the window actor on the fallback -
 so it pairs with `windowActorAllocation` to show which side moved. `shadowCast` is the shadow's
-derived body cast in the same JSON, `shadowRightBand` is the snapped right-edge slice
+derived body cast in the same JSON, `shadowRightBand` is the right-edge slice
 `{x1,y1,x2,y2}`, and `shadowWidth`/`shadowHeight` are bare numbers. Booleans are `"true"`/`"false"`.
 
 **No-answer vocabulary**, kept distinct so a consumer cannot read a missing answer as a negative
@@ -760,7 +760,7 @@ trailing `= null`. A per-frame path is positional without exception, because a r
 allocation.
 
 **Allocation.** A writer on a per-frame path takes its output container as the first argument and
-returns nothing (`bandParamsInto`, `snapSliceBoxesInto`, `clipValuesInto`). Everything else returns
+returns nothing (`bandParamsInto`, `sliceBoxesInto`, `clipValuesInto`). Everything else returns
 a new record. Both forms exist on purpose, and the pair is deliberate, not an unfinished refactor.
 
 **Lifetime.** A class when something owns a lifetime, a signal or a resource; a function in `lib/`
@@ -821,8 +821,8 @@ the seven field names and their grammars. Inlining any one of them is how a key 
 `types` pass-through take the enum from the caller because the lookup has to be testable without a
 display and the namespace is not always there. The test seam and the runtime seam are one seam.
 
-**Duplication with a drift test.** `snapSliceRects` and `snapSliceBoxesInto` are the same eight
-slices in two shapes: rects for reading, boxes for a caller's container. `snapSliceRects` has no
+**Duplication with a drift test.** `sliceRects` and `sliceBoxesInto` are the same eight
+slices in two shapes: rects for reading, boxes for a caller's container. `sliceRects` has no
 `src/` caller; it survives because `tests/shadowGeometry.test.js` asserts the shadow layout against
 it and `decoration-alignment.md` quotes it as the readable statement of the arithmetic. If it is
 ever deleted, that arithmetic moves into the spec that needs it, not out of the tree.

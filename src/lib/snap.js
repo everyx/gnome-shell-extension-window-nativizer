@@ -74,15 +74,15 @@ export function cornerSpan(width, height, corner) {
 }
 
 /** Writes x0..x3 then y0..y3. */
-function writeSnappedSliceCoords(out, cast, corner, scale) {
+function writeSliceCoords(out, cast, corner) {
     const width = Math.max(0, cast.width);
     const height = Math.max(0, cast.height);
     const span = cornerSpan(width, height, corner);
 
-    const x0 = snapCoordToGrid(cast.x, scale, SnapDirection.ROUND);
-    const x3 = Math.max(snapCoordToGrid(cast.x + width, scale, SnapDirection.ROUND), x0 + 2 * span);
-    const y0 = snapCoordToGrid(cast.y, scale, SnapDirection.ROUND);
-    const y3 = Math.max(snapCoordToGrid(cast.y + height, scale, SnapDirection.ROUND), y0 + 2 * span);
+    const x0 = cast.x;
+    const x3 = Math.max(x0 + width, x0 + 2 * span);
+    const y0 = cast.y;
+    const y3 = Math.max(y0 + height, y0 + 2 * span);
 
     out[0] = x0;
     out[1] = Math.max(out[0], x0 + span);
@@ -95,9 +95,9 @@ function writeSnappedSliceCoords(out, cast, corner, scale) {
     out[7] = Math.max(out[6], y3);
 }
 
-export function snapSliceRects(cast, corner, scale) {
+export function sliceRects(cast, corner) {
     const s = [0, 0, 0, 0, 0, 0, 0, 0];
-    writeSnappedSliceCoords(s, cast, corner, scale);
+    writeSliceCoords(s, cast, corner);
 
     return [
         {x1: s[0], y1: s[4], x2: s[1], y2: s[5]},
@@ -114,8 +114,8 @@ export function snapSliceRects(cast, corner, scale) {
 const SLICE_COORDS = [0, 0, 0, 0, 0, 0, 0, 0];
 
 /** Mutates 8 caller boxes in place, reusing SLICE_COORDS: TL, TR, BL, BR, then the four edges. */
-export function snapSliceBoxesInto(boxes, cast, corner, scale) {
-    writeSnappedSliceCoords(SLICE_COORDS, cast, corner, scale);
+export function sliceBoxesInto(boxes, cast, corner) {
+    writeSliceCoords(SLICE_COORDS, cast, corner);
     const s = SLICE_COORDS;
 
     setActorBox(boxes[0], s[0], s[4], s[1], s[5]);
@@ -126,6 +126,4 @@ export function snapSliceBoxesInto(boxes, cast, corner, scale) {
     setActorBox(boxes[5], s[1], s[6], s[2], s[7]);
     setActorBox(boxes[6], s[0], s[5], s[1], s[6]);
     setActorBox(boxes[7], s[2], s[5], s[3], s[6]);
-
-    return boxes;
 }

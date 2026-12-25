@@ -498,7 +498,10 @@ for test_x in 240 241 242 243; do
         return JSON.stringify({
             x: f.x,
             left: Math.round(f.x * s),
+            right: Math.round((f.x + f.width) * s),
+            midx: Math.round((f.x + f.width / 2) * s),
             midy: Math.round((f.y + f.height / 2) * s),
+            bottom: Math.round((f.y + f.height) * s),
             scale: s
         });
     })()
@@ -595,6 +598,30 @@ if shadow_min < 185:
     sys.exit(f"red straight edge dark seam: {shadow_min} < 185 in profile {red_col}")
 if pre_body - shadow_min > 25 or pre_body > 225:
     sys.exit(f"bright straight edge hairline at 1.25x: pre-body green {pre_body} vs shadow {shadow_min} in profile {red_col}")
+
+# 1c. Right and bottom straight edges: the first exterior shadow pixel must be the darkest
+# (monotonic outward). A shadow cutout snapped on the shadow-local grid lands up to a third of a
+# device px wider than the clip cut at 4/3, showing a lighter first exterior pixel on these edges.
+def exterior_after_body(image, coords):
+    values = [image.getpixel((x, y))[1] if 0 <= x < image.width and 0 <= y < image.height else 255
+              for x, y in coords]
+    body = [i for i, g in enumerate(values) if g < 64]
+    if not body:
+        sys.exit(f"red right/bottom edge: body not reached in profile {values}")
+    start = max(body) + 1
+    return values[start:start + 6]
+
+for side, coords in (
+    ("right", [(red['right'] - 12 + i, rmidy) for i in range(25)]),
+    ("bottom", [(red['midx'], red['bottom'] - 12 + i) for i in range(25)]),
+):
+    profile = exterior_after_body(rim, coords)
+    if len(profile) < 2:
+        sys.exit(f"red {side} edge: exterior shadow not reached in profile {profile}")
+    if profile[0] < 185:
+        sys.exit(f"red {side} edge dark seam: {profile[0]} < 185 in profile {profile}")
+    if profile[0] > profile[1] + 4:
+        sys.exit(f"bright first shadow pixel on {side} edge: first {profile[0]} vs second {profile[1]} in profile {profile}")
 
 # 2. Continuous Radial Ray Scan across entire corner arc from top shoulder to left shoulder:
 # Arc center is at (cx + 15*s, cy + 15*s), radius is 15*s:

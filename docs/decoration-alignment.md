@@ -250,10 +250,10 @@ compared against native libadwaita. Two apparent discrepancies were analysed and
   live on separate Mutter Clutter actors, subject to Mutter's offscreen clipping and
   fractional blitting.
 - **Trade-off & Grid Snapping**: When `prefer-crisp-text` is enabled, the rounded clip is deliberately omitted
-  under fractional scaling to avoid resampling blur on client window content. When the clip runs, its boundary
-  snaps to the device grid with the same rounding rule the shadow cutlines use, so the body
-  is not expanded outward and adjacent 8-slice shadow quads keep their cutlines on identical physical coordinates
-  to eliminate subpixel seams.
+  under fractional scaling to avoid resampling blur on client window content. When the clip runs, its body
+  frame snaps once to the device grid; the shadow's cutout is anchored to that same body frame rather than
+  snapping its outer cast edge on the shadow-local grid, so the hole and the clip cut coincide. Adjacent
+  8-slice shadow quads share the same cutline coordinates, so no seam opens inside the shadow.
 
 ### 2. First shadow pixel darkness (185 vs native 198-200)
 
@@ -282,8 +282,8 @@ shift across subpixel boundaries (e.g. 1.33x or 1.25x scale), two phenomena emer
    to 0.5 logical px. On non-native windows declaring client shadow insets (such as Meld / GTK3
    CSD), this outward expansion inadvertently captured the obsolete 1px dark border drawn by the
    client in the outer decoration ring (`box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.23)`), while
-   the shadow slices were snapped to the physical grid, causing a one-device-px phase conflict
-   and asymmetric dark borders.
+   the shadow slices snapped independently on their own grid, causing a one-device-px phase
+   conflict and asymmetric dark borders.
 
 To solve this at the root:
 
@@ -297,8 +297,9 @@ To solve this at the root:
    the straight edge sharp and jitter-free at all subpixel positions. This is the one home of that
    decision; `architecture.md` and `decoration-painting.md` only point here.
 2. **Symmetric Device Grid Phase Locking**:
-   The clip frame snaps to the same physical grid phase as the shadow cutlines, which also snap to
-   the physical grid. `resolveClipTarget` (`lib/clipTarget.js`) picks the Wayland surface container
+   The clip body frame snaps once to the physical grid, and the shadow cutout is derived from that
+   same body frame rather than from an independent snap of its outer cast edges:
+   `resolveClipTarget` (`lib/clipTarget.js`) picks the Wayland surface container
    when it can identify it (`getSurfaceContainer`: exactly one non-foreign child, else the unique
    child whose box is compatible with the window, else fall back to the window actor);
    the buffer's subpixel phase is that container's own transform, so
@@ -307,8 +308,8 @@ To solve this at the root:
    phase in a child transform, which the offscreen FBO's box rounding cannot keep; at 1.25x the cut
    then fell a full device px inside the frame and the backdrop showed through as a bright
    hairline between the clip's cut and the shadow's cutout. `clipFrameFor` in `lib/snap.js` is the
-   one derivation of both local edges, and the shadow actor carries the phase as its own
-   translation. On this container path, this guarantees:
+   one derivation of the body frame both cuts use, and the shadow actor carries the phase as its
+   own translation. On this container path, this guarantees:
    - Zero phase drift between the clip mask and the 8-slice shadow cutout across all monitor DPI scales;
    - The clip's cut and the shadow's cutout land on one device px, with no hairline between them;
    - Obsolete client-drawn border rings outside the client frame are strictly excluded
@@ -338,10 +339,12 @@ To solve this at the root:
    1.2522 device px, the corner arc drifted up to half a device px off the pixel-snapped
    straight edge, and at 4/3 a float32 fencepost cut the bottom edge a device px short.
 3. **Alpha-Over Compositing**: Multi-layer shadows are composited with alpha-over in the shadow bake.
-4. **Physical Grid Snapping**: The small inward bleed of the shadow mesh is retained to prevent
-   subpixel seams, and slice boxes
-   are snapped to the physical grid using GTK 4.24's `gsk_rect_snap_to_grid` rules. FLOOR and
-   CEIL mirror `gsk_rect_snap_direction` exactly; ROUND is a deliberate adaptation. GSK's branch
+4. **Physical Grid Snapping at the Body Frame**: The small inward bleed of the shadow mesh is
+   retained to prevent subpixel seams. The clip and shadow body frame snaps to the physical grid
+   using GTK 4.24's `gsk_rect_snap_to_grid` rules, and the shadow's cutout is anchored to that
+   frame: slice quads share the body-derived cast's cutlines, so the hole coincides with the clip
+   cut, while the outer cast edge stays unsnapped in the transparent shadow tail. FLOOR and CEIL
+   mirror `gsk_rect_snap_direction` exactly; ROUND is a deliberate adaptation. GSK's branch
    evaluates `roundf (value + GSK_SNAP_EPSILON)` on the raw value, so `-1.5` becomes
    `roundf(-1.499) = -1` - biasing negative coordinates toward zero and breaking sign symmetry.
    We round the magnitude and reapply the sign instead, because the two edges of a body must snap
@@ -590,15 +593,13 @@ per frame do not restate a value that did not move.
 
 **The slice span is one number.** `cornerSpan` is where it comes from - the corner, or the cast's
 own half where a window is narrower than two corners - and both the destination quads
-(`snapSliceRects`) and the shadow's UVs (`shadowSlices`) are laid out with it, so the corner/edge
-texture is mapped 1:1 at every size rather than rescaled. Where the grid leaves the snapped cast a
-fraction short of two spans, the cast's far edge is grown to fit them instead of the far cutline
-being pulled in: pulling it in rescaled that corner's share of the bake and made the two corners
-show different amounts of it (measured 0.6 px at frame 75, scale 1.25, phase 0.5 - 65.5 against
-64.9). The grown edge is at most half a device px off the grid, on the side where the bake is
-already transparent. The `Math.max` chain is not redundant: two independently rounded cutlines can
-still invert by an ulp on a cast narrower than two corners, which is a fact about floats, not about
-the span.
+(`sliceRects`) and the shadow's UVs (`shadowSlices`) are laid out with it, so the corner/edge
+texture is mapped 1:1 at every size rather than rescaled. Pulling a far cutline in rescaled that
+corner's share of the bake and made the two corners show different amounts of it (measured 0.6 px at
+frame 75, scale 1.25, phase 0.5 - 65.5 against 64.9), so the quads stay anchored to the cast's
+body-derived outer edges. The `Math.max` chain is not redundant: the far cutline and the corner
+spans can still invert by an ulp on a cast narrower than two corners, which is a fact about
+floats, not about the span.
 
 **The flat safe inset's spare device px.** `flatSafeInsets` covers a 1-logical-px client border
 with `ceil(scale)` device px plus one spare on fractional scales. The geometric cut was verified

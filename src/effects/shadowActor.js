@@ -11,7 +11,7 @@ import {journal} from '../platform/journal.js';
 import {Subscriptions} from '../lib/subscriptions.js';
 import {applyPassToShadow} from './decorationPass.js';
 import {setPipelineOpacity, shadowPipelineFor, styleKey} from './shadowTexture.js';
-import {snapSliceBoxesInto} from '../lib/snap.js';
+import {sliceBoxesInto} from '../lib/snap.js';
 import {coglContextForBake} from '../platform/coglContext.js';
 import {findMetaWindowCached} from '../platform/windowActor.js';
 import {ShadowFadeStateMachine} from './shadowFade.js';
@@ -135,7 +135,7 @@ export const ShadowActor = GObject.registerClass({
     get diagnosticsView() {
         const derived = this._derived.get(this._fade?.style) ?? null;
         const cast = derived?.cast ?? null;
-        const box = derived?.boxesByScale.get(this._scale)?.boxes[7] ?? null;
+        const box = derived?.boxes?.[7] ?? null;
         return {
             width: this.width,
             height: this.height,
@@ -237,7 +237,7 @@ export const ShadowActor = GObject.registerClass({
                 slices: null,
                 corner: null,
                 cast: null,
-                boxesByScale: new Map(),
+                boxes: null,
                 pipeline: null,
             };
             this._derived.set(style, derived);
@@ -282,23 +282,12 @@ export const ShadowActor = GObject.registerClass({
             derived.slices = layout.slices;
             derived.corner = layout.corner;
             derived.cast = layout.cast;
+            if (!derived.boxes || derived.boxes.length !== derived.slices.length)
+                derived.boxes = derived.slices.map(() => new Clutter.ActorBox());
+            sliceBoxesInto(derived.boxes, derived.cast, derived.corner);
         }
 
-        let entry = derived.boxesByScale.get(scale);
-        if (!entry || entry.boxes.length !== derived.slices.length) {
-            entry = {
-                boxes: derived.slices.map(() => new Clutter.ActorBox()),
-                cast: null,
-            };
-            derived.boxesByScale.set(scale, entry);
-        }
-
-        if (slicesChanged || entry.cast !== derived.cast) {
-            snapSliceBoxesInto(entry.boxes, derived.cast, derived.corner, scale);
-            entry.cast = derived.cast;
-        }
-
-        return entry.boxes;
+        return derived.boxes;
     }
 
     /** A paint that draws nothing has no cut to be misaligned, and it must still re-arm the latch. */
