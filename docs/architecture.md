@@ -225,17 +225,19 @@ boundary align to GTK 4.24's device-pixel grid:
   container. The clip's FBO-scale candidates therefore come from the buffer and its display scale
   from the frame, so a ring that reaches the next monitor before the body cannot cut the body short.
 - **Actor-local snapping**: snapping is deliberately confined to the actor-local coordinate
-  space. Cutlines stay geometrically invariant while the window moves, leaving stage translation
-  entirely to the GPU transform. The trade-off is a subpixel phase offset on stage, in exchange
-  for eliminating subpixel shimmering/crawling and hot-path allocations during drags; the clip's
-  container target carries the offset in its own transform and the shadow actor pays it back by
-  folding the same phase into its translation (`shadowPhaseOffset`).
-- **Multi-monitor cache isolation**: a window can be rendered across displays of differing DPI,
-  so snapped shadow boxes are cached per physical scale to prevent cache thrashing.
-- **Device-grid clip boundary**: the clip's body snaps to the same grid the shadow cutlines use,
-  so the two share one grid and no subpixel seam appears between them. When a foreign extension
-  injects an intermediate widget into the window hierarchy, the target resolver bypasses it to
-  attach directly to the compatible surface.
+  space of the body frame. Cutlines stay geometrically invariant while the window moves, leaving
+  stage translation entirely to the GPU transform. The trade-off is a subpixel phase offset on
+  stage, in exchange for eliminating subpixel shimmering/crawling and hot-path allocations during
+  drags; the clip's container target carries the offset in its own transform and the shadow actor
+  pays it back by folding the same phase into its translation (`shadowPhaseOffset`).
+- **Cast-anchored slice boxes**: the shadow's slice boxes derive from the body-anchored cast and
+  are cached per cast, not per scale, so a move or resize recomputes once and no independent
+  shadow-local snap can pull the cutout off the clip cut.
+- **Device-grid clip boundary**: the clip's body snaps to the device grid once, and the shadow's
+  cutout is derived from the same body frame, so the two coincide and no subpixel seam appears
+  between them; the outer cast edge stays unsnapped in the transparent shadow tail. When a foreign
+  extension injects an intermediate widget into the window hierarchy, the target resolver bypasses
+  it to attach directly to the compatible surface.
 
 A resizable window the band decision draws for also gets a resize band - the only actor outside
 the window picker that takes input: a transparent container with four reactive strips, one per

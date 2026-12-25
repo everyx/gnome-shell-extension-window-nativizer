@@ -12,8 +12,8 @@ import {
     clipFrameFor,
     snapActorBodyFrame,
     snapCoordToGrid,
-    snapSliceBoxesInto,
-    snapSliceRects,
+    sliceBoxesInto,
+    sliceRects,
     ZERO_PHASE,
 } from '../src/lib/snap.js';
 import {INTEGRAL_EPSILON, isPositiveFinite, SNAP_EPSILON, SnapDirection} from '../src/platform/numeric.js';
@@ -117,7 +117,7 @@ describe('property: snap', () => {
             expect(snapCoordToGrid(12.345, scale)).toBe(12.345);
     });
 
-    it('keeps all 8 slice boxes ordered and finite for any cast, corner and scale', () => {
+    it('keeps all 8 slice boxes ordered and finite for any cast and corner', () => {
         const rng = mulberry32(0xc0ffee);
         for (let i = 0; i < ITER; i++) {
             const cast = {
@@ -127,10 +127,9 @@ describe('property: snap', () => {
                 height: range(rng, -50, 900),
             };
             const corner = range(rng, 0, 150);
-            const scale = pick(rng, [...GOOD_SCALES, ...BAD_SCALES]);
             const boxes = Array.from({length: 8}, makeBox);
 
-            snapSliceBoxesInto(boxes, cast, corner, scale);
+            sliceBoxesInto(boxes, cast, corner);
 
             for (const b of boxes) {
                 expect(b.x1).toBeLessThanOrEqual(b.x2);
@@ -448,7 +447,7 @@ describe('property: snap slices', () => {
                 width: range(rng, 0, 900), height: range(rng, 0, 900),
             };
             const corner = range(rng, 0, 150);
-            const rects = snapSliceRects(cast, corner, pick(rng, GOOD_SCALES));
+            const rects = sliceRects(cast, corner);
             const [tl, tr, bl, br, top, bottom, left, right] = rects;
             const context = JSON.stringify({cast, corner});
             // Each pair is one edge of two quads; restating the two numbers separately would be a
@@ -542,10 +541,9 @@ describe('property: shadow cover', () => {
                 x: range(rng, -50, 50), y: range(rng, -50, 50),
                 width: range(rng, 1, 400), height: range(rng, 1, 400),
             };
-            const scale = pick(rng, GOOD_SCALES);
             const boxes = shadowSlices(shadowGeometry(radius), cast.width, cast.height);
-            const rects = snapSliceRects(cast, corner, scale);
-            const context = JSON.stringify({cast, scale});
+            const rects = sliceRects(cast, corner);
+            const context = JSON.stringify({cast});
             const first = rects[0].x2 - rects[0].x1;
             // One number for all four: a corner that showed a different amount than its mirror
             // would be a shadow that leans, and a span the UV table did not share would rescale it.
@@ -561,14 +559,12 @@ describe('property: shadow cover', () => {
         const radius = 15;
         const {corner} = shadowGeometry(radius);
         for (const frame of [200, 400, 900]) {
-            for (const scale of [1, 1.25, 4 / 3, 1.5, 1.75, 2, 3]) {
-                const rects = snapSliceRects({x: 0.5, y: 0.5,
-                    width: frame + 2 * SHADOW_PAD, height: frame + 2 * SHADOW_PAD}, corner, scale);
-                for (const [index, axis] of [[0, 'x'], [1, 'x'], [2, 'y'], [3, 'y']]) {
-                    const span = axis === 'x' ? rects[index].x2 - rects[index].x1 : rects[index].y2 - rects[index].y1;
-                    expect(span).withContext(`frame ${frame} scale ${scale} corner ${index}`)
-                        .toBeCloseTo(corner, 9);
-                }
+            const rects = sliceRects({x: 0.5, y: 0.5,
+                width: frame + 2 * SHADOW_PAD, height: frame + 2 * SHADOW_PAD}, corner);
+            for (const [index, axis] of [[0, 'x'], [1, 'x'], [2, 'y'], [3, 'y']]) {
+                const span = axis === 'x' ? rects[index].x2 - rects[index].x1 : rects[index].y2 - rects[index].y1;
+                expect(span).withContext(`frame ${frame} corner ${index}`)
+                    .toBeCloseTo(corner, 9);
             }
         }
     });

@@ -5,8 +5,8 @@
 import {
     snapActorBodyFrame,
     snapCoordToGrid,
-    snapSliceBoxesInto,
-    snapSliceRects,
+    sliceBoxesInto,
+    sliceRects,
 } from '../src/lib/snap.js';
 import {SnapDirection} from '../src/platform/numeric.js';
 import {resolveMonitorBounds} from '../src/platform/display.js';
@@ -42,9 +42,10 @@ function createMockBox() {
     };
 }
 
-function snapSliceBoxes(cast, corner, scale) {
+function sliceBoxes(cast, corner) {
     const boxes = Array.from({length: 8}, createMockBox);
-    return snapSliceBoxesInto(boxes, cast, corner, scale);
+    sliceBoxesInto(boxes, cast, corner);
+    return boxes;
 }
 
 describe('snapCoordToGrid direction modes', () => {
@@ -131,10 +132,10 @@ describe('snapCoordToGrid', () => {
     });
 });
 
-describe('snapSliceBoxes', () => {
-    it('produces 8 contiguous boxes with zero seams on integer scale', () => {
+describe('sliceBoxes', () => {
+    it('produces 8 contiguous boxes with zero seams', () => {
         const cast = {x: 10, y: 20, width: 500, height: 300};
-        const boxes = snapSliceBoxes(cast, 45, 1.0);
+        const boxes = sliceBoxes(cast, 45);
 
         expect(boxes.length).toBe(8);
 
@@ -159,54 +160,49 @@ describe('snapSliceBoxes', () => {
         expect(boxes[7].y + boxes[7].height).toBe(boxes[3].y);
     });
 
-    it('guarantees seamless alignment on fractional and high-DPI scales (1.25x - 3.0x)', () => {
-        for (const scale of [1.25, 1.3333, 1.5, 1.75, 2.0, 2.25, 2.5, 3.0]) {
-            const cast = {x: 12.3, y: 18.7, width: 456.7, height: 289.4};
-            const boxes = snapSliceBoxes(cast, 45, scale);
+    it('guarantees seamless alignment on fractional casts', () => {
+        const cast = {x: 12.3, y: 18.7, width: 456.7, height: 289.4};
+        const boxes = sliceBoxes(cast, 45);
 
-            // Zero seam tolerance: exact cutline equality
-            expect(boxes[0].x2).toBe(boxes[4].x1);
-            expect(boxes[4].x2).toBe(boxes[1].x1);
+        // Zero seam tolerance: exact cutline equality
+        expect(boxes[0].x2).toBe(boxes[4].x1);
+        expect(boxes[4].x2).toBe(boxes[1].x1);
+        expect(boxes[2].x2).toBe(boxes[5].x1);
+        expect(boxes[5].x2).toBe(boxes[3].x1);
 
-            expect(boxes[2].x2).toBe(boxes[5].x1);
-            expect(boxes[5].x2).toBe(boxes[3].x1);
+        expect(boxes[0].y2).toBe(boxes[6].y1);
+        expect(boxes[6].y2).toBe(boxes[2].y1);
+        expect(boxes[1].y2).toBe(boxes[7].y1);
+        expect(boxes[7].y2).toBe(boxes[3].y1);
 
-            expect(boxes[0].y2).toBe(boxes[6].y1);
-            expect(boxes[6].y2).toBe(boxes[2].y1);
+        // Double arithmetic consistency (within IEEE-754 epsilon)
+        expect(boxes[0].x + boxes[0].width).toBeCloseTo(boxes[4].x, 10);
+        expect(boxes[4].x + boxes[4].width).toBeCloseTo(boxes[1].x, 10);
 
-            expect(boxes[1].y2).toBe(boxes[7].y1);
-            expect(boxes[7].y2).toBe(boxes[3].y1);
+        expect(boxes[2].x + boxes[2].width).toBeCloseTo(boxes[5].x, 10);
+        expect(boxes[5].x + boxes[5].width).toBeCloseTo(boxes[3].x, 10);
 
-            // Double arithmetic consistency (within IEEE-754 epsilon)
-            expect(boxes[0].x + boxes[0].width).toBeCloseTo(boxes[4].x, 10);
-            expect(boxes[4].x + boxes[4].width).toBeCloseTo(boxes[1].x, 10);
+        expect(boxes[0].y + boxes[0].height).toBeCloseTo(boxes[6].y, 10);
+        expect(boxes[6].y + boxes[6].height).toBeCloseTo(boxes[2].y, 10);
 
-            expect(boxes[2].x + boxes[2].width).toBeCloseTo(boxes[5].x, 10);
-            expect(boxes[5].x + boxes[5].width).toBeCloseTo(boxes[3].x, 10);
-
-            expect(boxes[0].y + boxes[0].height).toBeCloseTo(boxes[6].y, 10);
-            expect(boxes[6].y + boxes[6].height).toBeCloseTo(boxes[2].y, 10);
-
-            expect(boxes[1].y + boxes[1].height).toBeCloseTo(boxes[7].y, 10);
-            expect(boxes[7].y + boxes[7].height).toBeCloseTo(boxes[3].y, 10);
-        }
+        expect(boxes[1].y + boxes[1].height).toBeCloseTo(boxes[7].y, 10);
+        expect(boxes[7].y + boxes[7].height).toBeCloseTo(boxes[3].y, 10);
     });
 
-    it('mutates boxes in place with zero allocation via snapSliceBoxesInto', () => {
+    it('mutates boxes in place with zero allocation via sliceBoxesInto', () => {
         const existingBoxes = Array.from({length: 8}, createMockBox);
 
         const cast = {x: 10, y: 20, width: 400, height: 300};
-        const returned = snapSliceBoxesInto(existingBoxes, cast, 30, 1.25);
+        sliceBoxesInto(existingBoxes, cast, 30);
 
-        expect(returned).toBe(existingBoxes);
-        expect(existingBoxes[0].x).toBe(10.4);
-        expect(existingBoxes[0].y).toBe(20.0);
-        // The span is the corner reach itself, so the corner texture is not rescaled: 30 at
-        // every scale. Snapping the inner cutline on its own used to yield 29.6 here.
+        expect(existingBoxes[0].x).toBe(10);
+        expect(existingBoxes[0].y).toBe(20);
+        // The cast is the anchor: the span is the corner reach itself, so the corner texture maps
+        // 1:1 and the outer edge stays on the body-derived cast rather than snapping alone.
         expect(existingBoxes[0].width).toBeCloseTo(30.0, 4);
     });
 
-    it('writes the same coordinates as snapSliceRects across the input matrix', () => {
+    it('writes the same coordinates as sliceRects across the input matrix', () => {
         // The box writer computes straight into the actor boxes; this pins it value-for-value to the
         // rect form so the two cannot drift while one is the hot path and one is the readable form.
         const casts = [
@@ -216,15 +212,13 @@ describe('snapSliceBoxes', () => {
             {x: -300, y: -300, width: -50, height: 0},
         ];
         for (const cast of casts) {
-            for (const scale of [1.0, 1.25, 4 / 3, 1.75, 2.0]) {
-                const boxes = snapSliceBoxes(cast, 45, scale);
-                const rects = snapSliceRects(cast, 45, scale);
-                for (let i = 0; i < rects.length; i++) {
-                    expect(boxes[i].x1).toBe(rects[i].x1);
-                    expect(boxes[i].y1).toBe(rects[i].y1);
-                    expect(boxes[i].x2).toBe(rects[i].x2);
-                    expect(boxes[i].y2).toBe(rects[i].y2);
-                }
+            const boxes = sliceBoxes(cast, 45);
+            const rects = sliceRects(cast, 45);
+            for (let i = 0; i < rects.length; i++) {
+                expect(boxes[i].x1).toBe(rects[i].x1);
+                expect(boxes[i].y1).toBe(rects[i].y1);
+                expect(boxes[i].x2).toBe(rects[i].x2);
+                expect(boxes[i].y2).toBe(rects[i].y2);
             }
         }
     });
@@ -238,7 +232,7 @@ describe('snapSliceBoxes', () => {
         }));
 
         const cast = {x: 10, y: 20, width: 400, height: 300};
-        snapSliceBoxesInto(existingBoxes, cast, 30, 1.25);
+        sliceBoxesInto(existingBoxes, cast, 30);
 
         expect(initCalls.length).toBe(8);
         // Corner-TL right edge matches Top-Edge left edge exactly
@@ -248,7 +242,7 @@ describe('snapSliceBoxes', () => {
     });
 
     it('safely clamps degenerate or negative window sizes without coordinate inversion', () => {
-        const boxes = snapSliceBoxes({x: 10, y: 10, width: -50, height: 0}, 45, 1.0);
+        const boxes = sliceBoxes({x: 10, y: 10, width: -50, height: 0}, 45);
         for (const box of boxes) {
             expect(box.width).toBe(0);
             expect(box.height).toBe(0);
@@ -256,10 +250,10 @@ describe('snapSliceBoxes', () => {
     });
 
     it('enforces monotonic ordering preventing coordinate inversion on floating-point non-associativity', () => {
-        // cast where IEEE-754 non-associativity at 1.75x would cause (cast.x + c) to round to 1774
-        // and (cast.x + width - c) to round to 1773, causing a 1-pixel coordinate inversion without sx2 = Math.max(sx1, x2)
+        // A cast narrower than two corners makes x3 - span and x0 + span meet through different
+        // associations; the clamps keep the middle slice non-negative.
         const cast = {x: 1000.333, y: 0, width: 26.19, height: 100};
-        const boxes = snapSliceBoxes(cast, 25, 1.75);
+        const boxes = sliceBoxes(cast, 25);
 
         // Top edge and bottom edge slice widths must be clamped to 0, never negative
         expect(boxes[4].width).toBe(0);

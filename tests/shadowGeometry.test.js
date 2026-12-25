@@ -5,11 +5,12 @@
 
 import {clipTargetReadChanged, settleUndecidedState, shadowBodyWarning, shadowCastRect, shadowGeometry, shadowLayout, shadowPhaseOffset, shadowSlices, shadowTranslation, SHADOW_BODY_TOLERANCE, SHADOW_PAD}
     from '../src/effects/shadowGeometry.js';
-import {clipFrameFor, snapActorBodyFrame, snapSliceRects} from '../src/lib/snap.js';
-import {FLAT_SAFE_INSET} from '../src/lib/frame.js';
+import {clipFrameFor, sliceRects, snapActorBodyFrame} from '../src/lib/snap.js';
+import {FLAT_SAFE_INSET, flatSafeInsets} from '../src/lib/frame.js';
 import {getAppliedSubpixelPhase, getWindowSubpixelOffset} from '../src/platform/windowPhase.js';
 import {resolveClipPhase} from '../src/lib/clipTarget.js';
 import {ADWAITA_STYLE} from '../src/lib/adwaitaStyle.generated.js';
+import {SHADOW_BAKE_ORIGIN} from '../src/lib/shadowBake.js';
 import {checkDecorationEligibility} from '../src/lib/detector.js';
 
 describe('shadowGeometry', () => {
@@ -129,11 +130,11 @@ describe('clip cut and shadow cutout share one physical edge', () => {
     });
 
     // The phase the clip and the shadow actually resolve at a scale, read by walking the window
-    // actor across one logical pixel. The surface container carries a non-zero layout offset so
-    // the walk exercises the container term too. Integer scales contribute only zero.
+    // actor across one logical pixel on both axes. The surface container carries non-zero layout
+    // offsets so the walk exercises the container term too. Integer scales contribute only zero.
     const phasesFor = scale => {
         const original = globalThis.global;
-        const container = {x: 0.5, y: 0, width: 1920, height: 1080};
+        const container = {x: 0.5, y: 0.25, width: 1920, height: 1080};
         const actor = {x: 0, y: 0, get_children: () => [container]};
         const win = {
             get_client_type: () => 0, // WAYLAND
@@ -153,10 +154,13 @@ describe('clip cut and shadow cutout share one physical edge', () => {
         try {
             const seen = [];
             for (let x = 0; x < 8; x++) {
-                actor.x = x;
-                const phase = getWindowSubpixelOffset(win);
-                if (!seen.some(s => Math.abs(s.x - phase.x) < 1e-9 && Math.abs(s.y - phase.y) < 1e-9))
-                    seen.push(phase);
+                for (let y = 0; y < 8; y++) {
+                    actor.x = x;
+                    actor.y = y;
+                    const phase = getWindowSubpixelOffset(win);
+                    if (!seen.some(s => Math.abs(s.x - phase.x) < 1e-9 && Math.abs(s.y - phase.y) < 1e-9))
+                        seen.push(phase);
+                }
             }
             return seen;
         } finally {
@@ -164,43 +168,106 @@ describe('clip cut and shadow cutout share one physical edge', () => {
         }
     };
 
-    it('lands the clip frame edge on the shadow hole edge at every phase', () => {
+    const mapBake = (value, start, end, t1, t2, buffer) =>
+        start + ((value / buffer - t1) / (t2 - t1)) * (end - start);
+
+    // Derive the hole boundary from the real slice quads and their UV mapping: the hole sits
+    // SHADOW_PAD bake px inside the cast's outer edge, so where a quad lands moves it.
+    const holeFromSlices = (layout, styleRadius) => {
+        const geometry = shadowGeometry(styleRadius);
+        const slices = layout.slices;
+        const rects = sliceRects(layout.cast, layout.corner);
+        const buffer = geometry.buffer;
+        const near = SHADOW_BAKE_ORIGIN + SHADOW_PAD;
+        const far = buffer - 1 - SHADOW_PAD;
+        return {
+            left: mapBake(near, rects[6].x1, rects[6].x2, slices[6].s1, slices[6].s2, buffer),
+            right: mapBake(far, rects[7].x1, rects[7].x2, slices[7].s1, slices[7].s2, buffer),
+            top: mapBake(near, rects[4].y1, rects[4].y2, slices[4].t1, slices[4].t2, buffer),
+            bottom: mapBake(far, rects[5].y1, rects[5].y2, slices[5].t1, slices[5].t2, buffer),
+        };
+    };
+
+    const cornerTangents = (layout, styleRadius) => {
+        const geometry = shadowGeometry(styleRadius);
+        const slices = layout.slices;
+        const rects = sliceRects(layout.cast, layout.corner);
+        const buffer = geometry.buffer;
+        const radius = ADWAITA_STYLE.window.radius;
+        const near = SHADOW_BAKE_ORIGIN + SHADOW_PAD;
+        const far = buffer - 1 - SHADOW_PAD;
+        const point = (index, bx, by) => ({
+            x: mapBake(bx, rects[index].x1, rects[index].x2, slices[index].s1, slices[index].s2, buffer),
+            y: mapBake(by, rects[index].y1, rects[index].y2, slices[index].t1, slices[index].t2, buffer),
+        });
+        return [
+            {corner: 'tl', mapped: point(0, near + radius, near)},
+            {corner: 'tr', mapped: point(1, far - radius, near)},
+            {corner: 'bl', mapped: point(2, near + radius, far)},
+            {corner: 'br', mapped: point(3, far - radius, far)},
+        ];
+    };
+
+    it('lands the clip frame edge on the shadow hole edge at every phase through real slice boxes', () => {
         const sizes = [
             {width: 400, height: 300},
             {width: 652, height: 502},
         ];
-        const insetsCases = [
-            ring(0, 0, 0, 0),
-            FLAT_SAFE_INSET,
-            ring(25, 25, 25, 25),
-            ring(0, 24, 0, 24),
-        ];
-        const scales = [1.0, 1.25, 4 / 3, 2.0];
+        const scales = [1.0, 1.25, 4 / 3, 5 / 3, 1.5, 2.0];
+        const styleRadius = ADWAITA_STYLE.window.radius;
+        const windowPos = {x: 241.25, y: 199.75};
         let worst = 0;
 
-        for (const size of sizes) {
-            for (const insets of insetsCases) {
-                for (const scale of scales) {
-                    for (const phase of phasesFor(scale)) {
+        for (const scale of scales) {
+            const insetsCases = [
+                ring(0, 0, 0, 0),
+                FLAT_SAFE_INSET,
+                flatSafeInsets(scale),
+                ring(4, 4, 4, 4),
+                ring(25, 25, 25, 25),
+                ring(0, 24, 0, 24),
+            ];
+            const phases = phasesFor(scale);
+            for (const size of sizes) {
+                for (const insets of insetsCases) {
+                    for (const phase of phases) {
+                        const layout = shadowLayout({radius: styleRadius},
+                            shadowActorFor(size), insets, scale);
+                        const hole = holeFromSlices(layout, styleRadius);
                         const clip = clipFrameFor(size, insets, scale, phase);
-                        const cast = shadowCastRect(shadowActorFor(size), insets, scale);
-                        // Shadow actor local -> window actor local: the bind constraint puts its
-                        // origin SHADOW_PAD out, the hole sits SHADOW_PAD back in, and the actor
-                        // translation carries the phase, so the PADs cancel and only the same
-                        // phase the clip folded in is left. Both edges are the window actor's body.
-                        const hole = {
-                            x: cast.x + phase.x,
-                            y: cast.y + phase.y,
-                            right: cast.x + cast.width - SHADOW_PAD * 2 + phase.x,
-                            bottom: cast.y + cast.height - SHADOW_PAD * 2 + phase.y,
+                        const shadowOrigin = {
+                            x: windowPos.x - SHADOW_PAD,
+                            y: windowPos.y - SHADOW_PAD,
                         };
-                        const clipEdges = {x: clip.x, y: clip.y, right: clip.x + clip.width, bottom: clip.y + clip.height};
+                        const deviceShadow = {
+                            left: (shadowOrigin.x + phase.x + hole.left) * scale,
+                            right: (shadowOrigin.x + phase.x + hole.right) * scale,
+                            top: (shadowOrigin.y + phase.y + hole.top) * scale,
+                            bottom: (shadowOrigin.y + phase.y + hole.bottom) * scale,
+                        };
+                        const deviceClip = {
+                            left: (windowPos.x + clip.x) * scale,
+                            right: (windowPos.x + clip.x + clip.width) * scale,
+                            top: (windowPos.y + clip.y) * scale,
+                            bottom: (windowPos.y + clip.y + clip.height) * scale,
+                        };
                         const context = `size ${size.width}x${size.height} insets ${JSON.stringify(insets)} ` +
                             `scale ${scale} phase ${JSON.stringify(phase)}`;
-                        for (const edge of ['x', 'y', 'right', 'bottom']) {
-                            const diff = Math.abs(clipEdges[edge] * scale - hole[edge] * scale);
+                        for (const edge of ['left', 'top', 'right', 'bottom']) {
+                            const diff = Math.abs(deviceClip[edge] - deviceShadow[edge]);
                             worst = Math.max(worst, diff);
                             expect(diff).withContext(`${edge} ${context}`).toBeLessThanOrEqual(1e-6);
+                        }
+                        const expectedCorners = {
+                            tl: {x: hole.left + styleRadius, y: hole.top},
+                            tr: {x: hole.right - styleRadius, y: hole.top},
+                            bl: {x: hole.left + styleRadius, y: hole.bottom},
+                            br: {x: hole.right - styleRadius, y: hole.bottom},
+                        };
+                        for (const {corner, mapped} of cornerTangents(layout, styleRadius)) {
+                            const expected = expectedCorners[corner];
+                            expect(mapped.x).withContext(`${corner} arc x ${context}`).toBeCloseTo(expected.x, 6);
+                            expect(mapped.y).withContext(`${corner} arc y ${context}`).toBeCloseTo(expected.y, 6);
                         }
                     }
                 }
@@ -210,6 +277,38 @@ describe('clip cut and shadow cutout share one physical edge', () => {
         // One shared derivation: the disagreement is floating noise, not a physical fraction. A
         // one-physical-pixel tolerance could not see the third-of-a-pixel gap this fix closes.
         expect(worst).toBeLessThanOrEqual(1e-6);
+    });
+
+    it('keeps the 4/3 right and bottom cuts on the clip body grid, not the shadow-local grid', () => {
+        const size = {width: 492, height: 379};
+        const insets = ring(26, 23, 26, 29);
+        const scale = 4 / 3;
+        const phase = {x: 0, y: -0.25};
+        const windowPos = {x: 474, y: 235};
+        const styleRadius = ADWAITA_STYLE.window.radius;
+        const layout = shadowLayout({radius: styleRadius}, shadowActorFor(size), insets, scale);
+        const hole = holeFromSlices(layout, styleRadius);
+        const clip = clipFrameFor(size, insets, scale, phase);
+        const shadowOrigin = {x: windowPos.x - SHADOW_PAD, y: windowPos.y - SHADOW_PAD};
+        const deviceShadow = {
+            left: (shadowOrigin.x + phase.x + hole.left) * scale,
+            right: (shadowOrigin.x + phase.x + hole.right) * scale,
+            top: (shadowOrigin.y + phase.y + hole.top) * scale,
+            bottom: (shadowOrigin.y + phase.y + hole.bottom) * scale,
+        };
+        const deviceClip = {
+            left: (windowPos.x + clip.x) * scale,
+            right: (windowPos.x + clip.x + clip.width) * scale,
+            top: (windowPos.y + clip.y) * scale,
+            bottom: (windowPos.y + clip.y + clip.height) * scale,
+        };
+
+        expect(deviceClip.left).toBeCloseTo(667, 6);
+        expect(deviceClip.right).toBeCloseTo(1253, 6);
+        expect(deviceClip.top).toBeCloseTo(344, 6);
+        expect(deviceClip.bottom).toBeCloseTo(779, 6);
+        for (const edge of ['left', 'top', 'right', 'bottom'])
+            expect(deviceShadow[edge]).withContext(edge).toBeCloseTo(deviceClip[edge], 6);
     });
 });
 
@@ -392,7 +491,7 @@ describe('shadow body authority (one body for the clip and the shadow)', () => {
 
         // The snapped right band (slice 7) reaches the cast's right edge, so the PAD beyond the
         // body's right edge is painted rather than left as the missing strip.
-        const rects = snapSliceRects(layout.cast, layout.corner, 1);
+        const rects = sliceRects(layout.cast, layout.corner);
         const bodyRight = hole.x + hole.width;
         const castRight = layout.cast.x + layout.cast.width;
         expect(rects[7].x2).toBeCloseTo(castRight, 6);
@@ -912,18 +1011,15 @@ describe('shadowPhaseOffset (the shadow cuts on the clip target\'s phase source)
 
 describe('shadow slice destination span (one derivation from the UV span)', () => {
     // The corner/edge texture shows `c / buffer` of the bake (shadowSlices), so the destination
-    // quad must span exactly `c` logical px. Snapping both cutlines on its own re-derived the
-    // span, scaling the bake by up to ~0.6% instead of mapping 1:1: at 1.25x the corner came out
-    // 71.2 px for a 71 px UV span, 71.33 at 1.5x and 71.43 at 1.75x. Both cuts read one span, so
-    // the agreement is structural, and a cast under two corners - where the grid leaves the far
-    // end short of two spans - is part of the sweep.
+    // quad must span exactly `c` logical px; both cuts read one span so the agreement is
+    // structural, and a cast under two corners is part of the sweep.
     const spanFor = (index, slices, rects, buffer, axis) => {
         const s = axis === 'x' ? [slices[index].s1, slices[index].s2] : [slices[index].t1, slices[index].t2];
         const r = axis === 'x' ? [rects[index].x1, rects[index].x2] : [rects[index].y1, rects[index].y2];
         return {uv: (s[1] - s[0]) * buffer, dest: r[1] - r[0]};
     };
 
-    it('maps every corner span 1:1 across the scale matrix', () => {
+    it('maps every corner span 1:1 across the cast matrix', () => {
         const geometry = shadowGeometry(ADWAITA_STYLE.window.radius);
         const casts = [
             {x: 0.25, y: 0.2, width: 400, height: 300},
@@ -932,16 +1028,14 @@ describe('shadow slice destination span (one derivation from the UV span)', () =
             {x: 3.5, y: 1.1, width: 61, height: 200},
         ];
         for (const cast of casts) {
-            for (const scale of [1.0, 1.25, 4 / 3, 1.5, 1.75, 2.0]) {
-                const slices = shadowSlices(geometry, cast.width, cast.height);
-                const rects = snapSliceRects(cast, geometry.corner, scale);
-                for (const index of [0, 1, 2, 3]) {
-                    for (const axis of ['x', 'y']) {
-                        const {uv, dest} = spanFor(index, slices, rects, geometry.buffer, axis);
-                        expect(uv)
-                            .withContext(`slice ${index} ${axis} cast ${JSON.stringify(cast)} scale ${scale}`)
-                            .toBeCloseTo(dest, 6);
-                    }
+            const slices = shadowSlices(geometry, cast.width, cast.height);
+            const rects = sliceRects(cast, geometry.corner);
+            for (const index of [0, 1, 2, 3]) {
+                for (const axis of ['x', 'y']) {
+                    const {uv, dest} = spanFor(index, slices, rects, geometry.buffer, axis);
+                    expect(uv)
+                        .withContext(`slice ${index} ${axis} cast ${JSON.stringify(cast)}`)
+                        .toBeCloseTo(dest, 6);
                 }
             }
         }
