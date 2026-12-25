@@ -83,7 +83,7 @@ are one inequality: every decoration we draw has a frame of at least `2 * radius
 (`MIN_DECORABLE_SIZE`, `detector.js`; the visual floor is judged on the initial size, so it never
 lowers that current-size bound), which puts the cast at `2 * radius + 2 * SHADOW_PAD` = `2 * (SHADOW_PAD +
 radius)` - and `SHADOW_PAD + radius` is exactly how far the arc reaches in from the cast edge,
-so the corner the crop keeps always covers it. The straight-edge cut, the margin snapping and the inward sampling are alignment mechanisms; their
+so the corner the crop keeps always covers it. The straight-edge cut, the inward margin snapping and the inward sampling are alignment mechanisms; their
 decisions and measurements live in `decoration-alignment.md`.
 
 The clip's cut and the shadow's cutout are the same line: both are the body's edge, and they have

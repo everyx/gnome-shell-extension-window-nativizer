@@ -3,15 +3,16 @@
  * Run: pnpm test
  */
 
-import {clipTargetReadChanged, settleUndecidedState, shadowBodyWarning, shadowCastRect, shadowGeometry, shadowLayout, shadowPhaseOffset, shadowSlices, shadowTranslation, SHADOW_BODY_TOLERANCE, SHADOW_PAD}
+import {clipTargetReadChanged, settleUndecidedState, shadowBodyWarning, shadowCastRect, shadowCastRectForBody, shadowGeometry, shadowLayout, shadowPhaseOffset, shadowSlices, shadowTranslation, SHADOW_BODY_TOLERANCE, SHADOW_PAD}
     from '../src/effects/shadowGeometry.js';
-import {clipFrameFor, sliceRects, snapActorBodyFrame} from '../src/lib/snap.js';
+import {clipFrameFor, sliceRects, snapActorBodyFrame, ZERO_PHASE} from '../src/lib/snap.js';
 import {FLAT_SAFE_INSET, flatSafeInsets} from '../src/lib/frame.js';
 import {getAppliedSubpixelPhase, getWindowSubpixelOffset} from '../src/platform/windowPhase.js';
 import {resolveClipPhase} from '../src/lib/clipTarget.js';
 import {ADWAITA_STYLE} from '../src/lib/adwaitaStyle.generated.js';
 import {SHADOW_BAKE_ORIGIN} from '../src/lib/shadowBake.js';
 import {checkDecorationEligibility} from '../src/lib/detector.js';
+import {SNAP_EPSILON} from '../src/platform/numeric.js';
 
 describe('shadowGeometry', () => {
     it('sizes the bake buffer from pad, radius and the Cogl offscreen padding', () => {
@@ -91,17 +92,18 @@ describe('shadowCastRect', () => {
         });
     });
 
-    it('snaps cast rect symmetrically across physical fractional scales', () => {
+    it('snaps the cast body inward across physical fractional scales', () => {
         const declared = ring(25, 25, 25, 25);
         const scale = 1.3333333;
         const cast1x = shadowCastRect(actorSize, declared, 1.0);
         const cast133x = shadowCastRect(actorSize, declared, scale);
         expect(cast1x.width - SHADOW_PAD * 2).toBe(buffer.width - 50);
 
-        // Hollow width matches physical integer margin subtraction divided by scale:
-        const expectedPhysWidth = Math.round(buffer.width * scale) - 2 * Math.round(25 * scale);
-        const actualPhysWidth = Math.round((cast133x.width - SHADOW_PAD * 2) * scale);
-        expect(actualPhysWidth).toBe(expectedPhysWidth);
+        const body = snapActorBodyFrame(buffer, declared, scale);
+        expect(cast133x.width - SHADOW_PAD * 2).toBeCloseTo(body.width, 9);
+        expect(Math.round(body.x * scale)).toBe(34);
+        expect(Math.round((body.x + body.width) * scale)).toBe(500);
+        expect(Math.round(body.width * scale)).toBe(466);
     });
 });
 
@@ -309,6 +311,57 @@ describe('clip cut and shadow cutout share one physical edge', () => {
         expect(deviceClip.bottom).toBeCloseTo(779, 6);
         for (const edge of ['left', 'top', 'right', 'bottom'])
             expect(deviceShadow[edge]).withContext(edge).toBeCloseTo(deviceClip[edge], 6);
+    });
+
+    it('snaps the Telegram 4/3 body inward and keeps the shadow hole on it', () => {
+        const size = {width: 1137, height: 692};
+        const insets = ring(9, 8, 9, 10);
+        const scale = 1.3333333730697632;
+        const styleRadius = ADWAITA_STYLE.window.radius;
+        const layout = shadowLayout({radius: styleRadius}, shadowActorFor(size), insets, scale);
+        const hole = holeFromSlices(layout, styleRadius);
+        const clip = clipFrameFor(size, insets, scale, ZERO_PHASE);
+        const cast = shadowCastRectForBody(size, insets, scale);
+        const clipEdges = {
+            left: clip.x,
+            top: clip.y,
+            right: clip.x + clip.width,
+            bottom: clip.y + clip.height,
+        };
+        const holeEdges = {
+            left: hole.left - SHADOW_PAD,
+            top: hole.top - SHADOW_PAD,
+            right: hole.right - SHADOW_PAD,
+            bottom: hole.bottom - SHADOW_PAD,
+        };
+
+        expect(layout.cast.x).toBeCloseTo(cast.x, 9);
+        expect(layout.cast.y).toBeCloseTo(cast.y, 9);
+        expect(layout.cast.width).toBeCloseTo(cast.width, 9);
+        expect(layout.cast.height).toBeCloseTo(cast.height, 9);
+        const physical = {
+            left: clipEdges.left * scale,
+            top: clipEdges.top * scale,
+            right: clipEdges.right * scale,
+            bottom: clipEdges.bottom * scale,
+        };
+        expect(physical.left).toBeCloseTo(12, 6);
+        expect(physical.top).toBeCloseTo(11, 6);
+        expect(physical.right).toBeCloseTo(1504, 6);
+        expect(physical.bottom).toBeCloseTo(909, 6);
+        // The hole and the clip cut share the frame; both sit inside the client's opaque body.
+        for (const edge of ['left', 'top', 'right', 'bottom'])
+            expect(holeEdges[edge]).withContext(edge).toBeCloseTo(clipEdges[edge], 9);
+        const opaque = {
+            left: insets.left * scale,
+            top: insets.top * scale,
+            right: (size.width - insets.right) * scale,
+            bottom: (size.height - insets.bottom) * scale,
+        };
+        expect(physical.left).toBeGreaterThanOrEqual(opaque.left - SNAP_EPSILON);
+        expect(physical.top).toBeGreaterThan(opaque.top);
+        expect(physical.right).toBeLessThanOrEqual(opaque.right + SNAP_EPSILON);
+        expect(physical.bottom).toBeLessThan(opaque.bottom);
     });
 });
 

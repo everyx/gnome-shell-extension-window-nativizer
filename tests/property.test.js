@@ -167,6 +167,40 @@ describe('property: frame', () => {
         }
     });
 
+    it('snaps the body on the device grid and never outside the opaque body it insets', () => {
+        const rng = mulberry32(0x1a2b);
+        const scales = [0.5, 1, 1.25, 1.5, 4 / 3, 5 / 3, 2, 3];
+        for (let i = 0; i < ITER; i++) {
+            const size = {width: range(rng, 20, 1200), height: range(rng, 20, 1200)};
+            const insets = {
+                left: range(rng, 0, size.width * 0.3), top: range(rng, 0, size.height * 0.3),
+                right: range(rng, 0, size.width * 0.3), bottom: range(rng, 0, size.height * 0.3),
+            };
+            const scale = pick(rng, scales);
+            const body = snapActorBodyFrame(size, insets, scale);
+            const opaque = {
+                left: insets.left * scale,
+                top: insets.top * scale,
+                right: (size.width - insets.right) * scale,
+                bottom: (size.height - insets.bottom) * scale,
+            };
+            const edges = {
+                left: body.x * scale,
+                top: body.y * scale,
+                right: (body.x + body.width) * scale,
+                bottom: (body.y + body.height) * scale,
+            };
+            const context = JSON.stringify({size, insets, scale, body, opaque});
+            for (const [edge, value] of Object.entries(edges))
+                expect(Math.abs(value - Math.round(value))).withContext(`${edge} ${context}`)
+                    .toBeLessThanOrEqual(1e-6);
+            expect(edges.left).withContext(`left ${context}`).toBeGreaterThanOrEqual(opaque.left - SNAP_EPSILON);
+            expect(edges.top).withContext(`top ${context}`).toBeGreaterThanOrEqual(opaque.top - SNAP_EPSILON);
+            expect(edges.right).withContext(`right ${context}`).toBeLessThanOrEqual(opaque.right + SNAP_EPSILON);
+            expect(edges.bottom).withContext(`bottom ${context}`).toBeLessThanOrEqual(opaque.bottom + SNAP_EPSILON);
+        }
+    });
+
     it('frameFromInsets places the body inside the actor for non-negative insets', () => {
         const rng = mulberry32(0xf00d);
         for (let i = 0; i < ITER; i++) {
