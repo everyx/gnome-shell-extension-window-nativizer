@@ -26,7 +26,8 @@ FROM archlinux:base-20261122.0.629543
 # those checks and the probe clients load, xorg-xwayland exercises the X11 path, mesa gives the
 # session a software renderer, dbus and dconf give it a bus and a settings backend, and
 # glib2/gettext provide glib-compile-schemas and msgfmt. github-cli (`gh`) uploads the release asset:
-# the hosted runner preinstalls it, a container does not.
+# the hosted runner preinstalls it, a container does not. npm is what pnpm/action-setup's
+# self-installer runs before actions/setup-node has put its Node.js on PATH.
 RUN pacman -Sy --noconfirm archlinux-keyring \
     && pacman -Syu --noconfirm --needed \
         ca-certificates \
@@ -47,6 +48,7 @@ RUN pacman -Sy --noconfirm archlinux-keyring \
         mesa \
         meson \
         ninja \
+        npm \
         python-gobject \
         python-numpy \
         python-pillow \
