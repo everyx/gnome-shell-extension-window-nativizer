@@ -251,7 +251,7 @@ compared against native libadwaita. Two apparent discrepancies were analysed and
   fractional blitting.
 - **Trade-off & Grid Snapping**: When `prefer-crisp-text` is enabled, the rounded clip is deliberately omitted
   under fractional scaling to avoid resampling blur on client window content. When the clip runs, its body
-  frame snaps once to the device grid; the shadow's cutout is anchored to that same body frame rather than
+  frame snaps inward once to the device grid; the shadow's cutout is anchored to that same body frame rather than
   snapping its outer cast edge on the shadow-local grid, so the hole and the clip cut coincide. Adjacent
   8-slice shadow quads share the same cutline coordinates, so no seam opens inside the shadow.
 
@@ -297,7 +297,7 @@ To solve this at the root:
    the straight edge sharp and jitter-free at all subpixel positions. This is the one home of that
    decision; `architecture.md` and `decoration-painting.md` only point here.
 2. **Symmetric Device Grid Phase Locking**:
-   The clip body frame snaps once to the physical grid, and the shadow cutout is derived from that
+   The clip body frame snaps inward once to the physical grid, and the shadow cutout is derived from that
    same body frame rather than from an independent snap of its outer cast edges:
    `resolveClipTarget` (`lib/clipTarget.js`) picks the Wayland surface container
    when it can identify it (`getSurfaceContainer`: exactly one non-foreign child, else the unique
@@ -340,7 +340,7 @@ To solve this at the root:
    straight edge, and at 4/3 a float32 fencepost cut the bottom edge a device px short.
 3. **Alpha-Over Compositing**: Multi-layer shadows are composited with alpha-over in the shadow bake.
 4. **Physical Grid Snapping at the Body Frame**: The small inward bleed of the shadow mesh is
-   retained to prevent subpixel seams. The clip and shadow body frame snaps to the physical grid
+   retained to prevent subpixel seams. The clip and shadow body frame snaps inward to the physical grid
    using GTK 4.24's `gsk_rect_snap_to_grid` rules, and the shadow's cutout is anchored to that
    frame: slice quads share the body-derived cast's cutlines, so the hole coincides with the clip
    cut, while the outer cast edge stays unsnapped in the transparent shadow tail. FLOOR and CEIL
@@ -353,14 +353,16 @@ To solve this at the root:
      changes desktop rendering on negative coordinates with no bug behind it, and gives up the
      origin-odd symmetry. Option B (documented deviation) is in force. Reopen A only if a visible
      one-device-px artifact appears at negative coordinates.
-5. **Symmetric Physical Margin Snapping**:
+5. **Inward Physical Margin Snapping**:
    GTK3 CSD windows (e.g. Meld) render a 1px border stroke (`box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.23)`).
    Because Cairo strokes 1px lines using half-pixel centring (0.5px outside, 0.5px inside), independent
    absolute coordinate rounding under fractional scaling suffered from parity drift (35px vs 34px), leaving
-   stroke residue on one side. `snapActorBodyFrame` symmetrically snaps declared margins per-side to the
-   device grid (`round(margin * scale)`). Equal declared margins guarantee identical physical margin cuts
-   on all sides across all fractional scales, cleanly excising stroke residue while keeping the clip body
-   and shadow body strictly unified on the true frame.
+   stroke residue on one side. `snapActorBodyFrame` snaps each body edge inward to the device grid: `ceil`
+   for the near margins (`left`/`top`) and `floor` for the far opaque edges (`buffer - right`/`buffer - bottom`),
+   within `SNAP_EPSILON`. The clip body is therefore a subset of the client's opaque body on every side,
+   never an outward-rounded transparent strip of the ring, and the shadow cutout derives from the same
+   frame. Equal-margin cuts can differ by up to a device pixel when the buffer extent is fractional;
+   containment of the opaque body takes priority over matching the two cuts.
 6. **Ring layer as a hollow band**: The zero-blur ring layer is a hollow outset band
    rather than the filled disc the
    old shader evaluated, so it no longer floods alpha under the window edge and the first boundary

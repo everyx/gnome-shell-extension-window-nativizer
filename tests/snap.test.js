@@ -556,6 +556,24 @@ describe('snapActorBodyFrame', () => {
         expect(physBodyW).toBe(799);
     });
 
+    it('snaps the Telegram 4/3 body inward, never past the client opaque edge', () => {
+        const buffer = {width: 1137, height: 692};
+        const insets = {left: 9, top: 8, right: 9, bottom: 10};
+        const scale = 1.3333333730697632;
+        const frame = snapActorBodyFrame(buffer, insets, scale);
+        const edges = {
+            left: Math.round(frame.x * scale),
+            top: Math.round(frame.y * scale),
+            right: Math.round((frame.x + frame.width) * scale),
+            bottom: Math.round((frame.y + frame.height) * scale),
+        };
+        expect(edges).toEqual({left: 12, top: 11, right: 1504, bottom: 909});
+        expect(edges.left).toBeGreaterThanOrEqual(insets.left * scale - SNAP_EPSILON);
+        expect(edges.top).toBeGreaterThan(insets.top * scale);
+        expect(edges.right).toBeLessThanOrEqual((buffer.width - insets.right) * scale + SNAP_EPSILON);
+        expect(edges.bottom).toBeLessThan((buffer.height - insets.bottom) * scale);
+    });
+
     it('handles zero insets and null insets gracefully', () => {
         const buffer = {width: 400, height: 300};
         const frameZero = snapActorBodyFrame(buffer, {left: 0, top: 0, right: 0, bottom: 0}, 1.25);

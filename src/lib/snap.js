@@ -24,18 +24,11 @@ export function snapActorBodyFrame(bufferSize, insets, scale) {
     const rightMargin = insets?.right ?? 0;
     const bottomMargin = insets?.bottom ?? 0;
 
-    const physW = Math.round(bufferSize.width * scale);
-    const physH = Math.round(bufferSize.height * scale);
-
-    const mLeft = Math.round(leftMargin * scale);
-    const mTop = Math.round(topMargin * scale);
-    const mRight = Math.round(rightMargin * scale);
-    const mBottom = Math.round(bottomMargin * scale);
-
-    const left = mLeft / scale;
-    const top = mTop / scale;
-    const right = Math.max(mLeft, physW - mRight) / scale;
-    const bottom = Math.max(mTop, physH - mBottom) / scale;
+    // Inward so the body never includes a transparent strip of the client's ring.
+    const left = snapCoordToGrid(leftMargin, scale, SnapDirection.CEIL) || 0;
+    const top = snapCoordToGrid(topMargin, scale, SnapDirection.CEIL) || 0;
+    const right = snapCoordToGrid(bufferSize.width - rightMargin, scale, SnapDirection.FLOOR);
+    const bottom = snapCoordToGrid(bufferSize.height - bottomMargin, scale, SnapDirection.FLOOR);
 
     const width = Math.max(0, right - left);
     const height = Math.max(0, bottom - top);

@@ -233,11 +233,12 @@ boundary align to GTK 4.24's device-pixel grid:
 - **Cast-anchored slice boxes**: the shadow's slice boxes derive from the body-anchored cast and
   are cached per cast, not per scale, so a move or resize recomputes once and no independent
   shadow-local snap can pull the cutout off the clip cut.
-- **Device-grid clip boundary**: the clip's body snaps to the device grid once, and the shadow's
-  cutout is derived from the same body frame, so the two coincide and no subpixel seam appears
-  between them; the outer cast edge stays unsnapped in the transparent shadow tail. When a foreign
-  extension injects an intermediate widget into the window hierarchy, the target resolver bypasses
-  it to attach directly to the compatible surface.
+- **Device-grid clip boundary**: the clip's body snaps inward to the device grid once, so its cut
+  never includes a transparent strip of the client's ring, and the shadow's cutout is derived from
+  the same body frame, so the two coincide and no subpixel seam appears between them; the outer
+  cast edge stays unsnapped in the transparent shadow tail. When a foreign extension injects an
+  intermediate widget into the window hierarchy, the target resolver bypasses it to attach directly
+  to the compatible surface.
 
 A resizable window the band decision draws for also gets a resize band - the only actor outside
 the window picker that takes input: a transparent container with four reactive strips, one per
