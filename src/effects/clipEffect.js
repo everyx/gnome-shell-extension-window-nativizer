@@ -11,7 +11,7 @@ import {getWindowActor} from '../platform/window.js';
 import {findMetaWindowCached} from '../platform/windowActor.js';
 
 import {clipShouldRun, clipGeometryChanges, clipParamChanges, paintPlan} from './clipParams.js';
-import {readActorSize, readWindowSize} from './bodyPlan.js';
+import {readActorSize, readPaintVolumeSize, readWindowSize} from './bodyPlan.js';
 import {applyPassToClip} from './decorationPass.js';
 import {PendingSource} from './pendingSource.js';
 import {offscreenUniformsStale} from '../lib/offscreenBox.js';
@@ -230,6 +230,7 @@ export const RoundedClipEffect = GObject.registerClass({
             targetSize: readActorSize(actor),
             windowActorSize: readActorSize(getWindowActor(win)),
             windowSize,
+            paintSize: readPaintVolumeSize(actor),
             fbo,
             scale,
             candidates: this._scaleCandidates,

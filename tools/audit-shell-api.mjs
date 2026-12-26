@@ -90,6 +90,10 @@ const SURFACE = [
     // (clutter_actor_get_transform, an out-parameter that GJS returns). Diagnostic only; the
     // mirror stays the production source.
     {id: 'actor_get_transform', member: 'actor.get_transform()', repo: 'mutter', kind: 'fn', file: 'clutter/clutter/clutter-actor.h', sym: 'clutter_actor_get_transform'},
+    // The offscreen box is enlarged from the paint volume; its fractional edge moves fbo_offset.
+    {id: 'actor_get_paint_volume', member: 'actor.get_paint_volume()', repo: 'mutter', kind: 'fn', file: 'clutter/clutter/clutter-actor.h', sym: 'clutter_actor_get_paint_volume'},
+    {id: 'paint_volume_get_width', member: 'paintVolume.get_width()', repo: 'mutter', kind: 'fn', file: 'clutter/clutter/clutter-types.h', sym: 'clutter_paint_volume_get_width'},
+    {id: 'paint_volume_get_height', member: 'paintVolume.get_height()', repo: 'mutter', kind: 'fn', file: 'clutter/clutter/clutter-types.h', sym: 'clutter_paint_volume_get_height'},
     {id: 'bind_constraint_new', member: 'new Clutter.BindConstraint()', repo: 'mutter', kind: 'fn', file: 'clutter/clutter/clutter-bind-constraint.h', sym: 'clutter_bind_constraint_new'},
     {id: 'actor_meta_set_enabled', member: 'effect.set_enabled()', repo: 'mutter', kind: 'fn', file: 'clutter/clutter/clutter-actor-meta.h', sym: 'clutter_actor_meta_set_enabled'},
     {id: 'actor_meta_enabled', member: 'Clutter.ActorMeta:enabled', repo: 'mutter', kind: 'prop', file: 'clutter/clutter/clutter-actor-meta.c', sym: 'enabled'},

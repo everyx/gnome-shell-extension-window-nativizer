@@ -226,6 +226,14 @@ gdbus call --dest org.gnome.Shell --object-path /org/gnome/Shell \
   `uQuadSize=[444.75,284.25]`, `uFboOffset=[2.25,2.25]`, `target=[true, 593, 379]`. A Mutter built
   without MR !5179 would report `(440+3)x(280+3)` at `ceilf (4/3) = 2`, i.e. `886x566`, for the same
   window - not measured here, but that is the rule the old constants encoded.
+- **The box is enlarged from the paint volume, not the actor allocation.** A surface texture whose
+  device height does not divide by the monitor scale rounds the paint volume up to the next device
+  px: a 1119x653 surface at 4/3 has a 653.25 logical px tall paint volume (871 device px). That
+  quarter px crosses Clutter's `ceil(height + 0.75)` and moves `fbo_offset` one logical px, so the
+  clip shader lays its `uQuadSize`/`uFboOffset` out from the paint-volume extent while the body
+  frame stays on the actor allocation. Using the allocation here shifted the clip cut one device px
+  below the shadow cutout and opened a backdrop seam along the top edge and top corners
+  (`tests/offscreenBox.test.js`, `tests/clipParams.test.js`).
 - `move_resize_frame` to the work area, never `maximize()`: a maximize animation in a nested
   session never finishes.
 - ES modules are not hot-reloaded: every change needs a fresh shell.

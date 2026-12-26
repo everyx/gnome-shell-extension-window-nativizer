@@ -530,6 +530,24 @@ describe('paintPlan (what one paint acts on, decided as values)', () => {
         expect(plan.box.extent).toEqual({width: 403, height: 303});
     });
 
+    it('lays the shader box out from the paint volume while the frame keeps the actor size', () => {
+        const plan = paintPlan(reads({
+            targetSize: box(1119, 653), windowActorSize: box(1119, 653), windowSize: box(1119, 653),
+            paintSize: {width: 1119, height: 653.2500610351562},
+            fbo: box(1497, 876), scale: 1.3333333730697632,
+            candidates: [1.3333333730697632],
+            insets: {left: 2.25, top: 2.25, right: 2.25, bottom: 2.25},
+            phase: {x: 0, y: 0},
+        }));
+        expect(plan.size).toEqual(box(1119, 653));
+        expect(plan.frame.x).toBeCloseTo(2.25, 4);
+        expect(plan.frame.y).toBeCloseTo(2.25, 4);
+        expect(plan.frame.width).toBeCloseTo(1114.5, 4);
+        expect(plan.frame.height).toBeCloseTo(648, 4);
+        expect(plan.box.extent.height).toBeCloseTo(657, 4);
+        expect(plan.box.offsetY).toBeCloseTo(1.5, 4);
+    });
+
     it('still plans a paint for a box no scale explains', () => {
         // An FBO allocated for another size is not a reason to blank the frame. With the scale that
         // explained it known, the mask is laid out in the drawn quad; without one, the derivation.

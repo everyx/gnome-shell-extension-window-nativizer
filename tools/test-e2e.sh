@@ -385,7 +385,7 @@ RED_PHASE_LOG="$STATE_DIR/client-red.log"
 BACKDROP_PHASE_PID=$!
 "$DEV" app python3 "$ROOT/tools/gtk3-probe.py" >"$GTK3_PHASE_LOG" 2>&1 &
 GTK3_PHASE_PID=$!
-"$DEV" app env WINDOW_NATIVIZER_BODY=#ff0000 WINDOW_NATIVIZER_SIZE=600x450 \
+"$DEV" app env WINDOW_NATIVIZER_BODY=#ff0000 WINDOW_NATIVIZER_SIZE=600x410 \
     WINDOW_NATIVIZER_APP_ID=dev.windownativizer.e2e-red WINDOW_NATIVIZER_TITLE=E2E-Red \
     gjs "$ROOT/tools/probe-window.js" >"$RED_PHASE_LOG" 2>&1 &
 RED_PHASE_PID=$!
@@ -498,6 +498,7 @@ for test_x in 240 241 242 243; do
         return JSON.stringify({
             x: f.x,
             left: Math.round(f.x * s),
+            top: Math.round(f.y * s),
             right: Math.round((f.x + f.width) * s),
             midx: Math.round((f.x + f.width / 2) * s),
             midy: Math.round((f.y + f.height / 2) * s),
@@ -598,6 +599,21 @@ if shadow_min < 185:
     sys.exit(f"red straight edge dark seam: {shadow_min} < 185 in profile {red_col}")
 if pre_body - shadow_min > 25 or pre_body > 225:
     sys.exit(f"bright straight edge hairline at 1.25x: pre-body green {pre_body} vs shadow {shadow_min} in profile {red_col}")
+
+# The top edge carries the same seam class the left edge does: when the paint volume's fractional
+# height moves Clutter's FBO near edge, the clip cut sits one device px below the shadow cutout
+# and leaves a light row between the cast and the body.
+rtop, rmidx = red['top'], red['midx']
+red_top_col = [rim.getpixel((rmidx, y))[1] for y in range(rtop - 8, rtop + 8)]
+top_body_at = next((i for i, g in enumerate(red_top_col) if g < 64), None)
+if top_body_at is None:
+    sys.exit(f"red top edge: body not reached in profile {red_top_col}")
+top_pre_body = red_top_col[top_body_at - 1]
+top_shadow_min = min(red_top_col[:top_body_at])
+if top_shadow_min < 185:
+    sys.exit(f"red top edge dark seam: {top_shadow_min} < 185 in profile {red_top_col}")
+if top_pre_body - top_shadow_min > 25 or top_pre_body > 225:
+    sys.exit(f"bright top edge hairline: pre-body green {top_pre_body} vs shadow {top_shadow_min} in profile {red_top_col}")
 
 # 1c. Right and bottom straight edges: the first exterior shadow pixel must be the darkest
 # (monotonic outward). A shadow cutout snapped on the shadow-local grid lands up to a third of a

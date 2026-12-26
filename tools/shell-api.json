@@ -392,6 +392,42 @@
             }
         },
         {
+            "id": "actor_get_paint_volume",
+            "member": "actor.get_paint_volume()",
+            "repo": "mutter",
+            "kind": "fn",
+            "file": "clutter/clutter/clutter-actor.h",
+            "sym": "clutter_actor_get_paint_volume",
+            "decl": {
+                "50": "CLUTTER_EXPORT const ClutterPaintVolume * clutter_actor_get_paint_volume (ClutterActor *self);",
+                "51": "CLUTTER_EXPORT const ClutterPaintVolume * clutter_actor_get_paint_volume (ClutterActor *self);"
+            }
+        },
+        {
+            "id": "paint_volume_get_width",
+            "member": "paintVolume.get_width()",
+            "repo": "mutter",
+            "kind": "fn",
+            "file": "clutter/clutter/clutter-types.h",
+            "sym": "clutter_paint_volume_get_width",
+            "decl": {
+                "50": "CLUTTER_EXPORT gfloat clutter_paint_volume_get_width (const ClutterPaintVolume *pv);",
+                "51": "CLUTTER_EXPORT gfloat clutter_paint_volume_get_width (const ClutterPaintVolume *pv);"
+            }
+        },
+        {
+            "id": "paint_volume_get_height",
+            "member": "paintVolume.get_height()",
+            "repo": "mutter",
+            "kind": "fn",
+            "file": "clutter/clutter/clutter-types.h",
+            "sym": "clutter_paint_volume_get_height",
+            "decl": {
+                "50": "CLUTTER_EXPORT gfloat clutter_paint_volume_get_height (const ClutterPaintVolume *pv);",
+                "51": "CLUTTER_EXPORT gfloat clutter_paint_volume_get_height (const ClutterPaintVolume *pv);"
+            }
+        },
+        {
             "id": "bind_constraint_new",
             "member": "new Clutter.BindConstraint()",
             "repo": "mutter",

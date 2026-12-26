@@ -70,6 +70,23 @@ describe('offscreenQuad: one unit is one logical pixel', () => {
             .toEqual({width: 444.75, height: 284.25, offsetX: 2.25, offsetY: 2.25});
     });
 
+    it('lays out a fractional paint volume with its own near edge', () => {
+        // A 1119x653 surface actor at 4/3 has a paint volume 653.250061 logical px tall
+        // (the surface texture's 871 device px tall divided by the scale). That quarter px
+        // crosses Clutter's ceil(height + 0.75), so its enlarged top edge moves up a whole
+        // logical px: the height is the 876 px target, and the near offset is 1.5 not 2.25.
+        const paint = {width: 1119, height: 653.2500610351562};
+        const quad = offscreenQuad(paint, MONITOR_SCALE_4_3);
+        expect(quad.width * MONITOR_SCALE_4_3).toBeCloseTo(1497, 6);
+        expect(quad.height * MONITOR_SCALE_4_3).toBeCloseTo(876, 6);
+        expect(quad.offsetX).toBeCloseTo(2.25, 6);
+        expect(quad.offsetY).toBeCloseTo(1.5, 6);
+        const box = offscreenPaintBox(paint, MONITOR_SCALE_4_3, {width: 1497, height: 876});
+        expect(box.extent.height).toBeCloseTo(657, 4);
+        expect(box.offsetY).toBeCloseTo(1.5, 6);
+        expect(box.fboScale).toBe(MONITOR_SCALE_4_3);
+    });
+
     it('rounds the scaled edges to 1/256ths before the device grid, like C', () => {
         // Without this the float32 monitor scale sends the far edge to 377 instead of 376 and the
         // quad comes out 285.0 units tall against a 379px FBO: one device pixel short at the bottom.
