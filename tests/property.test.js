@@ -18,7 +18,7 @@ import {
 } from '../src/lib/snap.js';
 import {INTEGRAL_EPSILON, isPositiveFinite, SNAP_EPSILON, SnapDirection} from '../src/platform/numeric.js';
 import {FLAT_SAFE_INSET, flatSafeInsets, frameFromInsets, insetsFromRects} from '../src/lib/frame.js';
-import {previewShadowBox, shadowGeometry, shadowLayoutPosition, shadowSlices, SHADOW_PAD} from '../src/effects/shadowGeometry.js';
+import {previewShadowBox, shadowCastRectForBody, shadowGeometry, shadowLayoutPosition, shadowSlices, SHADOW_PAD} from '../src/effects/shadowGeometry.js';
 
 import {SHADOW_BAKE_EXTRA} from '../src/lib/shadowBake.js';
 import {
@@ -28,7 +28,7 @@ import {
     offscreenQuad,
     resolveOffscreenScale,
 } from '../src/lib/offscreenBox.js';
-import {BODY_SETTLE_TOLERANCE, clipShouldRun, effectiveCornerRadius, hasOffscreenArea, settleClipBody} from '../src/effects/clipParams.js';
+import {BODY_SETTLE_TOLERANCE, clipShouldRun, effectiveCornerRadius, hasOffscreenArea, paintPlan, settleClipBody} from '../src/effects/clipParams.js';
 import {windowSizeFrom} from '../src/effects/bodyPlan.js';
 import {INVARIANT_STRIKES} from '../src/lib/diagnosticInvariants.js';
 import {
@@ -43,6 +43,7 @@ import {buildRuleKey, kindFromSpecifier, parseRuleKey} from '../src/lib/rules.js
 import {isSubpixelPhase, PHASE_MAGNITUDE_BOUND} from '../src/platform/windowPhase.js';
 import {coversWindowFrame, getSurfaceContainer, isUnallocatedSurfaceBox} from '../src/platform/surfaceContainer.js';
 import {advanceFadeState, computeFadeWeights, createFadeState, transitionFadeStyle} from '../src/effects/shadowFade.js';
+import {roundedMaskAt} from '../src/effects/roundedMaskShader.js';
 
 const ITER = 400;
 const EPS = 1e-9;
@@ -1169,5 +1170,205 @@ describe('property: press intent', () => {
                 }
             }
         }
+    });
+});
+
+
+describe('property: shared body mask residue', () => {
+    const BODY_SCALES = [1, 5 / 4, 4 / 3, 3 / 2, 7 / 4, 2];
+    const DENOMINATORS = new Map([[1, 1], [5 / 4, 4], [4 / 3, 3], [3 / 2, 2], [7 / 4, 4], [2, 1]]);
+    const MONITOR_SCALE_4_3 = 1.3333333730697632;
+    const ASYMMETRIC_INSETS = [
+        {left: 0, top: 0, right: 0, bottom: 0},
+        {left: 9, top: 8, right: 9, bottom: 10},
+        {left: 26, top: 23, right: 26, bottom: 29},
+        {left: 1.5, top: 2.25, right: 3.75, bottom: 0.5},
+    ];
+
+    function bodyMaskRect(bodySize, insets, scale) {
+        const cast = shadowCastRectForBody(bodySize, insets, scale);
+        return {
+            x: cast.x + SHADOW_PAD,
+            y: cast.y + SHADOW_PAD,
+            width: cast.width - SHADOW_PAD * 2,
+            height: cast.height - SHADOW_PAD * 2,
+        };
+    }
+
+    function phasesFor(scale) {
+        const phases = [];
+        const add = (x, y) => {
+            if (!phases.some(p => Math.abs(p.x - x) < 1e-9 && Math.abs(p.y - y) < 1e-9))
+                phases.push({x, y});
+        };
+        add(0, 0);
+        for (const step of [-1, -0.5, 0.5, 1])
+            add(step / scale, -step / scale);
+        for (const rel of [0, 1, 2, 3]) {
+            const snap = Math.round(rel * scale) / scale - rel;
+            add(snap, rel % 2 === 0 ? snap : -snap);
+        }
+        return phases;
+    }
+
+    function expectSharedEdges(clip, mask, phase, scale, context) {
+        const origin = {x: -SHADOW_PAD + phase.x, y: -SHADOW_PAD + phase.y};
+        const clipEdges = {
+            left: clip.x * scale,
+            top: clip.y * scale,
+            right: (clip.x + clip.width) * scale,
+            bottom: (clip.y + clip.height) * scale,
+        };
+        const shadowEdges = {
+            left: (origin.x + mask.x) * scale,
+            top: (origin.y + mask.y) * scale,
+            right: (origin.x + mask.x + mask.width) * scale,
+            bottom: (origin.y + mask.y + mask.height) * scale,
+        };
+        expect(mask.width).withContext(`mask width ${context}`).toBeCloseTo(clip.width, 9);
+        expect(mask.height).withContext(`mask height ${context}`).toBeCloseTo(clip.height, 9);
+        for (const edge of ['left', 'top', 'right', 'bottom'])
+            expect(Math.abs(clipEdges[edge] - shadowEdges[edge]))
+                .withContext(`${edge} ${context}`).toBeLessThanOrEqual(1e-6);
+    }
+
+    function expectComplementarity(mask, scale, context) {
+        const half = {width: mask.width / 2, height: mask.height / 2};
+        const probes = [
+            {x: 0, y: 0},
+            {x: half.width - Math.min(15, half.width), y: half.height - Math.min(15, half.height)},
+            {x: half.width - 0.25, y: half.height - 0.25},
+            {x: half.width + 0.5, y: 0},
+        ];
+        for (const probe of probes) {
+            const m = roundedMaskAt(probe, half, 15, scale);
+            expect(m.keep + m.mask).withContext(`sum ${context}`).toBeCloseTo(1, 12);
+            if (m.isCorner)
+                expect(m.keep).withContext(`corner keep ${context}`).toBeCloseTo(m.cornerKeep, 12);
+            else
+                expect(m.mask).withContext(`straight mask ${context}`).toBe(1 - m.inSquare);
+        }
+    }
+
+    it('keeps clip device edges on the shadow cast-local body mask across residues, insets and phases', () => {
+        for (const scale of BODY_SCALES) {
+            const denom = DENOMINATORS.get(scale);
+            const insetsCases = [...ASYMMETRIC_INSETS, flatSafeInsets(scale)];
+            const widths = Array.from({length: denom}, (_, r) => 400 + r);
+            const heights = Array.from({length: denom}, (_, r) => 300 + r);
+            const phases = phasesFor(scale);
+            for (const width of widths) {
+                for (const height of heights) {
+                    const body = {width, height};
+                    for (const insets of insetsCases) {
+                        const mask = bodyMaskRect(body, insets, scale);
+                        for (const phase of phases) {
+                            const clip = clipFrameFor(body, insets, scale, phase);
+                            const context = JSON.stringify({body, insets, scale, phase});
+                            expectSharedEdges(clip, mask, phase, scale, context);
+                        }
+                        expectComplementarity(mask, scale, JSON.stringify({body, insets, scale}));
+                    }
+                }
+            }
+        }
+    });
+
+    it('keeps the WeChat 1119x653 4/3 paint-volume stride on the body mask', () => {
+        const body = {width: 1119, height: 653};
+        const paintSize = {width: 1119, height: 653.2500610351562};
+        const insets = {left: 9, top: 8, right: 9, bottom: 10};
+        const phase = {x: 0.25, y: -0.25};
+        expect(Math.ceil(paintSize.height + 0.75)).toBeGreaterThan(Math.ceil(body.height + 0.75));
+        const bodyQuad = offscreenQuad(body, MONITOR_SCALE_4_3);
+        const paintQuad = offscreenQuad(paintSize, MONITOR_SCALE_4_3);
+        expect(Math.abs(bodyQuad.offsetY - paintQuad.offsetY)).toBeGreaterThan(0.5);
+        expect(paintQuad.offsetY).toBeCloseTo(1.5, 6);
+
+        const plan = paintPlan({
+            targetSize: body,
+            windowActorSize: body,
+            windowSize: body,
+            paintSize,
+            scale: MONITOR_SCALE_4_3,
+            insets,
+            phase,
+            candidates: null,
+            fbo: null,
+            radius: 15,
+        });
+        expect(plan.suspend).toBeNull();
+        const clip = clipFrameFor(body, insets, MONITOR_SCALE_4_3, phase);
+        expect(plan.frame.x).toBeCloseTo(clip.x, 9);
+        expect(plan.frame.y).toBeCloseTo(clip.y, 9);
+        expect(plan.frame.width).toBeCloseTo(clip.width, 9);
+        expect(plan.frame.height).toBeCloseTo(clip.height, 9);
+        expect(plan.box.extent.height).toBeCloseTo(657, 4);
+        expect(plan.box.offsetY).toBeCloseTo(1.5, 6);
+        expectSharedEdges(plan.frame, bodyMaskRect(body, insets, MONITOR_SCALE_4_3),
+            phase, MONITOR_SCALE_4_3, 'wechat');
+        expectComplementarity(bodyMaskRect(body, insets, MONITOR_SCALE_4_3),
+            MONITOR_SCALE_4_3, 'wechat');
+    });
+
+    it('keeps the body mask fixed while paint-volume strides cross ceil(h + 0.75)', () => {
+        const strides = [0, 0.25 - 1e-4, 0.25, 0.25 + 1e-4, 1 / 3, 0.5, 0.75];
+        for (const scale of BODY_SCALES) {
+            const denom = DENOMINATORS.get(scale);
+            const insets = ASYMMETRIC_INSETS[1];
+            const widths = Array.from({length: denom}, (_, r) => 400 + r);
+            const heights = Array.from({length: denom}, (_, r) => 300 + r);
+            for (const width of widths) {
+                for (const height of heights) {
+                    const body = {width, height};
+                    const mask = bodyMaskRect(body, insets, scale);
+                    const clip = clipFrameFor(body, insets, scale, ZERO_PHASE);
+                    for (const stride of strides) {
+                        const paintSize = {width: width + stride, height: height + stride};
+                        const plan = paintPlan({
+                            targetSize: body,
+                            windowActorSize: body,
+                            windowSize: body,
+                            paintSize,
+                            scale,
+                            insets,
+                            phase: ZERO_PHASE,
+                            candidates: null,
+                            fbo: null,
+                            radius: 15,
+                        });
+                        const context = JSON.stringify({body, paintSize, scale, stride});
+                        expect(plan.suspend).withContext(`suspend ${context}`).toBeNull();
+                        expect(plan.frame.x).withContext(`frame x ${context}`).toBeCloseTo(clip.x, 9);
+                        expect(plan.frame.y).withContext(`frame y ${context}`).toBeCloseTo(clip.y, 9);
+                        expect(plan.frame.width).withContext(`frame width ${context}`).toBeCloseTo(clip.width, 9);
+                        expect(plan.frame.height).withContext(`frame height ${context}`).toBeCloseTo(clip.height, 9);
+                        const quad = offscreenQuad(paintSize, scale);
+                        expect(plan.box.extent.width).withContext(`box width ${context}`).toBeCloseTo(quad.width, 9);
+                        expect(plan.box.extent.height).withContext(`box height ${context}`).toBeCloseTo(quad.height, 9);
+                        expect(plan.box.offsetX).withContext(`box offset x ${context}`).toBeCloseTo(quad.offsetX, 9);
+                        expect(plan.box.offsetY).withContext(`box offset y ${context}`).toBeCloseTo(quad.offsetY, 9);
+                        expectSharedEdges(plan.frame, mask, ZERO_PHASE, scale, context);
+                    }
+                    const below = offscreenQuad({width, height: height + 0.25 - 1e-4}, scale);
+                    const above = offscreenQuad({width, height: height + 0.25 + 1e-4}, scale);
+                    expect(Math.abs(above.offsetY - below.offsetY))
+                        .withContext(`ceil crossing ${scale} ${width}x${height}`).toBeGreaterThan(0);
+                }
+            }
+        }
+    });
+
+    it('pins the Telegram asymmetric-inset 4/3 case to the shared device edges', () => {
+        const body = {width: 1137, height: 692};
+        const insets = {left: 9, top: 8, right: 9, bottom: 10};
+        const mask = bodyMaskRect(body, insets, MONITOR_SCALE_4_3);
+        const clip = clipFrameFor(body, insets, MONITOR_SCALE_4_3, ZERO_PHASE);
+        expectSharedEdges(clip, mask, ZERO_PHASE, MONITOR_SCALE_4_3, 'telegram');
+        expect(Math.round(clip.x * MONITOR_SCALE_4_3)).toBe(12);
+        expect(Math.round(clip.y * MONITOR_SCALE_4_3)).toBe(11);
+        expect(Math.round((clip.x + clip.width) * MONITOR_SCALE_4_3)).toBe(1504);
+        expect(Math.round((clip.y + clip.height) * MONITOR_SCALE_4_3)).toBe(909);
+        expectComplementarity(mask, MONITOR_SCALE_4_3, 'telegram');
     });
 });

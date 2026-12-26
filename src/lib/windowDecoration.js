@@ -120,13 +120,22 @@ export class WindowDecoration {
             clipScale: effect?.scale ?? null,
             clipEnabled: hasClip ? safeRead(() => Boolean(clip.enabled), null) : null,
             clipSuspended: hasClip ? safeRead(() => Boolean(effect?.suspended), null) : null,
+            clipTargetSize: effect?.targetSize ?? null,
+            clipPaintSize: effect?.paintSize ?? null,
+            clipBoxExtent: effect?.boxExtent ?? null,
+            clipBoxOffset: effect?.boxOffset ?? null,
+            clipFboScale: effect?.fboScale ?? null,
             containerBox: safeRead(() => target
                 ? {x: target.x, y: target.y, width: target.width, height: target.height}
                 : null, null),
             shadowWidth: shadow?.width ?? null,
             shadowHeight: shadow?.height ?? null,
             shadowCast: shadow?.cast ?? null,
+            shadowBodyRect: shadow?.bodyRect ?? null,
             shadowRightBand: shadow?.rightBand ?? null,
+            shadowRadius: shadow?.radius ?? null,
+            shadowMaskScale: shadow?.maskScale ?? null,
+            shadowPhaseOffset: shadow?.phaseOffset ?? null,
         };
     }
 

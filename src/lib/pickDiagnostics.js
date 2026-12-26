@@ -10,11 +10,20 @@ export const DIAGNOSTIC_DECORATION_KEYS = Object.freeze([
     'clipScale',
     'clipEnabled',
     'clipSuspended',
+    'clipTargetSize',
+    'clipPaintSize',
+    'clipBoxExtent',
+    'clipBoxOffset',
+    'clipFboScale',
     'containerBox',
     'shadowWidth',
     'shadowHeight',
     'shadowCast',
+    'shadowBodyRect',
     'shadowRightBand',
+    'shadowRadius',
+    'shadowMaskScale',
+    'shadowPhaseOffset',
 ]);
 
 /** No probe; a miss is 'unknown', not false. */

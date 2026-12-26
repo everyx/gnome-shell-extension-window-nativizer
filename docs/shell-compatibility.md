@@ -62,6 +62,12 @@ Anything here that stops being true is an upstream compatibility break, not an i
 | `Clutter.OffscreenEffect:vfunc_paint_target()` | 50–51 stable | [why](shell-api.md#offscreen_effect_paint_target) |
 | `effect.set_uniform_float()` | 50 absent / 51 | [why](shell-api.md#clutter_set_uniform_float) |
 | `pipeline.set_uniform_float()` | 50–51 stable | [why](shell-api.md#cogl_pipeline_set_uniform_float) |
+| `Cogl.Snippet.new()` | 50–51 stable | [why](shell-api.md#cogl_snippet_new) |
+| `Cogl.SnippetHook` | 50–51 stable | [why](shell-api.md#cogl_snippet_hook) |
+| `pipeline.add_snippet()` | 50–51 stable | [why](shell-api.md#cogl_pipeline_add_snippet) |
+| `pipeline.get_uniform_location()` | 50–51 stable | [why](shell-api.md#cogl_pipeline_get_uniform_location) |
+| `pipeline.set_uniform_matrix()` | 50–51 stable | [why](shell-api.md#cogl_pipeline_set_uniform_matrix) |
+| `framebuffer.get_modelview_matrix()` | 50–51 stable | [why](shell-api.md#cogl_framebuffer_get_modelview_matrix) |
 | `Cogl.PixelFormat` | 50–51 stable | [why](shell-api.md#cogl_pixel_format) |
 | `Clutter.CursorType` | 50–51 stable | [why](shell-api.md#clutter_cursor_type) |
 | `effect.set_uniform_float() [Shell.GLSLEffect]` | 50 / 51 absent | [why](shell-api.md#shell_glsl_set_uniform_float) |
