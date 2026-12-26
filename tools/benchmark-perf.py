@@ -270,6 +270,12 @@ def stop_process(proc):
             proc.kill()
             proc.wait()
 
+def client_env(shell_pid):
+    runtime_dir = session_env.session_var(shell_pid, "XDG_RUNTIME_DIR")
+    return dict(os.environ, WAYLAND_DISPLAY=WINDOW_NATIVIZER_DISPLAY,
+                **({"XDG_RUNTIME_DIR": runtime_dir} if runtime_dir else {}))
+
+
 def start_client(env, stress=False, steps=150):
     """Launch the perf client and wait until it reports its window is up."""
     args = ["python3", CLIENT_SCRIPT] + (["--stress", "--steps", str(steps)] if stress else [])
@@ -315,7 +321,7 @@ def measure_stress_cpu(shell_pid, env, steps, bus, expect_band=None, stress_dead
 
 
 def run_single_test(enabled, round_idx, shell_pid, bus, idle_secs=4.0, stress_steps=150):
-    env = dict(os.environ, WAYLAND_DISPLAY=WINDOW_NATIVIZER_DISPLAY)
+    env = client_env(shell_pid)
 
     # Clean previous processes, then wait for the stage to drain (it usually takes
     # one poll): the old fixed 0.3s either waited too long or not long enough.
@@ -409,7 +415,7 @@ def run_band_phase(shell_pid, bus, rounds, stress_steps):
     """The band's own cost with everything else held still: only the resize axis moves.
     Memory is read on an idle window in A-B-A order so drift cancels; the idle hold and the resize
     runs each get their own window, so one block's client cannot end another's measurement."""
-    env = dict(os.environ, WAYLAND_DISPLAY=WINDOW_NATIVIZER_DISPLAY)
+    env = client_env(shell_pid)
     subprocess.call(["pkill", "-9", "-f", "perf-client.py"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     time.sleep(0.5)
     set_extension_state(True, bus)
