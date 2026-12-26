@@ -87,6 +87,22 @@ describe('offscreenQuad: one unit is one logical pixel', () => {
         expect(box.fboScale).toBe(MONITOR_SCALE_4_3);
     });
 
+    it('uses the paint-volume origin, which can leave the actor allocation', () => {
+        // xtty at 4/3: actor 1278x812, its surface paint volume extends 23px outside on the left/top
+        // (origin -23,-23, size 1324x858.264). The enlarged box is still 1770x1148 device px, but
+        // its origin is 25.5/24 logical from the actor, not the 2.25/1.5 an origin-0 box gets.
+        const paint = {x: -23, y: -23, width: 1324, height: 858.2642211914062};
+        const quad = offscreenQuad(paint, MONITOR_SCALE_4_3);
+        expect(quad.width * MONITOR_SCALE_4_3).toBeCloseTo(1770, 6);
+        expect(quad.height * MONITOR_SCALE_4_3).toBeCloseTo(1148, 6);
+        expect(quad.offsetX).toBeCloseTo(25.5, 4);
+        expect(quad.offsetY).toBeCloseTo(24, 4);
+        const box = offscreenPaintBox(paint, MONITOR_SCALE_4_3, {width: 1770, height: 1148});
+        expect(box.offsetX).toBeCloseTo(25.5, 4);
+        expect(box.offsetY).toBeCloseTo(24, 4);
+        expect(box.fboScale).toBe(MONITOR_SCALE_4_3);
+    });
+
     it('rounds the scaled edges to 1/256ths before the device grid, like C', () => {
         // Without this the float32 monitor scale sends the far edge to 377 instead of 376 and the
         // quad comes out 285.0 units tall against a 379px FBO: one device pixel short at the bottom.

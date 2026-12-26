@@ -230,7 +230,7 @@ export function effectiveCornerRadius(radius, frame) {
 
 export function paintPlan({
     targetSize = null, windowActorSize = null, windowSize = null, fbo = null,
-    paintSize = null, scale = 1.0, candidates = null, insets = null, phase = null,
+    paintBox = null, scale = 1.0, candidates = null, insets = null, phase = null,
     bodyPlan = null, fboScale = null, radius = 0,
 } = {}) {
     const size = resolveClipSize(targetSize, windowActorSize);
@@ -246,6 +246,6 @@ export function paintPlan({
         size,
         frame,
         radius: effectiveCornerRadius(radius, frame),
-        box: offscreenPaintBox(paintSize ?? size, scale, fbo, candidates, fboScale),
+        box: offscreenPaintBox(paintBox ?? size, scale, fbo, candidates, fboScale),
     };
 }

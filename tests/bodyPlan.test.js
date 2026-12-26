@@ -9,7 +9,7 @@ import {
     BodyPlan,
     readActorSize,
     readBodySizes,
-    readPaintVolumeSize,
+    readPaintVolumeBox,
     readWindowSize,
     windowSizeFrom,
 } from '../src/effects/bodyPlan.js';
@@ -95,23 +95,27 @@ describe('readActorSize', () => {
         })).toBeNull();
     });
 
-    it('reads the paint volume extent, which carries the fractional edge Clutter enlarges', () => {
+    it('reads the paint-volume box, including the origin Clutter enlarges from', () => {
         const volume = {
-            get_width: () => 1119,
-            get_height: () => 653.2500610351562,
+            get_width: () => 1324,
+            get_height: () => 858.2642211914062,
+            get_origin: () => ({x: -23, y: -23}),
         };
-        expect(readPaintVolumeSize({get_paint_volume: () => volume}))
-            .toEqual({width: 1119, height: 653.2500610351562});
-        expect(readPaintVolumeSize({get_paint_volume: () => null})).toBeNull();
-        expect(readPaintVolumeSize({get_paint_volume: () => ({
+        expect(readPaintVolumeBox({get_paint_volume: () => volume}))
+            .toEqual({x: -23, y: -23, width: 1324, height: 858.2642211914062});
+        const noOrigin = {get_width: () => 1119, get_height: () => 653.25};
+        expect(readPaintVolumeBox({get_paint_volume: () => noOrigin}))
+            .toEqual({x: 0, y: 0, width: 1119, height: 653.25});
+        expect(readPaintVolumeBox({get_paint_volume: () => null})).toBeNull();
+        expect(readPaintVolumeBox({get_paint_volume: () => ({
             get_width: () => 0, get_height: () => 100,
         })})).toBeNull();
-        expect(readPaintVolumeSize({
+        expect(readPaintVolumeBox({
             get_paint_volume: () => {
                 throw new Error('torn down');
             },
         })).toBeNull();
-        expect(readPaintVolumeSize({})).toBeNull();
+        expect(readPaintVolumeBox({})).toBeNull();
     });
 
     it('gathers the three reads one paint settles from', () => {

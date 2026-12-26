@@ -235,6 +235,47 @@ it rather than reimplementing it: going through `set_uniform_value` would drop v
 `pipeline.set_uniform_float()` - uploads the shadow's uniforms on the Cogl pipeline. GJS exposes two
 signatures for it, so the extension probes which one the host provides.
 
+## cogl_snippet_new
+
+`Cogl.Snippet.new()` - creates the GLSL snippets the shadow bake and the runtime mask attach to
+their Cogl pipelines. The runtime snippets are created once per session and shared by every shadow
+pipeline, because creating one per pipeline triggers Cogl's program-count warning and a measurable
+paint regression. The modern shader base class constructs its static snippet the same way.
+
+## cogl_snippet_hook
+
+`Cogl.SnippetHook` - the hook points a snippet can attach to. The shadow uses `VERTEX` for the
+inverse-modelview varying and `FRAGMENT` for the body mask and colour composite; the clip effect and
+the bake use `FRAGMENT` as well.
+
+## cogl_pipeline_add_snippet
+
+`pipeline.add_snippet()` - attaches a snippet to a Cogl pipeline, which is how the shadow adds its
+vertex and fragment runtime stages to a copy of the baked texture pipeline.
+
+## cogl_pipeline_get_uniform_location
+
+`pipeline.get_uniform_location()` - resolves a uniform name to the integer location Cogl's uniform
+setters take. The runtime shadow resolves its locations once when each pipeline is built, so the
+paint path never looks a name up again.
+
+## cogl_pipeline_set_uniform_matrix
+
+`pipeline.set_uniform_matrix()` - uploads the inverse modelview matrix the shadow vertex snippet
+uses to turn `cogl_position_in` back into actor-local coordinates. The value is the sixteen-float
+array Graphene produces, column-major with transpose false. GJS wraps the call with and without
+its `count` parameter across host builds, so the extension probes the signature once the way it
+does for `set_uniform_float`.
+
+## cogl_framebuffer_get_modelview_matrix
+
+`framebuffer.get_modelview_matrix()` - reads the current modelview matrix while the shadow paints.
+The vertex snippet receives modelview-space positions, so the inverse of this matrix maps them back
+to the shadow actor's local coordinates. The C out-parameter becomes a `Graphene.Matrix` return in
+GJS; its `inverse()` and `to_float()` methods are Graphene's rather than Mutter's, so they are
+asserted in `tools/gjs-surface.js` and deliberately not recorded in `tools/shell-api.json`. A
+singular matrix leaves the identity fallback in place.
+
 ## cogl_pixel_format
 
 `Cogl.PixelFormat` - the mask builder's `A_8`, the single-channel layout Mutter's own mask slot
