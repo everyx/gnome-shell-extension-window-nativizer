@@ -52,6 +52,9 @@ Anything here that stops being true is an upstream compatibility break, not an i
 | `global.window_group.set_child_above_sibling()` | 50–51 stable | [why](shell-api.md#set_child_above_sibling) |
 | `global.window_group.set_child_below_sibling()` | 50–51 stable | [why](shell-api.md#set_child_below_sibling) |
 | `actor.get_transform()` | 50–51 stable | [why](shell-api.md#actor_get_transform) |
+| `actor.get_paint_volume()` | 50–51 stable | [why](shell-api.md#actor_get_paint_volume) |
+| `paintVolume.get_width()` | 50–51 stable | [why](shell-api.md#paint_volume_get_width) |
+| `paintVolume.get_height()` | 50–51 stable | [why](shell-api.md#paint_volume_get_height) |
 | `new Clutter.BindConstraint()` | 50–51 stable | [why](shell-api.md#bind_constraint_new) |
 | `effect.set_enabled()` | 50–51 stable | [why](shell-api.md#actor_meta_set_enabled) |
 | `Clutter.ActorMeta:enabled` | 50–51 stable | [why](shell-api.md#actor_meta_enabled) |

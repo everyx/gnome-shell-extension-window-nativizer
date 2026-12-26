@@ -9,6 +9,7 @@ import {
     BodyPlan,
     readActorSize,
     readBodySizes,
+    readPaintVolumeSize,
     readWindowSize,
     windowSizeFrom,
 } from '../src/effects/bodyPlan.js';
@@ -92,6 +93,25 @@ describe('readActorSize', () => {
                 throw new Error('needs an allocation');
             },
         })).toBeNull();
+    });
+
+    it('reads the paint volume extent, which carries the fractional edge Clutter enlarges', () => {
+        const volume = {
+            get_width: () => 1119,
+            get_height: () => 653.2500610351562,
+        };
+        expect(readPaintVolumeSize({get_paint_volume: () => volume}))
+            .toEqual({width: 1119, height: 653.2500610351562});
+        expect(readPaintVolumeSize({get_paint_volume: () => null})).toBeNull();
+        expect(readPaintVolumeSize({get_paint_volume: () => ({
+            get_width: () => 0, get_height: () => 100,
+        })})).toBeNull();
+        expect(readPaintVolumeSize({
+            get_paint_volume: () => {
+                throw new Error('torn down');
+            },
+        })).toBeNull();
+        expect(readPaintVolumeSize({})).toBeNull();
     });
 
     it('gathers the three reads one paint settles from', () => {

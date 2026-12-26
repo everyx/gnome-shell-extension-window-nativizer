@@ -20,7 +20,7 @@ tested without a session; the processes only gather inputs and apply results.
 | `lib/inspector.js` | interactive window picker, highlight overlay, and D-Bus service (`InspectorService`) |
 | `lib/manager.js` | session orchestrator: global signals, focus/overview transitions, decoration lifecycle, pick answers |
 | `lib/nativeLikeCorners.js` | process classification: async `/proc/<pid>/maps` probe and cache answering the adwaitaLook question for libadwaita/libhandy clients and the gtk4Client question for GTK4 clients |
-| `lib/offscreenBox.js` | FBO extent/origin reverse-derivation from actor size and real resource scale (pure) |
+| `lib/offscreenBox.js` | FBO extent/origin reverse-derivation from the paint-volume box and real resource scale (pure) |
 | `lib/overviewDecoration.js` | overview mask eligibility, opacity bypass state, and shadow clone plan (pure) |
 | `lib/pickAnswer.js` | pick reply assembly: properties + suggestion + change check (pure) |
 | `lib/pickDiagnostics.js` | debug pick reply: decoration fields, cached process classification, field-by-field guarding |

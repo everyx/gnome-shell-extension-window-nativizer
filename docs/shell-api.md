@@ -157,6 +157,24 @@ than a throw.
 `global.window_group.set_child_below_sibling()` - re-pins the shadow below its window actor, in the
 same place.
 
+## actor_get_paint_volume
+
+`actor.get_paint_volume()` - the local paint-volume box Clutter enlarges for an offscreen effect.
+The clip reads its extent per paint because the paint volume can carry a fractional edge the actor
+allocation does not: a 1119x653 surface at 4/3 has a 653.25 logical px tall paint volume, and that
+quarter px moves Clutter's `fbo_offset` by one logical pixel. The body frame still comes from the
+actor allocation; only the shader box follows this box.
+
+## paint_volume_get_width
+
+`paintVolume.get_width()` - the local width of the actor's paint volume, used to lay out the clip
+shader in the FBO Clutter allocated.
+
+## paint_volume_get_height
+
+`paintVolume.get_height()` - the local height of the actor's paint volume; its fractional value is
+what shifts the enlarged box's near edge relative to the integer allocation.
+
 ## actor_get_transform
 
 `actor.get_transform()` - reads back the transform Clutter cached on an actor. The extension calls
