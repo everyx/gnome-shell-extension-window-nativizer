@@ -533,7 +533,7 @@ describe('paintPlan (what one paint acts on, decided as values)', () => {
     it('lays the shader box out from the paint volume while the frame keeps the actor size', () => {
         const plan = paintPlan(reads({
             targetSize: box(1119, 653), windowActorSize: box(1119, 653), windowSize: box(1119, 653),
-            paintSize: {width: 1119, height: 653.2500610351562},
+            paintBox: {x: 0, y: 0, width: 1119, height: 653.2500610351562},
             fbo: box(1497, 876), scale: 1.3333333730697632,
             candidates: [1.3333333730697632],
             insets: {left: 2.25, top: 2.25, right: 2.25, bottom: 2.25},
@@ -546,6 +546,23 @@ describe('paintPlan (what one paint acts on, decided as values)', () => {
         expect(plan.frame.height).toBeCloseTo(648, 4);
         expect(plan.box.extent.height).toBeCloseTo(657, 4);
         expect(plan.box.offsetY).toBeCloseTo(1.5, 4);
+    });
+
+    it('passes a non-zero paint-volume origin through to the shader box', () => {
+        // xtty at 4/3: the 1278x812 container's paint volume is rooted at (-23,-23.007), so
+        // the FBO origin sits 25.5/24 logical from the actor, not 2.25/1.5. The frame stays
+        // on the actor allocation.
+        const plan = paintPlan(reads({
+            targetSize: box(1278, 812), windowActorSize: box(1278, 812), windowSize: box(1278, 812),
+            paintBox: {x: -23, y: -23.007081985473633, width: 1324, height: 858.2642211914062},
+            fbo: box(1770, 1148), scale: 1.3333333730697632,
+            candidates: [1.3333333730697632],
+            insets: {left: 25, top: 25, right: 25, bottom: 25},
+            phase: {x: 0, y: 0},
+        }));
+        expect(plan.frame.height).toBeCloseTo(761.25, 4);
+        expect(plan.box.offsetX).toBeCloseTo(25.5, 4);
+        expect(plan.box.offsetY).toBeCloseTo(24, 4);
     });
 
     it('still plans a paint for a box no scale explains', () => {

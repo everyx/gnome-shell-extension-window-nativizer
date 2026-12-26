@@ -12,8 +12,8 @@ export function readActorSize(actor) {
     }
 }
 
-/** The extent Clutter's offscreen box enlarges: the paint volume, which can hold a fractional edge. */
-export function readPaintVolumeSize(actor) {
+/** Clutter enlarges the paint-volume box, origin included; its origin can leave the allocation. */
+export function readPaintVolumeBox(actor) {
     try {
         const volume = actor?.get_paint_volume?.();
         if (!volume)
@@ -22,7 +22,10 @@ export function readPaintVolumeSize(actor) {
         const height = volume.get_height?.();
         if (!Number.isFinite(width) || !Number.isFinite(height) || !(width > 0) || !(height > 0))
             return null;
-        return {width, height};
+        const origin = volume.get_origin?.();
+        const x = Number.isFinite(origin?.x) ? origin.x : 0;
+        const y = Number.isFinite(origin?.y) ? origin.y : 0;
+        return {x, y, width, height};
     } catch {
         return null;
     }

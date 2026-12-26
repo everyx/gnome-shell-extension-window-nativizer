@@ -7,8 +7,8 @@ export const ENLARGE_ROUNDING_PAD = 0.75;
 export const ENLARGE_TOTAL_PAD = 3;
 
 /** Trap: `CLUTTER_NEARBYINT` is half away from zero, not ties-to-even as its name suggests. */
-function enlargeAxis(length) {
-    const far = Math.ceil(length + ENLARGE_ROUNDING_PAD);
+function enlargeAxis(origin, length) {
+    const far = Math.ceil(origin + length + ENLARGE_ROUNDING_PAD);
     const near = far - roundHalfAwayFromZero(length) - ENLARGE_TOTAL_PAD;
     return {near, far};
 }
@@ -23,19 +23,33 @@ function usableScale(scale) {
 }
 
 /** One axis on the device grid: `end - start` is the axis's FBO extent. */
-function scaledAxis(length, s) {
-    const {near, far} = enlargeAxis(length);
+function scaledAxis(origin, length, s) {
+    const {near, far} = enlargeAxis(origin, length);
     return {
         start: Math.floor(roundTo256ths(near * s)),
         end: Math.ceil(roundTo256ths(far * s)),
     };
 }
 
+function finite(value) {
+    return Number.isFinite(value) ? value : 0;
+}
+
+function axisBox(size) {
+    return {
+        x: finite(size?.x),
+        y: finite(size?.y),
+        width: finite(size?.width),
+        height: finite(size?.height),
+    };
+}
+
 /** `width`/`height` span `p / quadSize`; `offsetX`/`offsetY` are the shader's `uFboOffset`. */
 export function offscreenQuad(size, scale = 1.0) {
     const s = usableScale(scale);
-    const x = scaledAxis(Number.isFinite(size?.width) ? size.width : 0, s);
-    const y = scaledAxis(Number.isFinite(size?.height) ? size.height : 0, s);
+    const box = axisBox(size);
+    const x = scaledAxis(box.x, box.width, s);
+    const y = scaledAxis(box.y, box.height, s);
     return {
         width: (x.end - x.start) / s,
         height: (y.end - y.start) / s,
@@ -47,8 +61,9 @@ export function offscreenQuad(size, scale = 1.0) {
 /** Same derivation undivided, in device px: that is what a read FBO is compared against. */
 export function offscreenDeviceExtent(size, scale = 1.0) {
     const s = usableScale(scale);
-    const x = scaledAxis(Number.isFinite(size?.width) ? size.width : 0, s);
-    const y = scaledAxis(Number.isFinite(size?.height) ? size.height : 0, s);
+    const box = axisBox(size);
+    const x = scaledAxis(box.x, box.width, s);
+    const y = scaledAxis(box.y, box.height, s);
     return {width: x.end - x.start, height: y.end - y.start};
 }
 

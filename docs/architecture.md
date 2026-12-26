@@ -20,7 +20,7 @@ tested without a session; the processes only gather inputs and apply results.
 | `lib/inspector.js` | interactive window picker, highlight overlay, and D-Bus service (`InspectorService`) |
 | `lib/manager.js` | session orchestrator: global signals, focus/overview transitions, decoration lifecycle, pick answers |
 | `lib/nativeLikeCorners.js` | process classification: async `/proc/<pid>/maps` probe and cache answering the adwaitaLook question for libadwaita/libhandy clients and the gtk4Client question for GTK4 clients |
-| `lib/offscreenBox.js` | FBO extent/origin reverse-derivation from the paint-volume box and real resource scale (pure) |
+| `lib/offscreenBox.js` | FBO extent/origin reverse-derivation from the paint-volume box (origin included) and real resource scale (pure) |
 | `lib/overviewDecoration.js` | overview mask eligibility, opacity bypass state, and shadow clone plan (pure) |
 | `lib/pickAnswer.js` | pick reply assembly: properties + suggestion + change check (pure) |
 | `lib/pickDiagnostics.js` | debug pick reply: decoration fields, cached process classification, field-by-field guarding |
@@ -53,7 +53,8 @@ tested without a session; the processes only gather inputs and apply results.
 | `effects/shadowActor.js` | sibling actor below window drawing the baked 8-slice texture with focus cross-fade |
 | `effects/shadowFade.js` | cubic-bezier transition curves and interrupted cross-fade state machine (pure) |
 | `effects/shadowGeometry.js` | shadow cast rect, slice UV/box layout, phase offset, undecided-state check (pure) |
-| `effects/shadowTexture.js` | baked GPU shadow texture cache and Cogl pipeline builder |
+| `effects/roundedMaskShader.js` | shared rounded-box SDF and corner/straight mask GLSL plus pure `roundedMaskAt` mirror |
+| `effects/shadowTexture.js` | baked GPU shadow texture cache, runtime body-mask compositor and Cogl pipeline builder |
 | `platform/actorCursor.js` | capability-checked `Clutter.Actor.set_cursor_type` cursor mapping |
 | `platform/coglContext.js` | Cogl context lookup across Mutter/Shell versions |
 | `platform/cornerAlpha.js` | lazy-loaded `paint_to_content` + `composite_to_stream` corner pixel alpha reader |

@@ -109,6 +109,18 @@ const SURFACE = [
     // Cogl - the shadow pipeline, whose uniform call the code probes for two signatures
     {ns: 'Cogl', cls: 'Pipeline', class: true},
     {ns: 'Cogl', cls: 'Pipeline', member: 'set_uniform_float', arity: [3, 4]},
+    {ns: 'Cogl', cls: 'Pipeline', member: 'add_snippet', arity: 1},
+    {ns: 'Cogl', cls: 'Pipeline', member: 'get_uniform_location', arity: 1},
+    {ns: 'Cogl', cls: 'Pipeline', member: 'set_uniform_matrix', arity: [4, 5]},
+    {ns: 'Cogl', cls: 'Snippet', class: true},
+    {ns: 'Cogl', cls: 'Snippet', member: 'new', static: true, arity: 3, optional: true},
+    {ns: 'Cogl', cls: 'SnippetHook', enum: true, members: ['VERTEX', 'FRAGMENT']},
+    // The runtime shadow mask maps modelview positions back to actor-local coordinates.
+    {ns: 'Cogl', cls: 'Framebuffer', member: 'get_modelview_matrix', arity: 0},
+    // Graphene's Matrix operations used to form the inverse modelview upload; not in the
+    // Mutter/gnome-shell record because Graphene is its own typelib.
+    {ns: 'Graphene', cls: 'Matrix', member: 'inverse', arity: 0},
+    {ns: 'Graphene', cls: 'Matrix', member: 'to_float', arity: 0},
     // The overview mask's A_8 layout, and the single-channel mask slot Mutter expects.
     {ns: 'Cogl', cls: 'PixelFormat', enum: true, members: ['A_8']},
     // platform/window.js reads the window buffer's format through this to decide who paints a bare
