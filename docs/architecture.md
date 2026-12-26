@@ -53,7 +53,8 @@ tested without a session; the processes only gather inputs and apply results.
 | `effects/shadowActor.js` | sibling actor below window drawing the baked 8-slice texture with focus cross-fade |
 | `effects/shadowFade.js` | cubic-bezier transition curves and interrupted cross-fade state machine (pure) |
 | `effects/shadowGeometry.js` | shadow cast rect, slice UV/box layout, phase offset, undecided-state check (pure) |
-| `effects/shadowTexture.js` | baked GPU shadow texture cache and Cogl pipeline builder |
+| `effects/roundedMaskShader.js` | shared rounded-box SDF and corner/straight mask GLSL plus pure `roundedMaskAt` mirror |
+| `effects/shadowTexture.js` | baked GPU shadow texture cache, runtime body-mask compositor and Cogl pipeline builder |
 | `platform/actorCursor.js` | capability-checked `Clutter.Actor.set_cursor_type` cursor mapping |
 | `platform/coglContext.js` | Cogl context lookup across Mutter/Shell versions |
 | `platform/cornerAlpha.js` | lazy-loaded `paint_to_content` + `composite_to_stream` corner pixel alpha reader |

@@ -10,7 +10,7 @@ import {Diagnostic} from '../lib/diagnosticInvariants.js';
 import {journal} from '../platform/journal.js';
 import {Subscriptions} from '../lib/subscriptions.js';
 import {applyPassToShadow} from './decorationPass.js';
-import {setPipelineOpacity, shadowPipelineFor, styleKey} from './shadowTexture.js';
+import {setPipelineFrame, setPipelineOpacity, shadowPipelineFor, styleKey} from './shadowTexture.js';
 import {sliceBoxesInto} from '../lib/snap.js';
 import {coglContextForBake} from '../platform/coglContext.js';
 import {findMetaWindowCached} from '../platform/windowActor.js';
@@ -38,6 +38,7 @@ export const ShadowActor = GObject.registerClass({
         this._bodyDiagnostic = new Diagnostic(options.journal ?? journal, 1);
         this._insets = null;
         this._scale = 1.0;
+        this._maskScale = 1.0;
         this._phaseInTransform = false;
         this._lastOffset = {x: 0, y: 0};
         this._fade = new ShadowFadeStateMachine({
@@ -133,7 +134,8 @@ export const ShadowActor = GObject.registerClass({
     }
 
     get diagnosticsView() {
-        const derived = this._derived.get(this._fade?.style) ?? null;
+        const style = this._fade?.style ?? null;
+        const derived = this._derived.get(style) ?? null;
         const cast = derived?.cast ?? null;
         const box = derived?.boxes?.[7] ?? null;
         return {
@@ -142,17 +144,33 @@ export const ShadowActor = GObject.registerClass({
             cast: cast
                 ? {x: cast.x, y: cast.y, width: cast.width, height: cast.height}
                 : null,
+            bodyRect: cast
+                ? {
+                    x: cast.x + SHADOW_PAD,
+                    y: cast.y + SHADOW_PAD,
+                    width: cast.width - SHADOW_PAD * 2,
+                    height: cast.height - SHADOW_PAD * 2,
+                }
+                : null,
             rightBand: box
                 ? {x1: box.x1, y1: box.y1, x2: box.x2, y2: box.y2}
                 : null,
+            radius: style?.radius ?? null,
+            maskScale: this._maskScale,
+            phaseOffset: {x: this._lastOffset.x, y: this._lastOffset.y},
         };
     }
 
-    setScale(scale) {
+    setScale(scale, maskScale = null) {
         if (typeof scale === 'number' && scale > 0 && Number.isFinite(scale) && this._scale !== scale) {
             this._scale = scale;
             this._syncGeometry();
             this.queue_relayout();
+        }
+        if (typeof maskScale === 'number' && maskScale > 0 && Number.isFinite(maskScale) &&
+            this._maskScale !== maskScale) {
+            this._maskScale = maskScale;
+            this.queue_redraw();
         }
     }
 
@@ -214,18 +232,22 @@ export const ShadowActor = GObject.registerClass({
             return;
         }
 
+        const fb = paintContext.get_framebuffer?.();
+        const mv = fb?.get_modelview_matrix?.();
+        const inverted = mv?.inverse?.();
+        const inverse = inverted?.[0] ? inverted[1].to_float() : null;
         const outgoing = this._fade.outgoing;
         if (outgoing && this._fade.progress < 1) {
             const outgoingDerived = this._derivedFor(outgoing.style);
             const outgoingPipeline = this._pipelineFor(context, outgoingDerived);
             if (outgoingPipeline) {
                 setPipelineOpacity(outgoingPipeline, pipelineOpacityFor(this._fade.outgoingWeight, paintOpacity));
-                this._addRects(node, outgoingPipeline, outgoingDerived);
+                this._addRects(node, outgoingPipeline, outgoingDerived, inverse);
             }
         }
 
         setPipelineOpacity(pipeline, pipelineOpacityFor(this._fade.incomingWeight, paintOpacity));
-        this._addRects(node, pipeline, derived);
+        this._addRects(node, pipeline, derived, inverse);
     }
 
     _derivedFor(style) {
@@ -237,6 +259,7 @@ export const ShadowActor = GObject.registerClass({
                 slices: null,
                 corner: null,
                 cast: null,
+                bodyRect: null,
                 boxes: null,
                 pipeline: null,
             };
@@ -245,8 +268,10 @@ export const ShadowActor = GObject.registerClass({
         return derived;
     }
 
-    _addRects(node, pipeline, derived) {
-        const boxes = this._relayout(derived, this._scale ?? 1.0);
+    _addRects(node, pipeline, derived, inverse) {
+        const scale = this._scale ?? 1.0;
+        const boxes = this._relayout(derived, scale);
+        setPipelineFrame(pipeline, inverse, derived.bodyRect, this._maskScale ?? 1.0);
 
         const pipelineNode = new Clutter.PipelineNode(pipeline);
         node.add_child(pipelineNode);
@@ -282,6 +307,12 @@ export const ShadowActor = GObject.registerClass({
             derived.slices = layout.slices;
             derived.corner = layout.corner;
             derived.cast = layout.cast;
+            derived.bodyRect = [
+                derived.cast.x + SHADOW_PAD,
+                derived.cast.y + SHADOW_PAD,
+                derived.cast.width - SHADOW_PAD * 2,
+                derived.cast.height - SHADOW_PAD * 2,
+            ];
             if (!derived.boxes || derived.boxes.length !== derived.slices.length)
                 derived.boxes = derived.slices.map(() => new Clutter.ActorBox());
             sliceBoxesInto(derived.boxes, derived.cast, derived.corner);

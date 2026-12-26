@@ -346,9 +346,13 @@ To solve this at the root:
    express was the *scale*: they scaled the box by an integer, so at 1.25x one shader unit was
    1.2522 device px, the corner arc drifted up to half a device px off the pixel-snapped
    straight edge, and at 4/3 a float32 fencepost cut the bottom edge a device px short.
-3. **Alpha-Over Compositing**: Multi-layer shadows are composited with alpha-over in the shadow bake.
+3. **Alpha-Over Compositing**: The bake writes per-layer coverages; the runtime shadow shader
+   composites them with alpha-over under the shared body mask.
 4. **Physical Grid Snapping at the Body Frame**: The small inward bleed of the shadow mesh is
-   retained to prevent subpixel seams. The clip and shadow body frame snaps inward to the physical grid
+   retained to prevent subpixel seams. The clip's cut and the runtime shadow mask share one
+   rounded-box SDF and corner/straight zone rule (`effects/roundedMaskShader.js`), so the clip's
+   corner keep and the shadow's body mask are exact complements in the pure model. The clip and
+   shadow body frame snaps inward to the physical grid
    using GTK 4.24's `gsk_rect_snap_to_grid` rules, and the shadow's cutout is anchored to that
    frame: slice quads share the body-derived cast's cutlines, so the hole coincides with the clip
    cut, while the outer cast edge stays unsnapped in the transparent shadow tail. FLOOR and CEIL
@@ -428,7 +432,8 @@ and 100% four-way symmetry.
 
 Measured on a `--virtual-monitor 1920x1080` session moved to scale 1.3333 via
 `ApplyMonitorsConfig`, all three windows **unfocused** over the white backdrop, body
-`#ff0000`, 440x280, G channel outward from the last body row (device px):
+`#ff0000`, 440x280, G channel outward from the last body row (device px). The table is the
+profile before the shared-mask runtime change:
 
 | Offset | ① native libadwaita | ② ours, GTK3+adw-gtk3 | ③ ours, bare (no ring) | client alone, extension off |
 | :---: | :---: | :---: | :---: | :---: |
@@ -442,8 +447,17 @@ Measured on a `--virtual-monitor 1920x1080` session moved to scale 1.3333 via
 | +8 | 246 | 246 | 246 | 242 |
 
 At scale 1.0 the same pair of columns for ② minus ① is `-2 -4 -3 -2 -1 0 +2 +3`;
-at 1.3333 it is `-10 -10 -4 -3 -4 -3 -2 0`. The first two device px are the
-whole difference, and fractional scaling roughly doubles it.
+at 1.3333 the pre-change table is `-10 -10 -4 -3 -4 -3 -2 0`. With the shared body mask and the
+runtime per-layer composite, the first two device px of the delta read:
+
+| Offset | 1.25x delta ② - ① | 4/3 delta ② - ① |
+| :---: | :---: | :---: |
+| +1 | **0** | **0** |
+| +2 | -6 | -4 |
+
+The first exterior pixel now matches native exactly at both 1.25x and 4/3, and the second
+exterior pixel keeps the pre-existing residual. The first two device px remain the whole
+difference, and fractional scaling no longer adds a first-pixel error on top of it.
 
 What the numbers settle:
 
@@ -468,11 +482,14 @@ What the numbers settle:
   texture: re-baking the same shadow into a 2x texture (window, radius and padding all
   doubled, offscreen origin scaled with them) leaves every profile above unchanged.
 
-The last two bullets are why the fractional profile is not byte-identical to native.
-The magnitude is a handful of grey levels on the first two device px (about 1.5
-logical px); whether that reads as a heavier shadow depends on the sub-pixel phase the
-window happens to land on, so two windows on the same monitor can differ by ~5/255
-purely from where their edges fall.
+The remaining second-pixel residual is why the fractional profile is not byte-identical to
+native. The magnitude is a handful of grey levels on one device pixel; whether that reads as a
+heavier shadow depends on the sub-pixel phase the window happens to land on, so two windows on
+the same monitor can differ by ~5/255 purely from where their edges fall. At 1.0 the same-frame
+decoration gate stays at 0 grey levels; at fractional scales the gate is structural rather than
+per-pixel. The e2e b2 scaled-actor leg states a one-logical-pixel contour tolerance for the same
+reason: exact keep/mask complementarity is a pure-model property, while the live frame passes
+through a scaled actor and an FBO resample.
 
 ### The inner outline, which is a shader band
 
@@ -591,7 +608,12 @@ A minimal GTK3 client with declared margins (`tools/gtk3-probe.py`) is rendered 
 backdrop across four subpixel phase positions (x = 240, 241, 242, 243). A continuous radial ray
 scan (19 rays sampled every 5° from top to left shoulder) verifies both minimum intensity thresholds
 and monotonic radial/tangential colour transitions, ensuring zero dark stroke bleed, notch artifacts,
-or subpixel phase jitter.
+or subpixel phase jitter. The red subject sits 100 logical px right of the GTK3 frame so the two
+shadows' reaches stay disjoint at every phase and scale, keeping the 185 threshold a measurement of
+one subject rather than an overlap bound. The b2 scaled-actor leg asserts the live structural ring
+contour within one logical pixel of the visual frame edge and no darkening beyond the tiled ring's
+reach; FBO resampling under a persistent actor scale is why that leg carries a stated structural
+tolerance instead of a per-pixel equality claim.
 
 ## Costs and covers measured on the hot path
 

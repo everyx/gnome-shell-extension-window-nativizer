@@ -88,6 +88,24 @@ describe('styleForWindow', () => {
         expect(styleForWindow({...base, focused: false, animationsEnabled: true}).animate).toBe(w.backdrop.animate);
     });
 
+    it('resolves every style layer to one shared colour for the single runtime uColor', () => {
+        const states = [];
+        for (const focused of [true, false])
+            for (const highContrast of [true, false])
+                for (const tiled of [true, false])
+                    for (const dark of [true, false])
+                        for (const maximized of [true, false])
+                            states.push({focused, highContrast, tiled, dark, maximized,
+                                fullscreen: false, animationsEnabled: true});
+        for (const state of states) {
+            const style = styleForWindow(state);
+            const colours = style.shadows.map(layer => layer.color ?? [0, 0, 0]);
+            const context = JSON.stringify(state);
+            for (const colour of colours)
+                expect(colour).withContext(context).toEqual(colours[0] ?? [0, 0, 0]);
+        }
+    });
+
     it('maximized wins over tiled', () => {
         // The only precedence pair whose output differs, because the tiled entry
         // keeps a border layer the maximized one does not.

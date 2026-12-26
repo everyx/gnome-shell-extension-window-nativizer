@@ -4,6 +4,9 @@
  * Source: GTK4 upstream (vendor/gtk/COMMIT = 539d28f33b6d285a784c220e6c53ec499d75c078)
  * Original: gsk/gpu/shaders/gskgpuboxshadow.glsl
  * Generator: node tools/gen-shader.mjs
+ * Adaptation: upstream's single-node shader is split into a bake that stores per-layer coverages
+ * in R, G, B with alpha 1 and a runtime shader that applies the body mask, composites the layers
+ * with alpha-over and draws one premultiplied style colour.
  */
 
 export const DECLARATIONS = `
@@ -13,8 +16,6 @@ uniform vec4 uShadow1;      // (blur, spread, alpha, 0)
 uniform vec4 uShadow2;
 uniform vec4 uShadow3;      // Outline layer (blur=0)
 uniform vec2 uPad;          // Shadow actor padding per side (px)
-uniform vec4 uColor;        // Shadow colour, rgb with alpha 1 (upstream passes this as a flat
-                            // varying; one quad per bake makes a uniform equivalent).
 
 const float PI = 3.1415926535897932384626433832795;
 const float SQRT1_2 = 1.4142135623730951;
@@ -106,11 +107,20 @@ float blur_rounded_rect(vec4 r, float radius, vec2 p, float sigma) {
     return max(result, 0.0);
 }
 
-// SDF rounded box distance (for unblurred outline layer where blur < 0.5)
-float sdRoundedBox(vec2 p, vec2 b, float r) {
-    vec2 q = abs(p) - b + r;
+
+vec2 roundedBoxCornerVector(vec2 p, vec2 b, float r) {
+    return abs(p) - b + r;
+}
+
+float roundedBoxDistance(vec2 q, float r) {
     return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
 }
+
+float sdRoundedBox(vec2 p, vec2 b, float r) {
+    vec2 q = roundedBoxCornerVector(p, b, r);
+    return roundedBoxDistance(q, r);
+}
+
 
 float evalShadowLayer(vec4 s, vec2 p, vec2 winOrigin, vec2 winSize, float radius, float d) {
     if (s.z <= 0.0)
@@ -147,26 +157,11 @@ export const CODE = `
     vec2 p = cogl_tex_coord0_in.xy * quadSize;
     float d = sdRoundedBox(p - c, halfSize, uRadius);
 
-    // Complementary coverage partition matching GTK4 gskgpuboxshadow.glsl:
-    // Shadow coverage is strictly exterior to the window frame (zero bleed inside body).
-    float clipAlpha = clamp(d + 0.5, 0.0, 1.0);
-    if (clipAlpha <= 0.0) {
-        cogl_color_out = vec4(0.0);
-        return;
-    }
-
-    // Alpha-over compositing across layers prevents linear arithmetic saturation
+    // Per-layer shadow coverage; the draw applies the body mask and composites the layers.
     float a1 = evalShadowLayer(uShadow1, p, winOrigin, uWinSize, uRadius, d);
     float a2 = evalShadowLayer(uShadow2, p, winOrigin, uWinSize, uRadius, d);
     float a3 = evalShadowLayer(uShadow3, p, winOrigin, uWinSize, uRadius, d);
-    float a = (1.0 - (1.0 - a1) * (1.0 - a2) * (1.0 - a3)) * clipAlpha;
-
-    // Multiply shadow alpha by vertex alpha (cogl_color_in.a) to smoothly follow fade animations
-    // Premultiplied, the way upstream's output_color_alpha (_color, alpha) is: a black shadow is
-    // unchanged by this, and it is what lets a layer carry a colour - the tiled border does, since
-    // its colour is currentColor rather than a shadow's black.
-    float outAlpha = min(a, 1.0) * cogl_color_in.a;
-    cogl_color_out = vec4(uColor.rgb * outAlpha, outAlpha);
+    cogl_color_out = vec4(a1, a2, a3, 1.0);
 `;
 
 /**
@@ -181,7 +176,6 @@ export const SHADOW_UNIFORMS = Object.freeze({
     shadow2: {name: 'uShadow2', components: 4},
     shadow3: {name: 'uShadow3', components: 4},
     pad: {name: 'uPad', components: 2},
-    color: {name: 'uColor', components: 4},
 });
 
 /** How many uShadow<n> layers the shader sums; the declarations above are the only place it is set. */

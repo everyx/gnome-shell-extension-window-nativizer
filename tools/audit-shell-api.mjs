@@ -101,6 +101,12 @@ const SURFACE = [
     {id: 'offscreen_effect_paint_target', member: 'Clutter.OffscreenEffect:vfunc_paint_target()', repo: 'mutter', kind: 'vfunc', file: 'clutter/clutter/clutter-offscreen-effect.h', sym: 'paint_target'},
     {id: 'clutter_set_uniform_float', member: 'effect.set_uniform_float()', repo: 'mutter', kind: 'fn', file: 'clutter/clutter/clutter-shader-effect.h', sym: 'clutter_shader_effect_set_uniform_float'},
     {id: 'cogl_pipeline_set_uniform_float', member: 'pipeline.set_uniform_float()', repo: 'mutter', kind: 'fn', file: 'cogl/cogl/cogl-pipeline-state.h', sym: 'cogl_pipeline_set_uniform_float'},
+    {id: 'cogl_snippet_new', member: 'Cogl.Snippet.new()', repo: 'mutter', kind: 'fn', file: 'cogl/cogl/cogl-snippet.h', sym: 'cogl_snippet_new'},
+    {id: 'cogl_snippet_hook', member: 'Cogl.SnippetHook', repo: 'mutter', kind: 'enum', file: 'cogl/cogl/cogl-snippet.h', sym: 'COGL_SNIPPET_HOOK_VERTEX'},
+    {id: 'cogl_pipeline_add_snippet', member: 'pipeline.add_snippet()', repo: 'mutter', kind: 'fn', file: 'cogl/cogl/cogl-pipeline-state.h', sym: 'cogl_pipeline_add_snippet'},
+    {id: 'cogl_pipeline_get_uniform_location', member: 'pipeline.get_uniform_location()', repo: 'mutter', kind: 'fn', file: 'cogl/cogl/cogl-pipeline.h', sym: 'cogl_pipeline_get_uniform_location'},
+    {id: 'cogl_pipeline_set_uniform_matrix', member: 'pipeline.set_uniform_matrix()', repo: 'mutter', kind: 'fn', file: 'cogl/cogl/cogl-pipeline-state.h', sym: 'cogl_pipeline_set_uniform_matrix'},
+    {id: 'cogl_framebuffer_get_modelview_matrix', member: 'framebuffer.get_modelview_matrix()', repo: 'mutter', kind: 'fn', file: 'cogl/cogl/cogl-framebuffer.h', sym: 'cogl_framebuffer_get_modelview_matrix'},
     {id: 'cogl_pixel_format', member: 'Cogl.PixelFormat', repo: 'mutter', kind: 'enum', file: 'cogl/cogl/cogl-pixel-format.h', sym: 'COGL_PIXEL_FORMAT_A_8'},
     // The cursor enum the resize band's directions resolve to. It arrives in 50 with
     // set_cursor_type; it is recorded because of how it is read (see platform/actorCursor.js).

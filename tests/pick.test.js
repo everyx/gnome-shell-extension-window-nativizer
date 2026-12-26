@@ -384,11 +384,20 @@ describe('extractDiagnosticProperties', () => {
             clipScale: 1.25,
             clipEnabled: true,
             clipSuspended: false,
+            clipTargetSize: {width: 800, height: 600},
+            clipPaintSize: {width: 800, height: 600},
+            clipBoxExtent: {width: 804, height: 604},
+            clipBoxOffset: {x: 2, y: 2},
+            clipFboScale: 1.25,
             containerBox: {x: 0, y: 0, width: 800, height: 600},
             shadowWidth: 824,
             shadowHeight: 624,
             shadowCast: {x: 0, y: 0, width: 824, height: 624},
+            shadowBodyRect: {x: 28, y: 28, width: 768, height: 568},
             shadowRightBand: {x1: 812, y1: 0, x2: 824, y2: 624},
+            shadowRadius: 15,
+            shadowMaskScale: 1.25,
+            shadowPhaseOffset: {x: 0.25, y: -0.25},
         };
         const props = extractDiagnosticProperties(diagnosticWin(), {diagnosticsView: view});
 
@@ -405,11 +414,20 @@ describe('extractDiagnosticProperties', () => {
         expect(props.clipScale).toBe('1.25');
         expect(props.clipEnabled).toBe('true');
         expect(props.clipSuspended).toBe('false');
+        expect(props.clipTargetSize).toBe('{"width":800,"height":600}');
+        expect(props.clipPaintSize).toBe('{"width":800,"height":600}');
+        expect(props.clipBoxExtent).toBe('{"width":804,"height":604}');
+        expect(props.clipBoxOffset).toBe('{"x":2,"y":2}');
+        expect(props.clipFboScale).toBe('1.25');
         expect(props.containerBox).toBe('{"x":0,"y":0,"width":800,"height":600}');
         expect(props.shadowWidth).toBe('824');
         expect(props.shadowHeight).toBe('624');
         expect(props.shadowCast).toBe('{"x":0,"y":0,"width":824,"height":624}');
+        expect(props.shadowBodyRect).toBe('{"x":28,"y":28,"width":768,"height":568}');
         expect(props.shadowRightBand).toBe('{"x1":812,"y1":0,"x2":824,"y2":624}');
+        expect(props.shadowRadius).toBe('15');
+        expect(props.shadowMaskScale).toBe('1.25');
+        expect(props.shadowPhaseOffset).toBe('{"x":0.25,"y":-0.25}');
     });
 
     it('renders an untracked window with explicit unavailable clip values', () => {

@@ -38,7 +38,7 @@ export function applyPassToShadow(actor, pass) {
     actor.setPhaseInTransform(pass.phaseInTransform);
     actor.setClipTarget(pass.clipTarget);
     actor.setBodyPlan(pass.bodyPlan);
-    actor.setScale(pass.scale);
+    actor.setScale(pass.scale, pass.readableScale);
     actor.setShadowInsets(pass.ring?.insets ?? null);
     actor.setShadowStyle(shadowStyleFrom(pass));
 }

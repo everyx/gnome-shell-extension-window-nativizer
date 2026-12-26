@@ -377,7 +377,10 @@ EDGE_PHASE_BUS="$(get_dbus_bus)"
 EDGE_PHASE_CHECK=1
 
 # Launch backdrop, GTK3 CSD probe, and saturated E2E-Red subject concurrently. Their output is kept:
-# a client that never maps is the one failure this check cannot explain from the shell side.
+# a client that never maps is the one failure this check cannot explain from the shell side. The red
+# subject is kept 100 logical px right of the GTK3 frame (red 400px at test_x + 700): both decorate
+# with a ~28px shadow reach, so the gap leaves their tails disjoint at every phase and scale while
+# the 185 threshold still measures each subject on its own.
 BACKDROP_PHASE_LOG="$STATE_DIR/client-backdrop.log"
 GTK3_PHASE_LOG="$STATE_DIR/client-gtk3.log"
 RED_PHASE_LOG="$STATE_DIR/client-red.log"
@@ -385,7 +388,7 @@ RED_PHASE_LOG="$STATE_DIR/client-red.log"
 BACKDROP_PHASE_PID=$!
 "$DEV" app python3 "$ROOT/tools/gtk3-probe.py" >"$GTK3_PHASE_LOG" 2>&1 &
 GTK3_PHASE_PID=$!
-"$DEV" app env WINDOW_NATIVIZER_BODY=#ff0000 WINDOW_NATIVIZER_SIZE=600x410 \
+"$DEV" app env WINDOW_NATIVIZER_BODY=#ff0000 WINDOW_NATIVIZER_SIZE=400x410 \
     WINDOW_NATIVIZER_APP_ID=dev.windownativizer.e2e-red WINDOW_NATIVIZER_TITLE=E2E-Red \
     gjs "$ROOT/tools/probe-window.js" >"$RED_PHASE_LOG" 2>&1 &
 RED_PHASE_PID=$!
@@ -423,7 +426,7 @@ for test_x in 240 241 242 243; do
         const target = actors.find(a => a.meta_window?.get_title() === 'E2E-Red');
         if (target) {
             target.visible = true;
-            moveResizeFrame(target.meta_window, $((test_x + 660)), 200, 600, 450);
+            moveResizeFrame(target.meta_window, $((test_x + 700)), 200, 400, 410);
             target.meta_window.activate(global.get_current_time());
         }
     })()
@@ -446,7 +449,7 @@ for test_x in 240 241 242 243; do
     done
     for _ in $(seq 1 40); do
         landed="$(shell_eval '(() => { const t = global.get_window_actors().find(a => a.meta_window?.get_title() === "E2E-Red"); if (!t) return ""; const f = t.meta_window.get_frame_rect(); return f.x + "," + f.y; })()' | grep -oE '[0-9]+,[0-9]+' | head -1 || echo '')"
-        [ "$landed" = "$((test_x + 660)),200" ] && break
+        [ "$landed" = "$((test_x + 700)),200" ] && break
         sleep 0.05
     done
     # The rect landing above is not the decoration landing: both subjects pend on the edge
@@ -1548,6 +1551,7 @@ if abs(scale - 1.3333) > 1e-3:
     sys.exit(f"window actor scale did not survive the screenshot frame: scale_x={scale}")
 im = load_rgb(sys.argv[2])
 x, y = g['left'], g['y']
+display_scale = g.get('scale', 1.0)
 # A clean reference well beyond SHADOW_PAD's reach at this display scale, so a cutout displaced by
 # the pad cannot move the reference with it.
 ref = im.getpixel((max(2, x - 80), y))
@@ -1555,9 +1559,26 @@ ring = im.getpixel((x - 1, y))
 # The ring is the tiled layer darkening the backdrop. A cutout left on the unscaled layout box
 # leaves x-1 as bare desktop, i.e. equal to the reference.
 darkened = ref[1] - ring[1] >= 2 and ref[2] - ring[2] >= 2
+
+def is_darkened(cx):
+    px = im.getpixel((cx, y))
+    return ref[1] - px[1] >= 2 and ref[2] - px[2] >= 2
+
+# Structural tolerance: the exact keep/mask complementarity is a pure model property, while this
+# live frame is resampled through a scaled actor and an FBO. The ring contour may therefore move
+# by at most one logical px from frame.x, and the tiled style has no diffuse tail to darken farther
+# out. Locate the darkened contour near the edge and keep both bounds.
+half_window = max(2, int(round(3 * display_scale)))
+dark_cols = [cx for cx in range(x - half_window, x + half_window + 1)
+             if 0 <= cx < im.width and is_darkened(cx)]
+contour_ok = bool(dark_cols) and min(abs(cx - x) for cx in dark_cols) <= display_scale + 0.5
+far_col = x - max(8, int(round(8 * display_scale)))
+far = im.getpixel((max(2, far_col), y))
+far_ok = all(abs(far[i] - ref[i]) <= 8 for i in range(3))
 print(f"scale_x={scale:.4f} scale_y={g['scaleY']:.4f} pivot_x={g['pivotX']} "
-      f"frame.x={g['frameX']} left={x} ref={ref} ring(x-1)={ring} darkened={darkened}")
-sys.exit(0 if darkened else 1)
+      f"frame.x={g['frameX']} left={x} ref={ref} ring(x-1)={ring} darkened={darkened} "
+      f"dark_cols={dark_cols} far={far} far_ok={far_ok} contour_ok={contour_ok}")
+sys.exit(0 if darkened and contour_ok and far_ok else 1)
 PYEOF
     then
         SCALED_RING_MATCHED=1

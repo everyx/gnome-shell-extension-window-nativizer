@@ -512,6 +512,78 @@
             }
         },
         {
+            "id": "cogl_snippet_new",
+            "member": "Cogl.Snippet.new()",
+            "repo": "mutter",
+            "kind": "fn",
+            "file": "cogl/cogl/cogl-snippet.h",
+            "sym": "cogl_snippet_new",
+            "decl": {
+                "50": "COGL_EXPORT CoglSnippet * cogl_snippet_new (CoglSnippetHook hook, const char *declarations, const char *post);",
+                "51": "COGL_EXPORT CoglSnippet * cogl_snippet_new (CoglSnippetHook hook, const char *declarations, const char *post);"
+            }
+        },
+        {
+            "id": "cogl_snippet_hook",
+            "member": "Cogl.SnippetHook",
+            "repo": "mutter",
+            "kind": "enum",
+            "file": "cogl/cogl/cogl-snippet.h",
+            "sym": "COGL_SNIPPET_HOOK_VERTEX",
+            "decl": {
+                "50": "COGL_SNIPPET_HOOK_VERTEX = 0,",
+                "51": "COGL_SNIPPET_HOOK_VERTEX = 0,"
+            }
+        },
+        {
+            "id": "cogl_pipeline_add_snippet",
+            "member": "pipeline.add_snippet()",
+            "repo": "mutter",
+            "kind": "fn",
+            "file": "cogl/cogl/cogl-pipeline-state.h",
+            "sym": "cogl_pipeline_add_snippet",
+            "decl": {
+                "50": "COGL_EXPORT void cogl_pipeline_add_snippet (CoglPipeline *pipeline, CoglSnippet *snippet);",
+                "51": "COGL_EXPORT void cogl_pipeline_add_snippet (CoglPipeline *pipeline, CoglSnippet *snippet);"
+            }
+        },
+        {
+            "id": "cogl_pipeline_get_uniform_location",
+            "member": "pipeline.get_uniform_location()",
+            "repo": "mutter",
+            "kind": "fn",
+            "file": "cogl/cogl/cogl-pipeline.h",
+            "sym": "cogl_pipeline_get_uniform_location",
+            "decl": {
+                "50": "COGL_EXPORT int cogl_pipeline_get_uniform_location (CoglPipeline *pipeline, const char *uniform_name);",
+                "51": "COGL_EXPORT int cogl_pipeline_get_uniform_location (CoglPipeline *pipeline, const char *uniform_name);"
+            }
+        },
+        {
+            "id": "cogl_pipeline_set_uniform_matrix",
+            "member": "pipeline.set_uniform_matrix()",
+            "repo": "mutter",
+            "kind": "fn",
+            "file": "cogl/cogl/cogl-pipeline-state.h",
+            "sym": "cogl_pipeline_set_uniform_matrix",
+            "decl": {
+                "50": "COGL_EXPORT void cogl_pipeline_set_uniform_matrix (CoglPipeline *pipeline, int uniform_location, int dimensions, int count, gboolean transpose, const float *value);",
+                "51": "COGL_EXPORT void cogl_pipeline_set_uniform_matrix (CoglPipeline *pipeline, int uniform_location, int dimensions, int count, gboolean transpose, const float *value);"
+            }
+        },
+        {
+            "id": "cogl_framebuffer_get_modelview_matrix",
+            "member": "framebuffer.get_modelview_matrix()",
+            "repo": "mutter",
+            "kind": "fn",
+            "file": "cogl/cogl/cogl-framebuffer.h",
+            "sym": "cogl_framebuffer_get_modelview_matrix",
+            "decl": {
+                "50": "COGL_EXPORT void cogl_framebuffer_get_modelview_matrix (CoglFramebuffer *framebuffer, graphene_matrix_t *matrix);",
+                "51": "COGL_EXPORT void cogl_framebuffer_get_modelview_matrix (CoglFramebuffer *framebuffer, graphene_matrix_t *matrix);"
+            }
+        },
+        {
             "id": "cogl_pixel_format",
             "member": "Cogl.PixelFormat",
             "repo": "mutter",

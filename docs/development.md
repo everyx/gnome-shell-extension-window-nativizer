@@ -511,16 +511,21 @@ otherwise have to ask for: `extensionVersion`, `monitorScale`, `theme`, `highCon
 | subpixel phase | `mirrorPhaseX`, `mirrorPhaseY`, `appliedPhaseX`, `appliedPhaseY` |
 | window geometry | `frameRect`, `bufferRect`, `windowActorAllocation` |
 | process | `nativeLikeCorners` |
-| clip | `clipTargetType`, `clipTargetName`, `phaseInTransform`, `clipFrame`, `clipInsets`, `clipScale`, `clipEnabled`, `clipSuspended` |
-| clip body authority | `containerBox`, `shadowWidth`, `shadowHeight`, `shadowCast`, `shadowRightBand` |
+| clip | `clipTargetType`, `clipTargetName`, `phaseInTransform`, `clipFrame`, `clipInsets`, `clipScale`, `clipEnabled`, `clipSuspended`, `clipTargetSize`, `clipPaintSize`, `clipBoxExtent`, `clipBoxOffset`, `clipFboScale` |
+| clip body authority | `containerBox`, `shadowWidth`, `shadowHeight`, `shadowCast`, `shadowBodyRect`, `shadowRightBand`, `shadowRadius`, `shadowMaskScale`, `shadowPhaseOffset` |
 
 `frameRect`, `bufferRect` and `windowActorAllocation` are JSON `{"x":…,"y":…,"width":…,"height":…}`;
 `clipFrame` is the clip shader's live `uFrame` as `[x,y,width,height]`; `clipInsets` is JSON
 `{"left":…,"top":…,"right":…,"bottom":…}`. `containerBox` is the resolved clip target's live box
 in that same JSON - the surface container on the container path, the window actor on the fallback -
-so it pairs with `windowActorAllocation` to show which side moved. `shadowCast` is the shadow's
-derived body cast in the same JSON, `shadowRightBand` is the right-edge slice
-`{x1,y1,x2,y2}`, and `shadowWidth`/`shadowHeight` are bare numbers. Booleans are `"true"`/`"false"`.
+so it pairs with `windowActorAllocation` to show which side moved. `clipTargetSize` and
+`clipPaintSize` are the live target allocation and paint-volume sizes, `clipBoxExtent` and
+`clipBoxOffset` the `uQuadSize`/`uFboOffset` pair and `clipFboScale` the scale explaining the FBO
+(or `unavailable` until one does). `shadowCast` is the shadow's derived body cast in the same JSON,
+`shadowBodyRect` is the cast-local body mask `{x,y,width,height}`, `shadowRightBand` is the
+right-edge slice `{x1,y1,x2,y2}`, and `shadowWidth`/`shadowHeight` are bare numbers. `shadowRadius`
+is the radius handed to the runtime mask, `shadowMaskScale` the last valid readable scale and
+`shadowPhaseOffset` the last applied phase translation. Booleans are `"true"`/`"false"`.
 
 **No-answer vocabulary**, kept distinct so a consumer cannot read a missing answer as a negative
 one: `unavailable` is a read that was reachable but did not return; `unknown` is `mirrorPhaseX/Y`
@@ -555,7 +560,7 @@ describes.
 |---|---|
 | which windows are decorated, or a floor on the edge (`lib/detector.js`) | `decoration-model.md` |
 | the clip's cut, a ring takeover, the Adwaita-look probe (`effects/clipParams.js`, `lib/cornerReading.js`, `lib/nativeLikeCorners.js`) | `decoration-mechanics.md` |
-| the shadow bake, how the two cuts settle on one body, the surface container (`effects/shadowGeometry.js`, `effects/bodyPlan.js`, `platform/surfaceContainer.js`) | `decoration-painting.md` |
+| the shadow bake or runtime mask, how the two cuts settle on one body, the surface container (`effects/roundedMaskShader.js`, `effects/shadowTexture.js`, `effects/shadowGeometry.js`, `effects/bodyPlan.js`, `platform/surfaceContainer.js`) | `decoration-painting.md` |
 | the band's strips, its direction resolver or its cost (`lib/resizeBand.js`, `lib/resizeBandActor.js`) | `resize-band.md` |
 | a style value, the state precedence or a transition (`lib/style.js`) | `decoration-boundaries.md` |
 | the overview mask, or a preview's shadow (`effects/overviewMask.js`, `effects/overviewShadow.js`) | `decoration-overview.md` |

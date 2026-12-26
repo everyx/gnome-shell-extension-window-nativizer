@@ -94,7 +94,14 @@ describe('WindowDecoration (lifecycle and orchestration)', () => {
         // The real effect answers for its own state; the mock models the fields it takes part in
         // and leaves the frame and scale unmodelled, so the reply renders them null.
         get diagnosticsView() {
-            return {phaseInTransform: true, frame: null, scale: null, suspended: false};
+            return {
+                phaseInTransform: true, frame: null, scale: null, suspended: false,
+                targetSize: {width: 800, height: 600},
+                paintSize: {width: 800.25, height: 600},
+                boxExtent: {width: 804, height: 604},
+                boxOffset: {x: 2, y: 2},
+                fboScale: 1.25,
+            };
         }
 
         // The real effect queues its disable on an idle; detaching it drops that idle and the latch
@@ -145,7 +152,11 @@ describe('WindowDecoration (lifecycle and orchestration)', () => {
                 width: 824,
                 height: 624,
                 cast: {x: 0, y: 0, width: 824, height: 624},
+                bodyRect: {x: 28, y: 28, width: 768, height: 568},
                 rightBand: {x1: 812, y1: 0, x2: 824, y2: 624},
+                radius: 15,
+                maskScale: 1.25,
+                phaseOffset: {x: 0.25, y: -0.25},
             };
         }
 
@@ -1290,7 +1301,11 @@ describe('WindowDecoration (lifecycle and orchestration)', () => {
         expect(deco.diagnosticsView.shadowWidth).toBe(824);
         expect(deco.diagnosticsView.shadowHeight).toBe(624);
         expect(deco.diagnosticsView.shadowCast).toEqual({x: 0, y: 0, width: 824, height: 624});
+        expect(deco.diagnosticsView.shadowBodyRect).toEqual({x: 28, y: 28, width: 768, height: 568});
         expect(deco.diagnosticsView.shadowRightBand).toEqual({x1: 812, y1: 0, x2: 824, y2: 624});
+        expect(deco.diagnosticsView.shadowRadius).toBe(15);
+        expect(deco.diagnosticsView.shadowMaskScale).toBe(1.25);
+        expect(deco.diagnosticsView.shadowPhaseOffset).toEqual({x: 0.25, y: -0.25});
     });
 
     it('holds the one settled body across a target/actor disagreement so both cuts stay put', () => {
@@ -2069,6 +2084,11 @@ describe('WindowDecoration (lifecycle and orchestration)', () => {
         // rather than silently omitting them.
         expect(view.clipFrame).toBeNull();
         expect(view.clipScale).toBeNull();
+        expect(view.clipTargetSize).toEqual({width: 800, height: 600});
+        expect(view.clipPaintSize).toEqual({width: 800.25, height: 600});
+        expect(view.clipBoxExtent).toEqual({width: 804, height: 604});
+        expect(view.clipBoxOffset).toEqual({x: 2, y: 2});
+        expect(view.clipFboScale).toBe(1.25);
         // No overview field survives in the view.
         expect(view.inOverview).toBeUndefined();
         expect(view.hasMask).toBeUndefined();

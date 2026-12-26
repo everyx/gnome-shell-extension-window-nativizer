@@ -15,6 +15,7 @@ import {readActorSize, readPaintVolumeSize, readWindowSize} from './bodyPlan.js'
 import {applyPassToClip} from './decorationPass.js';
 import {PendingSource} from './pendingSource.js';
 import {offscreenUniformsStale} from '../lib/offscreenBox.js';
+import {ROUNDED_MASK_GLSL} from './roundedMaskShader.js';
 
 const DECLARATIONS = `
 uniform vec2 uQuadSize;   // Offscreen FBO extent in logical px: what cogl_tex_coord0_in spans
@@ -25,11 +26,7 @@ uniform vec4 uOutline;    // Inner outline r,g,b in [0,1], a in [0,1]; a=0 disab
 uniform float uErase;       // 1 erases outer bounding rect and ring, 0 keeps ring
 uniform float uClearStroke; // 1 pushes sampling coords inward to erase client CSD stroke, 0 samples 1:1
 uniform float uScale;       // Device px per shader unit, not FBO px
-
-float sdRoundedBox(vec2 p, vec2 b, float r) {
-    vec2 q = abs(p) - b + r;
-    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
-}
+${ROUNDED_MASK_GLSL}
 `;
 
 const CODE = `
@@ -42,8 +39,8 @@ const CODE = `
 
     float effR = min(uRadius, min(frameHalf.x, frameHalf.y));
     float d = sdRoundedBox(fromCenter, frameHalf, effR);
-    vec2 q = abs(fromCenter) - frameHalf + effR;
-    bool isCorner = q.x > 0.0 && q.y > 0.0;
+    vec2 q = roundedBoxCornerVector(fromCenter, frameHalf, effR);
+    bool isCorner = roundedBoxIsCorner(fromCenter, frameHalf, effR);
 
     vec2 sampleP = p;
     if (uClearStroke > 0.5) {
@@ -59,8 +56,7 @@ const CODE = `
     vec4 tex = texture2D(cogl_sampler0, sampleP / quadSize);
     cogl_color_out = cogl_color_in * tex;
 
-    vec2 beyond = step(vec2(0.0), abs(fromCenter) - frameHalf);
-    float inSquare = 1.0 - max(beyond.x, beyond.y);
+    float inSquare = roundedBoxInSquare(fromCenter, frameHalf);
 
     if (uOutline.a > 0.0) {
         // A 1px outline at device resolution, centred half a device px inside the body:
@@ -69,7 +65,7 @@ const CODE = `
         cogl_color_out.a = m + cogl_color_out.a * (1.0 - m);
     }
 
-    float corner = 1.0 - clamp(d * uScale + 0.5, 0.0, 1.0);
+    float corner = 1.0 - roundedBoxCoverage(d, uScale);
     float keep = min(corner + 1.0 - inSquare, 1.0);
     float straight = mix(1.0, inSquare, uErase);
     float edgeFactor = isCorner ? mix(keep, corner, uErase) : straight;
@@ -124,6 +120,11 @@ export const RoundedClipEffect = GObject.registerClass({
         this._quadVec = [0, 0];
         this._offsetVec = [0, 0];
         this._frameVec = [0, 0, 0, 0];
+        this._diagTargetSize = null;
+        this._diagPaintSize = null;
+        this._diagBoxExtent = null;
+        this._diagBoxOffset = null;
+        this._diagFboScale = null;
         this._scaleVec = [1.0];
         this._radiusVec = [0];
         this._eraseVec = [0];
@@ -210,6 +211,15 @@ export const RoundedClipEffect = GObject.registerClass({
             frame: [...this._frameVec],
             scale: this._scale,
             suspended: this._suspended,
+            targetSize: this._diagTargetSize,
+            paintSize: this._diagPaintSize,
+            boxExtent: this._diagBoxExtent
+                ? {width: this._diagBoxExtent[0], height: this._diagBoxExtent[1]}
+                : null,
+            boxOffset: this._diagBoxOffset
+                ? {x: this._diagBoxOffset[0], y: this._diagBoxOffset[1]}
+                : null,
+            fboScale: this._diagFboScale,
         };
     }
 
@@ -226,11 +236,15 @@ export const RoundedClipEffect = GObject.registerClass({
         const scale = this._scale ?? 1.0;
         const fbo = this._readTargetSize();
         const windowSize = readWindowSize(win);
+        const targetSize = readActorSize(actor);
+        const paintSize = readPaintVolumeSize(actor);
+        this._diagTargetSize = targetSize;
+        this._diagPaintSize = paintSize;
         const plan = paintPlan({
-            targetSize: readActorSize(actor),
+            targetSize,
             windowActorSize: readActorSize(getWindowActor(win)),
             windowSize,
-            paintSize: readPaintVolumeSize(actor),
+            paintSize,
             fbo,
             scale,
             candidates: this._scaleCandidates,
@@ -249,6 +263,9 @@ export const RoundedClipEffect = GObject.registerClass({
         this.resume();
 
         const {size, frame, box} = plan;
+        this._diagBoxExtent = [box.extent.width, box.extent.height];
+        this._diagBoxOffset = [box.offsetX, box.offsetY];
+        this._diagFboScale = box.fboScale;
         // The frame is only known here, so this is where the radius becomes the one the body holds.
         if (plan.radius !== this._paintedRadius) {
             this._radiusVec[0] = plan.radius;

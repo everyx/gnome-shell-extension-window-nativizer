@@ -12,7 +12,7 @@ session:
 | Part | Where | Size |
 |---|---|---|
 | clip | `clipEffect.js`, on the surface container; the window actor (or the X11 surface child on XWayland) when it cannot be resolved | window size + 3px, ~8.3 MB at 1920x1080 (also paints inner outline) |
-| shadow | `shadowTexture.js`, baked once per style | 145x145, ~82 KB, shared by every window (pure Gaussian diffuse shadow) |
+| shadow | `shadowTexture.js`, baked once per style | 145x145 RGBA, ~82 KB, shared by every window (per-layer coverages in R, G, B with alpha 1; the runtime shader applies the body mask) |
 
 The corner-clipping pass is skipped when there is nothing to round (radius 0 and no outline);
 the effect is still attached at radius 0 when a client ring has to be cleared.
@@ -68,9 +68,16 @@ The shadow's buffer is small because a shadow is a blurred rounded rectangle: it
 depend on the window's size only through the length of its straight edges, so four corners
 and a one-pixel strip from each edge describe the whole shape and the strips stretch. That
 is Mutter's approach as well: `MetaShadow` (`src/x11/meta-shadow-factory.c`) is a
-`CoglTexture` rendered once and painted as a nine-slice. The bake draws the same GLSL the
-generator takes from GTK4, so this stays the upstream shadow, computed once instead of
-every frame.
+`CoglTexture` rendered once and painted as a nine-slice. The bake draws the GLSL the generator
+takes from GTK4, adapted from upstream's single-node shader: the bake evaluates each shadow layer's
+coverage and writes the layers into R, G and B with alpha 1, without applying the body clip or
+pre-compositing them. The runtime shadow shader samples those channels, applies the body mask,
+composites the three coverages with alpha-over (`a = 1 - Π(1 - layer_i * mask)`), applies the
+style's single premultiplied colour and finally multiplies by the vertex alpha
+(`cogl_color_in.a`) for the focus fade. The eight-slice geometry is unchanged: perimeter-only
+quads, no full-cast quad, the same texture and FBO counts as before. `tools/gen-shader.mjs` records
+this adaptation beside the extracted upstream Gaussian functions, and the generated shader is
+checked against the vendored GTK commit by the style gate.
 
 A corner slice draws a corner of the bake at 1:1, which is what fixes the position of
 everything inside it: the body's cutout, the arc, the Gaussian falloff are all laid out in bake
@@ -99,6 +106,33 @@ box rounding that clipping the window actor used to disturb at 1.25x. `resolveCl
 identify the container it falls back to the window actor and the clip folds the phase into its
 geometry instead, where the FBO's box rounding can still part the two cuts. `decoration-alignment.md`
 owns that limitation and the model behind it.
+
+**One mask formula, two shaders.** The rounded-box SDF and the corner/straight zone rule live in
+`effects/roundedMaskShader.js`. Both the clip fragment shader and the runtime shadow fragment
+shader include its GLSL, and the bake includes its SDF for the hollow outline layer; the pure
+`roundedMaskAt` mirror exists for tests and diagnostics. For the erase case the clip's keep and the
+shadow's mask are exact complements: at corners `outside = clamp(d * scale + 0.5)`, the clip keeps
+`1 - outside` and the shadow masks with `outside`; on straight edges the clip keeps the hard
+`inSquare` step and the shadow masks with `1 - inSquare`. The clip's own `uErase`, outline and
+clear-stroke terms remain local to it. `uMaskScale` uses the pass's readable scale (the clip's
+`uScale` source) and keeps its last valid value while the scale is unreadable. The shadow style
+radius is the clip-enabled radius and becomes 0 for a tiled, shadow-only or prefer-crisp style, so
+the runtime mask has no corner arc where the clip draws square corners.
+
+The runtime shadow shader needs actor-local positions while Cogl hands its vertex stage
+`cogl_position_in` in modelview space. `ShadowActor.vfunc_paint_node` reads the paint framebuffer's
+modelview matrix once per paint, inverts it, and uploads the inverse as `uInvModelview`; outgoing
+and incoming fade pipelines share that one inverse. A singular inverse falls back to the identity
+matrix. Each pipeline resolves its uniform locations once when it is built and the frame setters
+upload only when their values change, so the paint path performs no uniform-name lookups. The two
+runtime `Cogl.Snippet` objects are module-level and immutable, reused by every pipeline; creating
+snippets per pipeline triggers Cogl's more-than-50-programs warning and a measurable paint
+regression. `destroy()` resets them with the bake cache.
+
+**One colour per style.** The runtime shader outputs a single premultiplied `uColor`, taken from
+the style's shadow layers. Every layer of a resolved style currently shares that colour (or carries
+none, which means black), which is what makes the single uniform exact. Per-layer colour would need
+per-channel or extra data beyond the three coverage channels and is unsupported today.
 
 **How the container is identified.** The container's type (`MetaSurfaceContainerActorWayland`) is
 private and unreachable from GJS, so `getSurfaceContainer` (`src/platform/surfaceContainer.js`)

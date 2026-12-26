@@ -16,6 +16,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 import { SHADOW_BAKE_ORIGIN, SHADOW_BAKE_EXTRA } from '../src/lib/shadowBake.js';
+import { ROUNDED_BOX_SDF_GLSL } from '../src/effects/roundedMaskShader.js';
 
 import { uniformManifest } from './shader-uniforms.mjs';
 
@@ -92,6 +93,9 @@ const header = `/**
  * Source: GTK4 upstream (vendor/gtk/COMMIT = ${commit})
  * Original: gsk/gpu/shaders/gskgpuboxshadow.glsl
  * Generator: node tools/gen-shader.mjs
+ * Adaptation: upstream's single-node shader is split into a bake that stores per-layer coverages
+ * in R, G, B with alpha 1 and a runtime shader that applies the body mask, composites the layers
+ * with alpha-over and draws one premultiplied style colour.
  */
 `;
 
@@ -108,8 +112,6 @@ const layerDeclarations = Array.from({length: LAYER_COUNT}, (_, i) => {
 const layerEvaluations = Array.from({length: LAYER_COUNT}, (_, i) =>
     `    float a${i + 1} = evalShadowLayer(uShadow${i + 1}, p, winOrigin, uWinSize, uRadius, d);`)
     .join('\n');
-const layerComplementProduct = Array.from({length: LAYER_COUNT}, (_, i) => `(1.0 - a${i + 1})`)
-    .join(' * ');
 
 const pi = parseDefine(rawCommonGlsl, 'PI');
 const sqrt1_2 = parseDefine(rawCommonGlsl, 'SQRT1_2');
@@ -119,8 +121,6 @@ uniform vec2 uWinSize;      // Window size (px)
 uniform float uRadius;       // Window corner radius (px)
 ${layerDeclarations}
 uniform vec2 uPad;          // Shadow actor padding per side (px)
-uniform vec4 uColor;        // Shadow colour, rgb with alpha 1 (upstream passes this as a flat
-                            // varying; one quad per bake makes a uniform equivalent).
 
 const float PI = ${pi};
 const float SQRT1_2 = ${sqrt1_2};
@@ -160,11 +160,7 @@ float blur_rounded_rect(vec4 r, float radius, vec2 p, float sigma) {
     return max(result, 0.0);
 }
 
-// SDF rounded box distance (for unblurred outline layer where blur < 0.5)
-float sdRoundedBox(vec2 p, vec2 b, float r) {
-    vec2 q = abs(p) - b + r;
-    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r;
-}
+${ROUNDED_BOX_SDF_GLSL}
 
 float evalShadowLayer(vec4 s, vec2 p, vec2 winOrigin, vec2 winSize, float radius, float d) {
     if (s.z <= 0.0)
@@ -188,10 +184,11 @@ float evalShadowLayer(vec4 s, vec2 p, vec2 winOrigin, vec2 winSize, float radius
 `;
 
 /**
- * Complementary coverage partition matching GTK4 gskgpuboxshadow.glsl:
- * Shadow coverage evaluates to zero beneath the window frame to prevent dark under-shadow
- * bleed-through under fractional scaling when moving actors undergo subpixel bilinear resampling.
+ * Adaptation of upstream's single-node shader: the bake writes per-layer coverages into R, G, B
+ * with alpha 1, and the runtime shader applies the shared body mask, composites the layers and
+ * draws one premultiplied style colour.
  */
+const layerChannels = Array.from({length: LAYER_COUNT}, (_, i) => `a${i + 1}`);
 const code = `
     // Early discard if actor is fully transparent (e.g. at open/close animation bounds)
     if (cogl_color_in.a <= 0.0) {
@@ -206,24 +203,9 @@ const code = `
     vec2 p = cogl_tex_coord0_in.xy * quadSize;
     float d = sdRoundedBox(p - c, halfSize, uRadius);
 
-    // Complementary coverage partition matching GTK4 gskgpuboxshadow.glsl:
-    // Shadow coverage is strictly exterior to the window frame (zero bleed inside body).
-    float clipAlpha = clamp(d + 0.5, 0.0, 1.0);
-    if (clipAlpha <= 0.0) {
-        cogl_color_out = vec4(0.0);
-        return;
-    }
-
-    // Alpha-over compositing across layers prevents linear arithmetic saturation
+    // Per-layer shadow coverage; the draw applies the body mask and composites the layers.
 ${layerEvaluations}
-    float a = (1.0 - ${layerComplementProduct}) * clipAlpha;
-
-    // Multiply shadow alpha by vertex alpha (cogl_color_in.a) to smoothly follow fade animations
-    // Premultiplied, the way upstream's output_color_alpha (_color, alpha) is: a black shadow is
-    // unchanged by this, and it is what lets a layer carry a colour - the tiled border does, since
-    // its colour is currentColor rather than a shadow's black.
-    float outAlpha = min(a, 1.0) * cogl_color_in.a;
-    cogl_color_out = vec4(uColor.rgb * outAlpha, outAlpha);
+    cogl_color_out = vec4(${layerChannels.join(', ')}, 1.0);
 `;
 
 function toTemplateLiteral(str) {
