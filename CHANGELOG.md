@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.15.1](https://github.com/everyx/gnome-shell-extension-window-nativizer/compare/v0.15.0...v0.15.1) (2026-12-27)
+
+
+### Bug Fixes
+
+* **clip:** lay the shader box out from the paint volume ([50cd6bc](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/50cd6bc3e49ebd499132889a537e1dbed1d1cdb0))
+* **shadow:** anchor the shadow cutout to the clip body frame ([a71c6af](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/a71c6af52cb0c064275e11694bb80ebcf3d0604f))
+* **shadow:** share one body mask across the clip and shadow cutout ([d3c3bb3](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/d3c3bb30f60e57a7fdffb623addc4ad15b138a63))
+* **snap:** keep the clip body inside the client opaque edge ([2963793](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/296379353b7e09bc650ad4567a98d3be0bc4465c))
+
 ## [0.15.0](https://github.com/everyx/gnome-shell-extension-window-nativizer/compare/v0.14.0...v0.15.0) (2026-12-14)
 
 
