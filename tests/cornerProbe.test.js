@@ -20,6 +20,15 @@ function flushAsync() {
     });
 }
 
+/** Awaitable for a probe's async cache load: pass `onCacheLoaded`, then await `loaded`. */
+function cacheLoadWait() {
+    let resolve;
+    const loaded = new Promise(r => {
+        resolve = r;
+    });
+    return {loaded, onCacheLoaded: () => resolve()};
+}
+
 describe('isClipSafe', () => {
     it('counts a clip as safe when every corner matches the interior alpha', () => {
         expect(isClipSafe({corners: [255, 255, 255, 255], edges: [255, 255, 255, 255], interior: 255})).toBeTrue();
@@ -185,6 +194,7 @@ describe('CornerProbe', () => {
         let reads = 0;
 
         try {
+            const load1 = cacheLoadWait();
             const probe1 = new CornerProbe({
                 cachePath,
                 readCorners: async () => {
@@ -192,7 +202,9 @@ describe('CornerProbe', () => {
                     return {corners: [255, 255, 255, 255], edges: [255, 255, 255, 255], interior: 255};
                 },
                 onCornerKnown: w => notified.push(w),
+                onCacheLoaded: load1.onCacheLoaded,
             });
+            await load1.loaded;
 
             expect(probe1.clipSafe(win1, rect, kindKey)).toBeNull();
             probe1.probe(win1, actor, rect, kindKey);
@@ -205,14 +217,18 @@ describe('CornerProbe', () => {
             expect(probe1.clipSafe(win2, rect, kindKey)).toBeTrue();
             probe1.destroy();
 
-            // Reloading from the XDG cache file hits synchronously on frame 1 in a fresh session.
+            // Reloading from the XDG cache file hits synchronously once the async load has
+            // landed, so a fresh session decides on its first reconciled frame, not after a probe.
+            const load2 = cacheLoadWait();
             const probe2 = new CornerProbe({
                 cachePath,
                 readCorners: async () => {
                     reads++;
                     return {corners: [255, 255, 255, 255], edges: [255, 255, 255, 255], interior: 255};
                 },
+                onCacheLoaded: load2.onCacheLoaded,
             });
+            await load2.loaded;
             expect(probe2.clipSafe(win2, rect, kindKey)).toBeTrue();
             probe2.destroy();
         } finally {
@@ -474,11 +490,14 @@ describe('CornerProbe', () => {
         const second = {};
 
         try {
+            const load = cacheLoadWait();
             const probe = new CornerProbe({
                 cachePath,
                 readCorners: async () => ({corners: [255, 255, 255, 255], edges: [255, 255, 255, 255], interior: 255}),
                 onCornerKnown: w => notified.push(w),
+                onCacheLoaded: load.onCacheLoaded,
             });
+            await load.loaded;
 
             // A `pid-*` identity has no kind to share across windows, so each window is its own case.
             probe.probe(first, {}, rect, null);
@@ -608,14 +627,20 @@ describe('CornerProbe', () => {
 
         try {
             GLib.file_set_contents(cachePath, JSON.stringify([kindKey]));
+            const load = cacheLoadWait();
             const probe = new CornerProbe({
                 cachePath,
                 readCorners: async () => {
                     reads++;
                     return {corners: [255, 255, 255, 255], edges: [0, 255, 255, 255], interior: 255};
                 },
+                onCacheLoaded: load.onCacheLoaded,
             });
             const win = {};
+            // While the load is in flight the kind answers unknown, exactly as unprobed.
+            expect(probe.edgeAlpha(win, rect, kindKey)).toBe('unknown');
+            expect(probe.clipSafe(win, rect, kindKey)).toBeNull();
+            await load.loaded;
             expect(probe.edgeAlpha(win, rect, kindKey)).toBe('unknown');
             expect(probe.clipSafe(win, rect, kindKey)).toBeNull();
             probe.probe(win, {}, rect, kindKey);
@@ -638,13 +663,189 @@ describe('CornerProbe', () => {
 
         try {
             GLib.file_set_contents(cachePath, JSON.stringify([`clip:${kindKey}`]));
-            const probe = new CornerProbe({cachePath, readCorners: async () => null});
+            const load = cacheLoadWait();
+            const probe = new CornerProbe({
+                cachePath,
+                readCorners: async () => null,
+                onCacheLoaded: load.onCacheLoaded,
+            });
+            await load.loaded;
             expect(probe.clipSafe({}, rect, kindKey)).toBeTrue();
             expect(probe.edgeAlpha({}, rect, kindKey)).toBe('unknown');
             probe.destroy();
         } finally {
             GLib.unlink(cachePath);
         }
+    });
+
+    it('starts no probe while the cache load is in flight, and notifies once it settles', async () => {
+        const cachePath = GLib.build_filenamev([GLib.get_tmp_dir(), `wn-probe-defer-${GLib.get_monotonic_time()}.json`]);
+        const rect = {x: 0, y: 0, width: 280, height: 380};
+        const kindKey = 'wechat:client_type=wayland,window_type=0,has_parent=false,' +
+            'allows_resize=false,attached_dialog=false,has_ring=false,has_ssd=false,size=280x380';
+        let settleLoad;
+        let loads = 0;
+        let reads = 0;
+
+        try {
+            const probe = new CornerProbe({
+                cachePath,
+                loadCache: () => new Promise(resolve => {
+                    settleLoad = () => resolve(new Set());
+                }),
+                onCacheLoaded: () => {
+                    loads++;
+                },
+                readCorners: async () => {
+                    reads++;
+                    return {corners: [255, 255, 255, 255], edges: [255, 255, 255, 255], interior: 255};
+                },
+            });
+            const win = {};
+
+            probe.probe(win, {}, rect, kindKey);
+            await flushAsync();
+            expect(reads).toBe(0);
+            expect(loads).toBe(0);
+            expect(probe.clipSafe(win, rect, kindKey)).toBeNull();
+            expect(probe.edgeAlpha(win, rect, kindKey)).toBe('unknown');
+
+            // An empty load still settles the probe: the manager reconciles on this callback,
+            // and only then may probing start.
+            settleLoad();
+            await flushAsync();
+            expect(loads).toBe(1);
+            expect(reads).toBe(0);
+
+            probe.probe(win, {}, rect, kindKey);
+            await flushAsync();
+            expect(reads).toBe(1);
+            expect(probe.clipSafe(win, rect, kindKey)).toBeTrue();
+            probe.destroy();
+        } finally {
+            GLib.unlink(cachePath);
+        }
+    });
+
+    it('ignores a cache load that lands after destroy', async () => {
+        const cachePath = GLib.build_filenamev([GLib.get_tmp_dir(), `wn-probe-destroy-${GLib.get_monotonic_time()}.json`]);
+        const rect = {x: 0, y: 0, width: 280, height: 380};
+        const kindKey = 'wechat:client_type=wayland,window_type=0,has_parent=false,' +
+            'allows_resize=false,attached_dialog=false,has_ring=false,has_ssd=false,size=280x380';
+        let settleLoad;
+        let loads = 0;
+
+        try {
+            const probe = new CornerProbe({
+                cachePath,
+                loadCache: () => new Promise(resolve => {
+                    settleLoad = () => resolve(new Set([`clip:${kindKey}`]));
+                }),
+                onCacheLoaded: () => {
+                    loads++;
+                },
+                readCorners: async () => null,
+            });
+            probe.destroy();
+            settleLoad();
+            await flushAsync();
+            await flushAsync();
+
+            expect(loads).toBe(0);
+            expect(probe.clipSafe({}, rect, kindKey)).toBeNull();
+            expect(probe.edgeAlpha({}, rect, kindKey)).toBe('unknown');
+        } finally {
+            GLib.unlink(cachePath);
+        }
+    });
+
+    it('settles and notifies when the cache loader rejects, so probing is never stuck', async () => {
+        const cachePath = GLib.build_filenamev([GLib.get_tmp_dir(), `wn-probe-reject-${GLib.get_monotonic_time()}.json`]);
+        const rect = {x: 0, y: 0, width: 280, height: 380};
+        const kindKey = 'wechat:client_type=wayland,window_type=0,has_parent=false,' +
+            'allows_resize=false,attached_dialog=false,has_ring=false,has_ssd=false,size=280x380';
+        let loads = 0;
+        let reads = 0;
+
+        try {
+            const load = cacheLoadWait();
+            const probe = new CornerProbe({
+                cachePath,
+                loadCache: () => Promise.reject(new Error('unreadable')),
+                onCacheLoaded: () => {
+                    loads++;
+                    load.onCacheLoaded();
+                },
+                readCorners: async () => {
+                    reads++;
+                    return {corners: [255, 255, 255, 255], edges: [255, 255, 255, 255], interior: 255};
+                },
+            });
+            await load.loaded;
+            expect(loads).toBe(1);
+
+            const win = {};
+            probe.probe(win, {}, rect, kindKey);
+            await flushAsync();
+            expect(reads).toBe(1);
+            expect(probe.clipSafe(win, rect, kindKey)).toBeTrue();
+            probe.destroy();
+        } finally {
+            GLib.unlink(cachePath);
+        }
+    });
+
+    it('settles even when the cache-loaded callback throws, so probing is not stuck', async () => {
+        const cachePath = GLib.build_filenamev([GLib.get_tmp_dir(), `wn-probe-callback-${GLib.get_monotonic_time()}.json`]);
+        const rect = {x: 0, y: 0, width: 280, height: 380};
+        const kindKey = 'wechat:client_type=wayland,window_type=0,has_parent=false,' +
+            'allows_resize=false,attached_dialog=false,has_ring=false,has_ssd=false,size=280x380';
+        let reads = 0;
+        try {
+            const probe = new CornerProbe({
+                cachePath,
+                loadCache: () => Promise.resolve(new Set()),
+                onCacheLoaded: () => {
+                    throw new Error('callback failed');
+                },
+                readCorners: async () => {
+                    reads++;
+                    return {corners: [255, 255, 255, 255], edges: [255, 255, 255, 255], interior: 255};
+                },
+            });
+            await flushAsync();
+            const win = {};
+            probe.probe(win, {}, rect, kindKey);
+            await flushAsync();
+            expect(reads).toBe(1);
+            expect(probe.clipSafe(win, rect, kindKey)).toBeTrue();
+            probe.destroy();
+        } finally {
+            GLib.unlink(cachePath);
+        }
+    });
+
+    it('never starts a cache load without a cache path', async () => {
+        const rect = {x: 0, y: 0, width: 280, height: 380};
+        let loads = 0;
+        let reads = 0;
+        const probe = new CornerProbe({
+            cachePath: null,
+            onCacheLoaded: () => {
+                loads++;
+            },
+            readCorners: async () => {
+                reads++;
+                return {corners: [255, 255, 255, 255], edges: [255, 255, 255, 255], interior: 255};
+            },
+        });
+        const win = {};
+        probe.probe(win, {}, rect);
+        await flushAsync();
+        expect(loads).toBe(0);
+        expect(reads).toBe(1);
+        expect(probe.clipSafe(win, rect)).toBeTrue();
+        probe.destroy();
     });
 
     it('publishes transparent terminally once an all-zero sample outlives the retries', async () => {
