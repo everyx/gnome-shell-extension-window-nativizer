@@ -1,3 +1,4 @@
+import Gio from 'gi://Gio';
 import GLib from 'gi://GLib';
 
 import {classifyEdgeAlpha, isAllZeroSample, isClipSafe} from './cornerReading.js';
@@ -34,22 +35,18 @@ export class CornerProbe {
         this._cachePath = options.cachePath !== undefined
             ? options.cachePath
             : defaultProbeCachePath(options.uuid);
-        const stored = this._cachePath ? loadProbeCache(this._cachePath) : new Set();
         this._kindCache = new Set();
         this._edgeKindCache = new Map();
-        for (const entry of stored) {
-            const edgeMatch = /^edge:(opaque|self-rounded):([\s\S]+)$/.exec(entry);
-            if (edgeMatch)
-                this._edgeKindCache.set(edgeMatch[2], edgeMatch[1]);
-            else if (entry.startsWith('clip:'))
-                this._kindCache.add(entry.slice('clip:'.length));
-        }
+        this._cacheLoading = false;
+        this._cacheCancellable = null;
         this._winCache = new Map();
         this._zeroStreaks = new Map();
         this._lastSamples = new Map();
         this._pendingWaits = new Map();
         this._saveTimer = null;
         this._onCornerKnown = options.onCornerKnown ?? null;
+        this._onCacheLoaded = options.onCacheLoaded ?? null;
+        this._loadCache = options.loadCache ?? loadProbeCache;
         this._readCorners = options.readCorners ?? readActorCornerAlpha;
         this._isDecorated = options.isDecorated ?? (() => false);
         this._getGeometry = options.getGeometry ?? null;
@@ -71,6 +68,44 @@ export class CornerProbe {
             timeoutAdd: this._timeoutAdd,
             timeoutRemove: this._timeoutRemove,
         });
+        if (this._cachePath) {
+            this._cacheLoading = true;
+            this._cacheCancellable = new Gio.Cancellable();
+            let loading;
+            try {
+                loading = this._loadCache(this._cachePath, this._cacheCancellable);
+            } catch {
+                loading = Promise.resolve(new Set());
+            }
+            Promise.resolve(loading).then(
+                stored => this._settleCacheLoad(stored),
+                () => this._settleCacheLoad(new Set()));
+        }
+    }
+
+    _mergeStoredKinds(stored) {
+        if (!stored)
+            return;
+        for (const entry of stored) {
+            const edgeMatch = /^edge:(opaque|self-rounded):([\s\S]+)$/.exec(entry);
+            if (edgeMatch)
+                this._edgeKindCache.set(edgeMatch[2], edgeMatch[1]);
+            else if (entry.startsWith('clip:'))
+                this._kindCache.add(entry.slice('clip:'.length));
+        }
+    }
+
+    _settleCacheLoad(stored) {
+        if (this._destroyed)
+            return;
+        this._cacheLoading = false;
+        this._cacheCancellable = null;
+        this._mergeStoredKinds(stored);
+        try {
+            this._onCacheLoaded?.();
+        } catch (cbError) {
+            journal.failure(cbError, 'Error in onCacheLoaded callback');
+        }
     }
 
     get isDestroyed() {
@@ -103,7 +138,7 @@ export class CornerProbe {
     }
 
     probe(win, actor, frameRect, kindKey = null, deps = {}) {
-        if (this._destroyed || !win || !actor || !frameRect || frameRect.width < 32 || frameRect.height < 32)
+        if (this._destroyed || this._cacheLoading || !win || !actor || !frameRect || frameRect.width < 32 || frameRect.height < 32)
             return;
         const insets = deps.insets === undefined
             ? {left: 0, top: 0, right: 0, bottom: 0}
@@ -324,7 +359,10 @@ export class CornerProbe {
         if (this._destroyed)
             return;
         this._destroyed = true;
+        this._cacheCancellable?.cancel();
+        this._cacheCancellable = null;
         this._onCornerKnown = null;
+        this._onCacheLoaded = null;
         if (this._saveTimer !== null) {
             this._timeoutRemove(this._saveTimer);
             this._saveTimer = null;

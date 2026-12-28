@@ -76,6 +76,7 @@ export class Manager {
                 }
             },
             onCornerKnown: win => this._reconcileWindow(win),
+            onCacheLoaded: () => this._reconcile(),
         });
         this._tracking = new WindowTracking({
             onPassDue: win => this._reconcileWindow(win),

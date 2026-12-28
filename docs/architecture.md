@@ -63,7 +63,7 @@ tested without a session; the processes only gather inputs and apply results.
 | `platform/journal.js` | single logging sink adding `[window-nativizer]` tag (zero-import leaf) |
 | `platform/monitor.js` | monitor geometry/scale reads and `resolveHighestScaleMonitorIndex` |
 | `platform/numeric.js` | GI-free upstream-numeric primitives (`roundHalfAwayFromZero`, GSK snap direction) |
-| `platform/probeCache.js` | `$XDG_CACHE_HOME` JSON persistence for `cornerProbe` verdicts |
+| `platform/probeCache.js` | `$XDG_CACHE_HOME` JSON persistence for `cornerProbe` verdicts; the load is asynchronous, the save stays on the debounced/destroy path |
 | `platform/read.js` | guarded platform accessor wrapper returning fallback on throw |
 | `platform/readLifecycle.js` | in-flight, retry and cancel lifecycle shared by the two asynchronous reads |
 | `platform/rect.js` | pure rectangle helpers (`rectEquals`, `sameSize`, `insetsFromRects`, etc.) |

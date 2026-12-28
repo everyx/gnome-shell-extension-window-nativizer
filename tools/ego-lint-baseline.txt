@@ -17,7 +17,4 @@ quality/destroy-try-catch	lib/overviewDecoration.js	1
 # clip detach, which this rule does not match because it wraps a call of ours rather than `.destroy()`.
 quality/destroy-try-catch	lib/windowDecoration.js	3
 quality/private-api	lib/manager.js	1
-# R-SLOP-16 flags `GLib.file_get_contents` as "does not exist in GJS". It does; the rule is a known
-# false positive in the reviewer itself (docs/internal/field-test-appindicator.md: "INCORRECT").
-R-SLOP-16	platform/probeCache.js	1
 schema-usage/unused-key	-	1

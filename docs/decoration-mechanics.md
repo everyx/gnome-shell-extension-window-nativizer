@@ -51,8 +51,13 @@ unmeasured `clipSafe`; everywhere else an `unknown` edge is not applicable and t
 readings decide. A sample is remembered for its kind only when it is both clip-safe and
 opaque-edged, and an opaque or self-rounded edge classification is remembered beside it
 (in the same `$XDG_CACHE_HOME/corner-probe.json` list, prefixed by its classification), so
-a resizable window of a known kind is decided on its first frame at any size; a
-transparent edge is never remembered. Edge-kind verdicts are remembered per kind with no
+a resizable window of a known kind is decided at any size without a probe; a
+transparent edge is never remembered. That list is loaded asynchronously at enable:
+until the load lands, every kind answers unknown. The windows the probe governs - alpha-buffer,
+non-SSD, non-native-like ones - pend (nothing of ours is drawn, so each keeps the decoration its
+toolkit gave it), and no probe starts; windows the old readings already decide (SSD, native-like,
+no-alpha) are unaffected. When the load settles, empty or not, every window is reconciled once, so
+a cached kind decides that pass instead of being probed. Edge-kind verdicts are remembered per kind with no
 theme invalidation, the same trade-off the clipSafe cache always made, and poisoning can
 only flow toward decorating, never toward standing a window down forever. Sampling with
 unknown insets never falls back to the buffer edge: it answers unknown instead. A sample
