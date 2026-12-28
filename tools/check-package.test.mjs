@@ -53,6 +53,7 @@ function report(name, {
     snippet = "shell-version=['50', '51']",
     targets = [50, 51],
     withTargets = true,
+    extraFindings = [],
 } = {}) {
     const payload = {
         summary: {status: 'issues_found'},
@@ -61,7 +62,7 @@ function report(name, {
             severity,
             message: 'test finding',
             evidence: [{path: 'package.zip:metadata.json', snippet}],
-        }],
+        }, ...extraFindings],
     };
     if (withTargets)
         payload.artifacts = {target_versions: targets};
@@ -128,10 +129,26 @@ test('fails on an unknown severity', () => {
     assert.equal(result.status, 1);
 });
 
-test('passes a warning without failing the gate', () => {
-    const result = run(report('warning', {rule: 'EGO-P-007', severity: 'warning'}));
-    assert.equal(result.status, 0);
+test('fails on a warning', () => {
+    const result = run(report('warning', {rule: 'EGO-X-004', severity: 'warning'}));
+    assert.equal(result.status, 1);
     assert.match(result.stdout, /WARN/);
+    assert.match(result.stderr, /FAIL: 0 blocking error\(s\), 1 warning\(s\)/);
+    assert.doesNotMatch(result.stdout, /PASS/);
+});
+
+test('admits the known false-positive error only with zero warnings', () => {
+    const warning = {
+        rule_id: 'EGO-X-004',
+        severity: 'warning',
+        message: 'test warning',
+        evidence: [{path: 'package.zip:probeCache.js', snippet: 'GLib.file_get_contents(path)'}],
+    };
+    const result = run(report('false-positive-plus-warning', {extraFindings: [warning]}));
+    assert.equal(result.status, 1);
+    assert.match(result.stdout, /ALLOW/);
+    assert.match(result.stderr, /FAIL: 0 blocking error\(s\), 1 warning\(s\)/);
+    assert.doesNotMatch(result.stdout, /PASS/);
 });
 
 test('fails when the audit record stops before a declared major', () => {
