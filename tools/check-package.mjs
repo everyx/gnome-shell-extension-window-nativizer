@@ -4,8 +4,8 @@
  *
  * shexli prints its findings and exits 0, so calling it straight from the script let a package
  * with an EGO error pass CI. This reads its JSON report and fails on every error except a
- * shell-version finding whose majors are known to exist. Warnings are printed but do not fail:
- * a warning is what an EGO reviewer reads, not what stops a build.
+ * shell-version finding whose majors are known to exist, and on every warning too: the one
+ * allowed false positive is the only finding that does not stop a build.
  *
  * Usage: node tools/check-package.mjs <shexli-report.json>
  */
@@ -135,8 +135,9 @@ for (const finding of findings) {
     console.error(`[lint:zip] ERROR ${describe(finding)}`);
 }
 
-if (blocking.length || unknown.length) {
-    console.error(`[lint:zip] FAIL: ${blocking.length + unknown.length} finding(s) not covered by an exception`);
+if (blocking.length || warnings.length || unknown.length) {
+    console.error(`[lint:zip] FAIL: ${blocking.length} blocking error(s), ${warnings.length} warning(s), ` +
+        `${unknown.length} unknown-severity finding(s) not covered by an exception`);
     process.exit(1);
 }
 
