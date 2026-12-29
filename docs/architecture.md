@@ -42,9 +42,9 @@ tested without a session; the processes only gather inputs and apply results.
 | `lib/window.js` | `Meta.Window` snapshot reads, identity resolution, monitor scale, `reconcileOutcome` |
 | `lib/windowDecoration.js` | single-window decoration lifecycle: tri-axis actors, phased teardown, `diagnosticsView` |
 | `lib/windowTracking.js` | per-window signal coalescing, burst debounce, and first-frame gate |
-| `effects/bodyPlan.js` | per-window body settle state: reference points and between-pass holds |
+| `effects/bodyPlan.js` | per-window body settle owner: pure settle and parity math, the live reads, and the frozen snapshot both cuts resolve against (advanced once per pass) |
 | `effects/clipEffect.js` | offscreen rounded-clip + 1px inner outline shader effect |
-| `effects/clipParams.js` | clip paint plan, uniform dirty checks, and body settle math (pure) |
+| `effects/clipParams.js` | clip paint plan from an already settled body, uniform dirty checks, and frame helpers (pure, platform-neutral) |
 | `effects/decorationPass.js` | single-pass value object shared by clip and shadow |
 | `effects/overviewMask.js` | installs/clears `Meta.ShapedTexture` A_8 corner mask in overview |
 | `effects/overviewMaskBytes.js` | A_8 corner mask byte generator, decoupled from Cogl upload (pure) |
@@ -52,7 +52,7 @@ tested without a session; the processes only gather inputs and apply results.
 | `effects/pendingSource.js` | borrowed GLib source id wrapper: auto-cancels previous, clears only current |
 | `effects/shadowActor.js` | sibling actor below window drawing the baked 8-slice texture with focus cross-fade |
 | `effects/shadowFade.js` | cubic-bezier transition curves and interrupted cross-fade state machine (pure) |
-| `effects/shadowGeometry.js` | shadow cast rect, slice UV/box layout, phase offset, undecided-state check (pure) |
+| `effects/shadowGeometry.js` | shadow cast rect and slice UV/box layout from an already settled body, phase offset, undecided-state check (pure) |
 | `effects/roundedMaskShader.js` | shared rounded-box SDF and corner/straight mask GLSL plus pure `roundedMaskAt` mirror |
 | `effects/shadowTexture.js` | baked GPU shadow texture cache, runtime body-mask compositor and Cogl pipeline builder |
 | `platform/actorCursor.js` | capability-checked `Clutter.Actor.set_cursor_type` cursor mapping |

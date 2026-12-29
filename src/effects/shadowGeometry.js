@@ -4,7 +4,7 @@ import {SHADOW_BAKE_ORIGIN as BAKE_ORIGIN, SHADOW_BAKE_EXTRA as BAKE_EXTRA}
     from '../lib/shadowBake.js';
 import {twoDecimals} from '../lib/diagnosticInvariants.js';
 import {clipFrameFor, cornerSpan, ZERO_PHASE} from '../lib/snap.js';
-import {resolvePaintBody, BODY_SETTLE_TOLERANCE} from './clipParams.js';
+import {BODY_SETTLE_TOLERANCE} from './bodyPlan.js';
 import {getAppliedSubpixelPhase, getWindowSubpixelOffset} from '../platform/windowPhase.js';
 
 export const SHADOW_PAD = ADWAITA_STYLE.shadowPad;
@@ -140,11 +140,7 @@ export function previewShadowBox(containerBox, incomingBox, windowWidth) {
     return {width, height, pad: SHADOW_PAD * (width / reference)};
 }
 
-export function shadowLayout(style, actorSize, insets, scale = 1.0, bodySource = null) {
-    const settled = bodySource
-        ? resolvePaintBody(bodySource.targetSize, bodySource.windowActorSize, bodySource.windowSize,
-            bodySource.bodyPlan)
-        : null;
+export function shadowLayout(style, actorSize, insets, scale = 1.0, settled = null) {
     const authority = settled?.authority ?? null;
     const body = settled?.body ?? null;
     const cast = body

@@ -1,6 +1,6 @@
 import {WindowDecoration} from '../src/lib/windowDecoration.js';
 import {Journal} from '../src/platform/journal.js';
-import {clipShouldRun, resolvePaintBody} from '../src/effects/clipParams.js';
+import {clipShouldRun} from '../src/effects/clipParams.js';
 import {readBodySizes} from '../src/effects/bodyPlan.js';
 import {applyPassToClip, applyPassToShadow, decorationPass} from '../src/effects/decorationPass.js';
 import {OverviewDecoration} from '../src/lib/overviewDecoration.js';
@@ -8,6 +8,17 @@ import {WindowClientType} from '../src/lib/mutterRules.generated.js';
 import {FLAT_SAFE_INSET} from '../src/lib/frame.js';
 import {evaluateWindowActions} from '../src/lib/detector.js';
 import {computeResizeBands, emptyBands} from '../src/lib/resizeBand.js';
+
+const settleFields = deco => {
+    const snapshot = deco.bodyPlan.snapshot();
+    return {
+        previousBody: snapshot.previousBody,
+        previousAuthority: snapshot.previousAuthority,
+        previousWindowSize: snapshot.previousWindowSize,
+        pairDisagreementStrikes: snapshot.pairDisagreementStrikes,
+        tolerance: snapshot.tolerance,
+    };
+};
 
 describe('WindowDecoration (lifecycle and orchestration)', () => {
     let mockWin;
@@ -788,7 +799,7 @@ describe('WindowDecoration (lifecycle and orchestration)', () => {
             ResizeBand: MockResizeBand,
             journal: new Journal({warn: () => {}}),
         });
-        const before = deco.bodyPlan.settle;
+        const before = settleFields(deco);
 
         const pass = () => deco.apply({
             actions: {
@@ -808,7 +819,7 @@ describe('WindowDecoration (lifecycle and orchestration)', () => {
 
         expect(pass).toThrow();
 
-        expect(deco.bodyPlan.settle).toEqual(before);
+        expect(settleFields(deco)).toEqual(before);
         expect(deco._witness).toBeNull();
     });
 
@@ -835,7 +846,7 @@ describe('WindowDecoration (lifecycle and orchestration)', () => {
             ResizeBand: MockResizeBand,
             journal: new Journal({warn: () => {}}),
         });
-        const before = deco.bodyPlan.settle;
+        const before = settleFields(deco);
         const pass = () => deco.apply({
             actions: {
                 drawClip: true, drawRing: false, drawShadow: true, drawResize: false,
@@ -853,7 +864,7 @@ describe('WindowDecoration (lifecycle and orchestration)', () => {
         });
 
         expect(pass).toThrow();
-        expect(deco.bodyPlan.settle).toEqual(before);
+        expect(settleFields(deco)).toEqual(before);
         expect(deco._witness).toBeNull();
         // Not a rollback: the clip the pass attached before the shadow threw is still here.
         expect(deco.clip).not.toBeNull();
@@ -861,7 +872,7 @@ describe('WindowDecoration (lifecycle and orchestration)', () => {
         // The recovery the guarantee is really about: the next pass settles from the history it had,
         // not from one that never finished, and the actor it could not build arrives.
         pass();
-        expect(deco.bodyPlan.settle.previousBody).not.toBeNull();
+        expect(deco.bodyPlan.snapshot().previousBody).not.toBeNull();
         expect(deco._witness).not.toBeNull();
         expect(deco.shadow).not.toBeNull();
     });
@@ -911,7 +922,7 @@ describe('WindowDecoration (lifecycle and orchestration)', () => {
 
         const firstBuffer = {x: 0, y: 0, width: 800, height: 600};
         pass(firstBuffer);
-        const afterFirst = deco.bodyPlan.settle;
+        const afterFirst = settleFields(deco);
         deco.clip.failWanted = true;
 
         // A buffer that moved, so the witness advancing would be visible: comparing two equal passes
@@ -919,7 +930,7 @@ describe('WindowDecoration (lifecycle and orchestration)', () => {
         expect(() => pass({x: 0, y: 0, width: 802, height: 600})).toThrow();
 
         expect(deco._witness.buffer).toBe(firstBuffer);
-        expect(deco.bodyPlan.settle).toEqual(afterFirst);
+        expect(settleFields(deco)).toEqual(afterFirst);
     });
 
 
@@ -1329,10 +1340,10 @@ describe('WindowDecoration (lifecycle and orchestration)', () => {
         const inputs = {insets: {left: 0, top: 0, right: 0, bottom: 0}, monitorScale: 1};
         const target = {actor: container, phaseInTransform: true};
 
-        // The body at paint is the settle of the live reads and the plan the pass handed; the
-        // shadow gets the same plan object, so one body serves both cuts. These inputs carry no
+        // The body at paint is the settle of the live reads against the snapshot the pass handed; the
+        // shadow gets the same snapshot object, so one body serves both cuts. These inputs carry no
         // frame rect, so the live window size is unknown, as on an early pass.
-        const bodyNow = () => resolvePaintBody(container, mockActor, null, deco.clip.bodyPlan).body;
+        const bodyNow = () => deco.clip.bodyPlan.resolve({targetSize: container, windowActorSize: mockActor, windowSize: null}).body;
 
         // A healthy pass: the resolved target and the window actor agree.
         deco.apply({actions, inputs, actor: mockActor, target});
@@ -1376,9 +1387,9 @@ describe('WindowDecoration (lifecycle and orchestration)', () => {
         });
 
         // The frame rect is the window's own live size in this fixture, so the body at paint is the
-        // settle of the two live actor reads and the plan the pass handed.
-        const bodyNow = () => resolvePaintBody(container, mockActor,
-            {width: mockActor.width, height: 600}, deco.clip.bodyPlan).body;
+        // settle of the two live actor reads against the snapshot the pass handed.
+        const bodyNow = () => deco.clip.bodyPlan.resolve({targetSize: container,
+            windowActorSize: mockActor, windowSize: {width: mockActor.width, height: 600}}).body;
 
         // A healthy pass establishes the settled body and the window's own size.
         deco.apply({actions, inputs: withFrame({x: 0, y: 0, width: 800, height: 600}),
@@ -1425,15 +1436,14 @@ describe('WindowDecoration (lifecycle and orchestration)', () => {
 
         // The window's own live size stands at 800 while the actor trails to 798, then moves to
         // 700 with the actor; the body at paint is the settle of that live size, the two actor
-        // reads and the plan the pass handed.
+        // reads against the snapshot the pass handed.
         let liveWindow = {width: 800, height: 600};
-        const bodyNow = () => resolvePaintBody(container, mockActor, liveWindow, deco.clip.bodyPlan).body;
+        const bodyNow = () => deco.clip.bodyPlan.resolve({targetSize: container, windowActorSize: mockActor, windowSize: liveWindow}).body;
         // The shadow settles the same body from the same reads, so keeping the target read raw is what
         // makes the hold below apply to both cuts rather than to the clip alone.
         const shadowBodyNow = () => {
             const reads = readBodySizes(deco.shadow.clipTarget, mockActor, mockWin);
-            return resolvePaintBody(reads.targetSize, reads.windowActorSize, reads.windowSize,
-                deco.shadow.bodyPlan).body;
+            return deco.shadow.bodyPlan.resolve(reads).body;
         };
 
         // A healthy pass establishes the settled body and the window's own size.
@@ -1613,14 +1623,14 @@ describe('WindowDecoration (lifecycle and orchestration)', () => {
             expect(deco._witness).not.toBeNull();
             // The settle's reference points are the same kind of witness: a hold that outlived the gap
             // would draw the clip and the cast at the body they had before it.
-            expect(deco.bodyPlan.settle.previousBody).not.toBeNull();
+            expect(deco.bodyPlan.snapshot().previousBody).not.toBeNull();
             // The actors this pass built go too. `_syncShadow` needs the window actor to answer, so this
             // one is only reachable with one behind the decoration, which the harness provides.
             expect(deco.shadow).not.toBeNull();
 
             deco.undecorate();
             expect(deco._witness).toBeNull();
-            expect(deco.bodyPlan.settle).toEqual(jasmine.objectContaining({
+            expect(settleFields(deco)).toEqual(jasmine.objectContaining({
                 previousBody: null, previousAuthority: null, previousWindowSize: null,
             }));
             expect(deco._pass).toBeNull();
@@ -2941,7 +2951,7 @@ describe('WindowDecoration state lifetimes (what an episode boundary must clear)
         const fields = fieldsOf('episode');
         const fresh = makeDeco();
         const deco = makeDeco();
-        deco.bodyPlan.next({targetSize: {width: 400, height: 300},
+        deco.bodyPlan.advance({targetSize: {width: 400, height: 300},
             windowActorSize: {width: 400, height: 300}, windowSize: {width: 400, height: 300}});
         deco._witness = {buffer: {x: 0, y: 0, width: 400, height: 300},
             ring: {left: 1, top: 2, right: 3, bottom: 4}};
@@ -2984,7 +2994,7 @@ describe('WindowDecoration state lifetimes (what an episode boundary must clear)
 
 describe('WindowDecoration settle (a body the settle does not believe)', () => {
     // The settle gives up on a disagreement only after INVARIANT_STRIKES passes, and a paint cannot
-    // advance that count: `resolvePaintBody` runs per paint, but the plan is written only here.
+    // advance that count: the snapshot's `resolve` runs per paint, but only `advance` writes here.
     // That makes this call the whole recovery path for a window that sends no more signals.
     const quiet = new Journal({warn: () => {}});
     const box = (width, height = 600) => ({width, height});
@@ -3038,7 +3048,7 @@ describe('WindowDecoration settle (a body the settle does not believe)', () => {
         const requestPass = jasmine.createSpy('requestPass');
         const deco = makeDeco(requestPass);
         // A confirmed first pass, so the pair below has a window size to be measured against.
-        deco.bodyPlan.next({targetSize: box(800), windowActorSize: box(800), windowSize: box(800)});
+        deco.bodyPlan.advance({targetSize: box(800), windowActorSize: box(800), windowSize: box(800)});
 
         // 796 against 804 with the window at 800: neither is confirmed, which is the hold.
         settlePass(deco, {target: 796, actor: 804, window: 800});
@@ -3052,7 +3062,7 @@ describe('WindowDecoration settle (a body the settle does not believe)', () => {
     it('asks for nothing when the pair agrees', () => {
         const requestPass = jasmine.createSpy('requestPass');
         const deco = makeDeco(requestPass);
-        deco.bodyPlan.next({targetSize: box(800), windowActorSize: box(800), windowSize: box(800)});
+        deco.bodyPlan.advance({targetSize: box(800), windowActorSize: box(800), windowSize: box(800)});
 
         settlePass(deco, {target: 800, actor: 800, window: 800});
 
@@ -3061,7 +3071,7 @@ describe('WindowDecoration settle (a body the settle does not believe)', () => {
 
     it('settles without a requestPass at all, so the option stays optional', () => {
         const deco = makeDeco(undefined);
-        deco.bodyPlan.next({targetSize: box(800), windowActorSize: box(800), windowSize: box(800)});
+        deco.bodyPlan.advance({targetSize: box(800), windowActorSize: box(800), windowSize: box(800)});
 
         expect(() => settlePass(deco, {target: 796, actor: 804, window: 800})).not.toThrow();
     });

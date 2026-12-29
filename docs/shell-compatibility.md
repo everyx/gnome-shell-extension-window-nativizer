@@ -213,9 +213,9 @@ line per run of violating passes, re-armed by a pass that agrees - so the questi
 asks is not what it means but whether it cleared. It was measured on a live session before
 anything was changed.
 
-- **`Shadow body authority WxH disagrees with the shadow body`**. The clip's body is settled once
-  per pass and kept in `BodyPlan`; both cuts then recompute from that plan every paint, without
-  advancing the strike count that ends a disagreement. A window that has stopped moving sends no
+- **`Shadow body authority WxH disagrees with the shadow body`**. The body settle owner
+  (`BodyPlan`) advances once per pass; both cuts resolve from its frozen snapshot at every paint,
+  without advancing the strike count that ends a disagreement. A window that has stopped moving sends no
   signal, so nothing produced the second pass that lets the settle give up, and the wrong body
   stayed until something unrelated woke it - a WPS print dialog that only a drag could fix. The
   pass that cannot decide now asks for the one that can, which bounds the episode at two passes.

@@ -557,7 +557,7 @@ describe('clipTarget', () => {
         it('paints a positive body for every positive actor, whatever the insets', () => {
             for (const insets of insetsCases) {
                 for (const size of sizes) {
-                    const plan = paintPlan({targetSize: size, windowActorSize: size, windowSize: size,
+                    const plan = paintPlan({targetSize: size, windowActorSize: size,
                         fbo: size, scale: CLIP_SCALE, candidates: [CLIP_SCALE], insets,
                         phase: {x: 0, y: 0}});
                     expect(plan.suspend)
@@ -578,7 +578,7 @@ describe('clipTarget', () => {
         const windowActor = {width: 825, height: 960};
         const plan = () => paintPlan({
             targetSize: {width: 0, height: 0}, windowActorSize: windowActor,
-            windowSize: windowActor, fbo: windowActor, scale: CLIP_SCALE, candidates: [CLIP_SCALE],
+            fbo: windowActor, scale: CLIP_SCALE, candidates: [CLIP_SCALE],
             insets: FLAT_SAFE_INSET, phase: {x: 0, y: 0},
         });
 

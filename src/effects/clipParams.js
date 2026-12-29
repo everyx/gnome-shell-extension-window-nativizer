@@ -1,5 +1,4 @@
 import {insetsEqual, rectEquals, sameSize} from '../platform/rect.js';
-import {INVARIANT_STRIKES, twoDecimals} from '../lib/diagnosticInvariants.js';
 import {offscreenPaintBox} from '../lib/offscreenBox.js';
 import {clipFrameFor} from '../lib/snap.js';
 
@@ -45,121 +44,6 @@ export function hasOffscreenArea(actorSize = null) {
 /** The one verdict the effect's `enabled` follows: three clocks, none of which may override another. */
 export function clipShouldRun({wanted = true, hasArea = true, suspended = false} = {}) {
     return Boolean(wanted) && Boolean(hasArea !== false) && !suspended;
-}
-
-/** One logical px: above the `buffer / scale` residue, below the whole-pixel defects. */
-export const BODY_SETTLE_TOLERANCE = 1.0;
-
-export function windowResizedSince(windowSize, previousWindowSize) {
-    if (!isPaintableFrame(windowSize) || !isPaintableFrame(previousWindowSize))
-        return false;
-    return windowSize.width !== previousWindowSize.width ||
-        windowSize.height !== previousWindowSize.height;
-}
-
-/** Mid-resize the actor leads and the container trails, so the preference flips. */
-export function resolveBodyAuthority(targetSize, windowActorSize, resizeInFlight) {
-    if (!resizeInFlight)
-        return resolveClipSize(targetSize, windowActorSize);
-    if (isPaintableFrame(windowActorSize))
-        return {width: windowActorSize.width, height: windowActorSize.height};
-    if (isPaintableFrame(targetSize))
-        return {width: targetSize.width, height: targetSize.height};
-    return null;
-}
-
-function maxSizeDelta(a, b) {
-    return Math.max(Math.abs(a.width - b.width), Math.abs(a.height - b.height));
-}
-
-function holdBody(previousBody, authority) {
-    return isPaintableFrame(previousBody) ? {...previousBody} : authority;
-}
-
-export function settleClipBody(targetSize, windowActorSize, previousBody = null,
-    previousAuthority = null, windowSize = null, previousWindowSize = null,
-    tolerance = BODY_SETTLE_TOLERANCE, pairDisagreementStrikes = 0) {
-    const windowResized = windowResizedSince(windowSize, previousWindowSize);
-    const authority = resolveBodyAuthority(targetSize, windowActorSize, windowResized);
-    const windowKnown = isPaintableFrame(windowSize) && isPaintableFrame(previousWindowSize);
-    if (!authority)
-        return {authority: null, body: null, unsettled: false, pairDisagreementStrikes: 0, windowKnown};
-    if (!isPaintableFrame(targetSize) || !isPaintableFrame(windowActorSize))
-        return {authority, body: authority, unsettled: false, pairDisagreementStrikes: 0, windowKnown};
-    // Strictly greater: exactly the tolerance is agreement, the same boundary the warning uses.
-    const pairDisagrees = maxSizeDelta(targetSize, windowActorSize) > tolerance;
-    // Inclusive: between-pass residue stays under it; only a whole-pixel move crosses the line.
-    const bodyMoved = isPaintableFrame(previousAuthority) &&
-        maxSizeDelta(authority, previousAuthority) >= tolerance;
-    const windowMoved = !windowKnown || maxSizeDelta(windowSize, previousWindowSize) >= tolerance;
-
-    if (pairDisagrees && !windowResized) {
-        const targetMatches = windowKnown && maxSizeDelta(targetSize, windowSize) <= tolerance;
-        const actorMatches = windowKnown && maxSizeDelta(windowActorSize, windowSize) <= tolerance;
-        if (targetMatches !== actorMatches) {
-            return {
-                authority,
-                body: targetMatches ? targetSize : windowActorSize,
-                unsettled: false,
-                pairDisagreementStrikes: 0,
-                windowKnown,
-            };
-        }
-        // Spent is a state, not a count: past the budget the number means "gave up" and stops.
-        const strikes = Math.min(INVARIANT_STRIKES, pairDisagreementStrikes + 1);
-        if (strikes >= INVARIANT_STRIKES) {
-            return {
-                authority,
-                body: windowActorSize,
-                unsettled: false,
-                pairDisagreementStrikes: strikes,
-                windowKnown,
-            };
-        }
-        return {
-            authority,
-            body: holdBody(previousBody, authority),
-            unsettled: true,
-            pairDisagreementStrikes: strikes,
-            windowKnown,
-        };
-    }
-
-    const unsettled = bodyMoved && !windowMoved;
-    if (!unsettled)
-        return {authority, body: authority, unsettled: false, pairDisagreementStrikes: 0, windowKnown};
-    return {
-        authority,
-        body: holdBody(previousBody, authority),
-        unsettled: true,
-        pairDisagreementStrikes: 0,
-        windowKnown,
-    };
-}
-
-export function cutsParted(clip, shadow, tolerance = BODY_SETTLE_TOLERANCE) {
-    if (!clip?.body || !shadow?.body)
-        return null;
-    if (!sameSize(clip.windowSize, shadow.windowSize))
-        return null;
-    const delta = maxSizeDelta(clip.body, shadow.body);
-    return delta > tolerance ? {delta} : null;
-}
-
-const px = value => Number.isInteger(value) ? `${value}` : twoDecimals(value);
-
-export function cutParityWarning(clip, shadow, delta) {
-    const size = rect => `${px(rect.width)}x${px(rect.height)}`;
-    return `Cut parity: the clip drew a ${size(clip.body)} body and the shadow a ${size(shadow.body)} ` +
-        `one, both reading a ${size(clip.windowSize)} window (delta ${px(delta)}px)`;
-}
-
-export function resolvePaintBody(targetSize, windowActorSize, windowSize, plan = null) {
-    return settleClipBody(targetSize, windowActorSize,
-        plan?.previousBody ?? null, plan?.previousAuthority ?? null,
-        windowSize, plan?.previousWindowSize ?? null,
-        plan?.tolerance ?? BODY_SETTLE_TOLERANCE,
-        plan?.pairDisagreementStrikes ?? 0);
 }
 
 function sameVector(a, b) {
@@ -229,14 +113,14 @@ export function effectiveCornerRadius(radius, frame) {
 }
 
 export function paintPlan({
-    targetSize = null, windowActorSize = null, windowSize = null, fbo = null,
+    targetSize = null, windowActorSize = null, fbo = null,
     paintBox = null, scale = 1.0, candidates = null, insets = null, phase = null,
-    bodyPlan = null, fboScale = null, radius = 0,
+    settled = null, fboScale = null, radius = 0,
 } = {}) {
     const size = resolveClipSize(targetSize, windowActorSize);
     if (!size)
         return {suspend: 'no-size'};
-    const body = resolvePaintBody(targetSize, windowActorSize, windowSize, bodyPlan).body;
+    const body = settled?.body ?? size;
     const frame = phase ? clipFrameFor(body, insets, scale, phase) : null;
     if (!isPaintableFrame(frame))
         return {suspend: 'no-frame'};
