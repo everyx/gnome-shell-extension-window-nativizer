@@ -41,11 +41,6 @@ export function hasOffscreenArea(actorSize = null) {
     return actorSize.width > 0 && actorSize.height > 0;
 }
 
-/** The one verdict the effect's `enabled` follows: three clocks, none of which may override another. */
-export function clipShouldRun({wanted = true, hasArea = true, suspended = false} = {}) {
-    return Boolean(wanted) && Boolean(hasArea !== false) && !suspended;
-}
-
 function sameVector(a, b) {
     return a[0] === b[0] && a[1] === b[1] && a[2] === b[2] && a[3] === b[3];
 }

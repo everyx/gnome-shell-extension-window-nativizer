@@ -1,6 +1,6 @@
 import {WindowDecoration} from '../src/lib/windowDecoration.js';
 import {Journal} from '../src/platform/journal.js';
-import {clipShouldRun} from '../src/effects/clipParams.js';
+import {clipShouldRun} from '../src/effects/clipEnablement.js';
 import {readBodySizes} from '../src/effects/bodyPlan.js';
 import {applyPassToClip, applyPassToShadow, decorationPass} from '../src/effects/decorationPass.js';
 import {OverviewDecoration} from '../src/lib/overviewDecoration.js';

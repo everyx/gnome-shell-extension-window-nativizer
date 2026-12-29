@@ -1,7 +1,7 @@
 /** The offscreen-target rebuild: a cycle of `enabled` that ends on the effect's own verdict. */
 
 import {rebuildTarget} from '../src/lib/targetRebuild.js';
-import {clipShouldRun} from '../src/effects/clipParams.js';
+import {clipShouldRun} from '../src/effects/clipEnablement.js';
 
 /** A port that merges its inputs like the real effect, so the cycle's end is observable. */
 function port(enabled, {wanted = enabled, area = true, suspended = false} = {}) {

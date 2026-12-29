@@ -34,8 +34,8 @@ function run(file) {
     }
 }
 
-const RESUME = 'this._suspended = false;\n        this._applyEnabled();';
-const stray = code => withEdit(source => source.replace(RESUME, `this._suspended = false;\n        ${code}`));
+const RESUME = 'const effects = this._enablement.liftSuspension();\n        if (effects.cancelIdle)\n            this._disable?.cancel();\n        this._applyEnabled();';
+const stray = code => withEdit(source => source.replace(RESUME, code));
 
 test('the effect as it stands writes the flag only in the merge', () => {
     assert.equal(run(EFFECT), 0);
@@ -74,7 +74,7 @@ test('a stray write in another method is named, wherever it sits', () => {
 test('a comment or a log string that mentions the flag is not a write', () => {
     // The line-pattern version failed these: a doc comment and a journal string are text, not code.
     assert.equal(run(withEdit(source => source.replace(RESUME,
-        'this._suspended = false; // this.set_enabled(false) belongs to the merge\n        this._applyEnabled();'))), 0);
+        '// this.set_enabled(false) belongs to the merge\n        this._applyEnabled();'))), 0);
     assert.equal(run(withEdit(source => source.replace(/^import GLib.*$/m, match => match +
         "\nconst MENTION = 'set_enabled(false) enabled = true';"))), 0);
 });

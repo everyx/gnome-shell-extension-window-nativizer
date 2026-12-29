@@ -3,7 +3,7 @@
  * Run: pnpm test
  */
 
-import {clipShouldRun, clipGeometryChanges, clipParamChanges, effectiveCornerRadius, hasOffscreenArea, outlineVector, paintPlan, resolveClipSize} from '../src/effects/clipParams.js';
+import {clipGeometryChanges, clipParamChanges, effectiveCornerRadius, hasOffscreenArea, outlineVector, paintPlan, resolveClipSize} from '../src/effects/clipParams.js';
 
 const insets = (left, top, right, bottom) => ({left, top, right, bottom});
 const MONITOR_SCALE_4_3 = 4 / 3;
@@ -305,20 +305,3 @@ describe('hasOffscreenArea (no area, no offscreen pass)', () => {
     });
 });
 
-describe('clipShouldRun (three clocks, one verdict)', () => {
-    it('is on only when every clock agrees', () => {
-        expect(clipShouldRun({wanted: true, hasArea: true, suspended: false})).toBe(true);
-    });
-
-    it('cannot be turned on by one clock against another', () => {
-        // A pass that wants the clip must not override a zero area, and a re-allocation must not
-        // override the paint's own suspension - both were reachable before this was one function.
-        expect(clipShouldRun({wanted: true, hasArea: false, suspended: false})).toBe(false);
-        expect(clipShouldRun({wanted: true, hasArea: true, suspended: true})).toBe(false);
-        expect(clipShouldRun({wanted: false, hasArea: true, suspended: false})).toBe(false);
-    });
-
-    it('defaults to on when nothing has spoken', () => {
-        expect(clipShouldRun()).toBe(true);
-    });
-});

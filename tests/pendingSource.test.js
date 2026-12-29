@@ -1,4 +1,5 @@
 import {PendingSource} from '../src/effects/pendingSource.js';
+import {ClipEnablement} from '../src/effects/clipEnablement.js';
 
 /**
  * A fake GLib: ids are handed out in order and `remove()` records what was taken back, so a spec
@@ -153,34 +154,38 @@ describe('PendingSource (one live source per slot)', () => {
 
 describe('clipEffect suspend bookkeeping (the sequence that orphaned an idle)', () => {
     it('queues at most one disable across suspend, resume and suspend again', () => {
-        // The effect itself needs Cogl, so this drives the same slot the effect owns. What the effect
-        // adds - resume() cancelling, _suspend() queueing through the slot - is the wiring audited by
-        // reading src/effects/clipEffect.js; the invariant it relies on is the one pinned here.
+        // The effect itself needs Cogl, so this drives the real machine and the same slot the effect
+        // owns, through the same glue: suspend queues only when the machine schedules an idle, and
+        // resume cancels the idle the lift asks to drop. Only the GLib binding the effect passes
+        // in stays outside this drive.
         const glib = fakeSource();
         const slot = new PendingSource(glib.add, glib.remove);
-        let suspended = false;
+        const enablement = new ClipEnablement();
         let disabled = 0;
 
         const suspend = () => {
-            if (suspended)
+            const effects = enablement.suspend();
+            if (!effects.scheduleIdle)
                 return;
-            suspended = true;
             slot.queue(() => {
-                if (suspended)
+                if (enablement.suspended)
                     disabled += 1;
             });
         };
         const resume = () => {
-            slot.cancel();
-            suspended = false;
+            const effects = enablement.liftSuspension();
+            if (effects.cancelIdle)
+                slot.cancel();
         };
 
         suspend();
         resume();
         suspend();
 
-        // The sequence that used to leave two idles: after it, exactly one source is live.
+        // The sequence that used to leave two idles: after it, exactly one source is live, and the
+        // machine still reports the suspension that queued it.
         expect(glib.live.length).toBe(1);
+        expect(enablement.suspended).toBeTrue();
 
         // Teardown reaches that one, so no callback runs against a gone effect.
         slot.cancel();
