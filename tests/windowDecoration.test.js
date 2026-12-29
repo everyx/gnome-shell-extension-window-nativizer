@@ -9,6 +9,8 @@ import {FLAT_SAFE_INSET} from '../src/lib/frame.js';
 import {evaluateWindowActions} from '../src/lib/detector.js';
 import {computeResizeBands, emptyBands} from '../src/lib/resizeBand.js';
 
+const scaleRecordFor = readable => ({readable, resolved: readable ?? 1.0, candidates: null});
+
 const settleFields = deco => {
     const snapshot = deco.bodyPlan.snapshot();
     return {
@@ -133,6 +135,7 @@ describe('WindowDecoration (lifecycle and orchestration)', () => {
             this.insets = null;
             this.style = null;
             this.scale = 1;
+            this.maskScale = null;
             this.clipTarget = null;
         }
 
@@ -144,10 +147,12 @@ describe('WindowDecoration (lifecycle and orchestration)', () => {
             return this.cutBody ?? null;
         }
 
-        // Same guard as the real actor: a scale that is not a usable number leaves the last one.
-        setScale(scale) {
+        // Same guards as the real actor: a scale that is not a usable number leaves the last one.
+        setScale(scale, maskScale = null) {
             if (typeof scale === 'number' && scale > 0 && Number.isFinite(scale))
                 this.scale = scale;
+            if (typeof maskScale === 'number' && maskScale > 0 && Number.isFinite(maskScale))
+                this.maskScale = maskScale;
         }
 
         setClipTarget(clipTarget) {
@@ -625,26 +630,26 @@ describe('WindowDecoration (lifecycle and orchestration)', () => {
         };
         const insets = {left: 8, top: 8, right: 8, bottom: 8};
 
-        deco._syncResizeBand(true, inputs, insets, mockActor);
+        deco._syncResizeBand(true, inputs, insets, mockActor, scaleRecordFor(2));
         expect(deco.hasResizeBand).toBeTrue();
         expect(deco.resizeBand.geometry).not.toBeNull();
         expect(deco.resizeBand.geometry.scale).toBe(2);
 
         // A readable monitor carries its rect and is clipped to it.
         mockWin.get_monitor = () => 0;
-        deco._syncResizeBand(true, {...inputs, monitorScale: 1}, insets, mockActor);
+        deco._syncResizeBand(true, {...inputs, monitorScale: 1}, insets, mockActor, scaleRecordFor(1));
         expect(deco.resizeBand.geometry.boundsUnknown).toBeFalse();
         expect(deco.resizeBand.geometry.bounds).toEqual({x: 0, y: 0, width: 1920, height: 1080});
 
         // The same window once the monitor index goes stale: unknown, so the band drops this pass
         // instead of writing strips at full extent onto a neighbouring monitor.
         mockWin.get_monitor = () => 99;
-        deco._syncResizeBand(true, {...inputs, monitorScale: 3}, insets, mockActor);
+        deco._syncResizeBand(true, {...inputs, monitorScale: 3}, insets, mockActor, scaleRecordFor(3));
         expect(deco.resizeBand.geometry.bounds).toBeNull();
         expect(deco.resizeBand.geometry.boundsUnknown).toBeTrue();
 
         // Remove band
-        deco._syncResizeBand(false, inputs, insets, mockActor);
+        deco._syncResizeBand(false, inputs, insets, mockActor, scaleRecordFor(2));
         expect(deco.hasResizeBand).toBeFalse();
     });
 
@@ -680,7 +685,7 @@ describe('WindowDecoration (lifecycle and orchestration)', () => {
         expect(deco.resizeBand.geometry.scale).toBe(1.5);
     });
 
-    it('does not persist a substituted 1.0: an unreadable first scale leaves _scale null', () => {
+    it('does not persist a substituted 1.0: an unreadable first scale leaves the readable scale null', () => {
         // A first pass whose monitorScale read fails still lays out with the 1.0 substitute, but
         // only a readable reading is the last good one. Storing the substitute would make every
         // later failing pass read 1.0 as the last good scale, and `flatSafeInsets(1.0)` would
@@ -703,19 +708,96 @@ describe('WindowDecoration (lifecycle and orchestration)', () => {
         const insets = {left: 10, top: 10, right: 10, bottom: 10};
 
         deco.apply({actions, inputs: {insets, monitorScale: null}, actor: mockActor});
-        expect(deco._scale).toBeNull();
-        expect(deco._resolveScale({monitorScale: null})).toBeNull();
-        // The pass itself still laid out at 1.0: the shadow cut took the substitute, while the
-        // clip records the unread null and falls back to 1.0 at paint.
+        expect(deco._scaleState.readable).toBeNull();
+        expect(deco._scaleState.resolve({monitorScale: null}).readable).toBeNull();
+        // The pass itself still laid out at the resolved 1.0, for the shadow cut and the clip
+        // alike, while the band keeps the unread null it is handed.
         expect(deco.shadow.scale).toBe(1);
-        expect(deco.clip.params.scale).toBeNull();
+        expect(deco.shadow.maskScale).toBeNull();
+        expect(deco.clip.params.scale).toBe(1.0);
+        expect(deco.resizeBand.geometry.scale).toBeNull();
 
         // A later readable pass stores the reading, and a failing pass after that keeps it.
         deco.apply({actions, inputs: {insets, monitorScale: 1.25}, actor: mockActor});
-        expect(deco._scale).toBe(1.25);
+        expect(deco._scaleState.readable).toBe(1.25);
         deco.apply({actions, inputs: {insets, monitorScale: null}, actor: mockActor});
-        expect(deco._resolveScale({monitorScale: null})).toBe(1.25);
+        expect(deco._scaleState.resolve({monitorScale: null}).readable).toBe(1.25);
         expect(deco.shadow.scale).toBe(1.25);
+        expect(deco.shadow.maskScale).toBe(1.25);
+        expect(deco.clip.params.scale).toBe(1.25);
+    });
+
+    it('resolves the scale once per apply and hands that record to every consumer', () => {
+        const deco = new WindowDecoration(mockWin, {
+            container: mockContainer,
+            display: mockDisplay,
+            RoundedClipEffect: MockClipEffect,
+            ShadowActor: MockShadowActor,
+            ResizeBand: MockResizeBand,
+        });
+        const actions = {
+            drawClip: true,
+            drawRing: false,
+            drawShadow: true,
+            drawResize: true,
+            ring: {clear: false, safeInset: false},
+            style: {radius: 12, outline: null, shadows: []},
+        };
+        const insets = {left: 10, top: 10, right: 10, bottom: 10};
+        const candidates = [1.5];
+        let resolves = 0;
+        const state = deco._scaleState;
+        const resolve = state.resolve.bind(state);
+        state.resolve = inputs => {
+            resolves += 1;
+            return resolve(inputs);
+        };
+
+        deco.apply({actions, inputs: {insets, monitorScale: 1.5, monitorScaleCandidates: candidates},
+            actor: mockActor});
+
+        expect(resolves).toBe(1);
+        expect(deco._pass.scaleRecord).toEqual({readable: 1.5, resolved: 1.5, candidates});
+        expect(deco._pass.scaleRecord.candidates).toBe(candidates);
+        expect(deco.clip.params.scale).toBe(1.5);
+        expect(deco.clip.params.scaleCandidates).toBe(candidates);
+        expect(deco.shadow.scale).toBe(1.5);
+        expect(deco.shadow.maskScale).toBe(1.5);
+        expect(deco.resizeBand.geometry.scale).toBe(1.5);
+    });
+
+    it('does not retain a scale from a pass that throws before the commit point', () => {
+        const deco = new WindowDecoration(mockWin, {
+            container: mockContainer,
+            display: mockDisplay,
+            RoundedClipEffect: MockClipEffect,
+            ShadowActor: MockShadowActor,
+            ResizeBand: MockResizeBand,
+        });
+        const actions = {
+            drawClip: true,
+            drawRing: false,
+            drawShadow: true,
+            drawResize: true,
+            ring: {clear: false, safeInset: false},
+            style: {radius: 12, outline: null, shadows: []},
+        };
+        const insets = {left: 10, top: 10, right: 10, bottom: 10};
+
+        deco.apply({actions, inputs: {insets, monitorScale: 1.5}, actor: mockActor});
+        expect(deco._scaleState.readable).toBe(1.5);
+
+        deco.clip.resume = () => {
+            throw new Error('the effect is gone');
+        };
+        expect(() => deco.apply({actions, inputs: {insets, monitorScale: 2.5}, actor: mockActor}))
+            .toThrow(new Error('the effect is gone'));
+        expect(deco._scaleState.readable).toBe(1.5);
+
+        delete deco.clip.resume;
+        deco.apply({actions, inputs: {insets, monitorScale: null}, actor: mockActor});
+        expect(deco._scaleState.readable).toBe(1.5);
+        expect(deco.clip.params.scale).toBe(1.5);
     });
 
     it('keeps tearing down after a throw, and journals the step that threw', () => {
@@ -985,7 +1067,7 @@ describe('WindowDecoration (lifecycle and orchestration)', () => {
         const insets = {left: 8, top: 8, right: 8, bottom: 8};
 
         mockWin.get_monitor = () => 99; // stale: resolveMonitorBounds answers null
-        deco._syncResizeBand(true, {monitorScale: 1}, insets, mockActor);
+        deco._syncResizeBand(true, {monitorScale: 1}, insets, mockActor, scaleRecordFor(1));
 
         const geo = deco.resizeBand.geometry;
         expect(geo.bounds).toBeNull();
@@ -1006,7 +1088,7 @@ describe('WindowDecoration (lifecycle and orchestration)', () => {
         const insets = {left: 8, top: 8, right: 8, bottom: 8};
 
         mockWin.get_monitor = () => 99;
-        deco._syncResizeBand(true, {monitorScale: 1}, insets, mockActor);
+        deco._syncResizeBand(true, {monitorScale: 1}, insets, mockActor, scaleRecordFor(1));
         const cleared = deco.resizeBand.geometry;
         expect(computeResizeBands({frame, bounds: cleared.bounds, boundsUnknown: cleared.boundsUnknown}))
             .toEqual(emptyBands());
@@ -1014,7 +1096,7 @@ describe('WindowDecoration (lifecycle and orchestration)', () => {
         // The monitor comes back: the rect is readable and the strips are rebuilt, clipped at the
         // edge, so edge resizing works again.
         mockWin.get_monitor = () => 0;
-        deco._syncResizeBand(true, {monitorScale: 1}, insets, mockActor);
+        deco._syncResizeBand(true, {monitorScale: 1}, insets, mockActor, scaleRecordFor(1));
         const restored = deco.resizeBand.geometry;
         expect(restored.boundsUnknown).toBeFalse();
         const bands = computeResizeBands({frame, bounds: restored.bounds, boundsUnknown: restored.boundsUnknown});
@@ -2018,7 +2100,7 @@ describe('WindowDecoration (lifecycle and orchestration)', () => {
         const insets = {left: 10, top: 10, right: 10, bottom: 10};
         deco._syncClip(true, mockActor, insets);
         deco._syncShadow(true, mockActor);
-        deco._syncResizeBand(true, {monitorScale: 1}, insets, mockActor);
+        deco._syncResizeBand(true, {monitorScale: 1}, insets, mockActor, scaleRecordFor(1));
 
         const shadowRef = deco.shadow;
         const bandRef = deco.resizeBand;
@@ -2044,7 +2126,7 @@ describe('WindowDecoration (lifecycle and orchestration)', () => {
         const insets = {left: 10, top: 10, right: 10, bottom: 10};
         deco._syncClip(true, mockActor, insets);
         deco._syncShadow(true, mockActor);
-        deco._syncResizeBand(true, {monitorScale: 1}, insets, mockActor);
+        deco._syncResizeBand(true, {monitorScale: 1}, insets, mockActor, scaleRecordFor(1));
 
         const shadowRef = deco.shadow;
         const bandRef = deco.resizeBand;
@@ -2924,7 +3006,7 @@ describe('WindowDecoration state lifetimes (what an episode boundary must clear)
         clipPhaseInTransform: 'pass',
         _pass: 'pass',
         _forceOverviewCorners: 'pass',
-        _scale: 'window',
+        _scaleState: 'window',
         _initialFrameSize: 'window',
         bodyPlan: 'episode',
         _cutParity: 'resource',
@@ -2966,14 +3048,14 @@ describe('WindowDecoration state lifetimes (what an episode boundary must clear)
     it('keeps what belongs to the window, because a gap says nothing about it', () => {
         const deco = makeDeco();
         const overview = deco.overview;
-        deco._scale = 1.3333;
+        deco._scaleState.commit(deco._scaleState.resolve({monitorScale: 1.3333}));
         deco.latchInitialFrameSize({frameWidth: 800, frameHeight: 600});
 
         deco.undecorate();
 
         // An unread scale is *unknown*, not 1.0, and the visual floor is latched once per window: a
         // decoration that dropped either would flip its look on the first pass after a minimize.
-        expect(deco._scale).toBe(1.3333);
+        expect(deco._scaleState.readable).toBe(1.3333);
         expect(deco.initialFrameSize).toEqual({width: 800, height: 600});
         expect(deco.overview).toBe(overview);
     });

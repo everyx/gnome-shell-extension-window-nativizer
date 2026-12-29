@@ -298,7 +298,7 @@ from. So each field has an owner, and only three owners survive a gap. The exten
 question. The interesting line is between *pass* state, which the next `apply()` rewrites by
 construction, and *episode* state, which is what a hold or a latch reads back - the settle's reference
 points and the ring hold's buffer witness - and that is what `undecorate()` clears, field by field;
-the diagnostic latches live on the effects, so they go with the actor that owns them. Two fields are deliberately kept across a gap: `_scale`, because an unread
+the diagnostic latches live on the effects, so they go with the actor that owns them. Two fields are deliberately kept across a gap: the scale state's retained readable scale (`_scaleState`), because an unread
 scale is *unknown* rather than 1.0 and a rebuilt decoration must not read it as "no scaling", and
 `_initialFrameSize`, because the visual floor judges the size the window was first decided at and
 latching it again would move the floor under a drag. The spec
@@ -308,7 +308,7 @@ rather than one a reader has to remember.
 
 **A pass writes its history only once it has drawn.** `apply()` runs in three phases - `_readPass`,
 `_drawPass`, `_settlePass` - and everything the first one reads travels in one record: the resolved
-target, the phase strategy, the scale, the witness, and the frozen body snapshot the paints resolve against before the settle advances. The draws
+target, the phase strategy, the scale record, the witness, and the frozen body snapshot the paints resolve against before the settle advances. The draws
 come next, and only then does the pass write the state the next one reads back. The split is what
 enforces that order now: the reads and the writes cannot be interleaved by editing a line, because
 they are in different methods with a value between them. It used to hold because every part of that

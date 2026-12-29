@@ -25,8 +25,8 @@ const ring = (overrides = {}) => ({
 describe('clipParamsFrom', () => {
     it('cuts inside the ring the pass is worn with and draws its corner', () => {
         const params = clipParamsFrom(decorationPass({
-            style: style(), ring: ring(), drawClip: true, readableScale: 1.5,
-            scaleCandidates: [1.5], scale: 1.5,
+            style: style(), ring: ring(), drawClip: true,
+            scaleRecord: {readable: 1.5, resolved: 1.5, candidates: [1.5]},
         }));
         expect(params).toEqual({
             insets: {left: 1, top: 2, right: 3, bottom: 4},
@@ -56,13 +56,20 @@ describe('clipParamsFrom', () => {
         expect(params.erase).toBeTrue();
     });
 
-    it('hands the clip the readable scale, not the substituted one', () => {
-        // An unreadable pass substitutes 1.0 to lay out with, but the clip must abstain rather than cut
-        // a fractional display at a fabricated scale.
+    it('hands the clip the resolved scale: 1.0 while no scale was read, the candidates raw', () => {
+        // Retention lives in the scale record now, so an unread pass resolves to the layout
+        // substitute and the clip cuts at it instead of abstaining on a null.
         const params = clipParamsFrom(decorationPass({
-            style: style(), ring: ring(), drawClip: true, scale: 1.0, readableScale: null,
+            style: style(), ring: ring(), drawClip: true,
+            scaleRecord: {readable: null, resolved: 1.0, candidates: null},
         }));
-        expect(params.scale).toBeNull();
+        expect(params.scale).toBe(1.0);
+        expect(params.scaleCandidates).toBeNull();
+    });
+
+    it('answers the resolved 1.0 for a pass that carries no scale record', () => {
+        const params = clipParamsFrom(decorationPass({style: style(), ring: ring(), drawClip: true}));
+        expect(params.scale).toBe(1.0);
     });
 
     it('answers the default insets for a pass that never resolved a ring', () => {

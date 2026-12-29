@@ -9,6 +9,7 @@ import {journal} from '../platform/journal.js';
 import {Diagnostic} from './diagnosticInvariants.js';
 import {normalizeConstrainedEdges} from './resizeBand.js';
 import {OverviewDecoration} from './overviewDecoration.js';
+import {ScaleState} from './scaleState.js';
 import {resolveMonitorBounds} from '../platform/display.js';
 import {safeRead} from '../platform/read.js';
 import {getWindowGroup, getDisplay, setActorBelowSibling} from '../platform/display.js';
@@ -37,7 +38,7 @@ export class WindowDecoration {
         this.clip = null;
         this.clipTarget = null;
         this.clipPhaseInTransform = true;
-        this._scale = null;
+        this._scaleState = new ScaleState();
         this.bodyPlan = new BodyPlan();
         this._initialFrameSize = null;
         this._cutParity = new Diagnostic(this._journal, 1);
@@ -174,7 +175,7 @@ export class WindowDecoration {
         }
         const clipTarget = this.clipTarget;
         const rawInsets = inputs.insets;
-        const readableScale = this._resolveScale(inputs);
+        const scaleRecord = this._scaleState.resolve(inputs);
 
         const windowSize = windowSizeFrom(inputs?.frameRect, inputs?.bufferRect);
         const bodySnapshot = this.bodyPlan.snapshot();
@@ -184,17 +185,16 @@ export class WindowDecoration {
         let ringNow = rawInsets;
         if (rectEquals(witness?.buffer, buffer) && insetsMoved(witness?.ring, rawInsets))
             ringNow = witness.ring;
-        const scale = readableScale ?? 1.0;
         const ring = {
             insets: actions.ring.safeInset && (actions.drawClip || actions.drawShadow)
-                ? flatSafeInsets(scale) : ringNow,
+                ? flatSafeInsets(scaleRecord.resolved) : ringNow,
             clear: actions.ring.clear,
             erase: actions.ring.clear || actions.ring.safeInset,
         };
 
         return {
             actions, inputs, inOverview, ring, ringNow, buffer, windowSize, bodySnapshot,
-            scale, readableScale, scaleCandidates: inputs?.monitorScaleCandidates ?? null,
+            scaleRecord,
             clipTarget, phaseInTransform: this.clipPhaseInTransform,
         };
     }
@@ -210,17 +210,15 @@ export class WindowDecoration {
         const deferToClientShadow = actions.ring.clear && !this.clip;
         this._syncShadow(actions.drawRing || (!deferToClientShadow && actions.drawShadow), winActor);
 
-        this._syncResizeBand(actions.drawResize, read.inputs, ring.insets, winActor);
+        this._syncResizeBand(actions.drawResize, read.inputs, ring.insets, winActor, read.scaleRecord);
 
-        this._scale = read.readableScale;
+        this._scaleState.commit(read.scaleRecord);
         const drawnClip = Boolean(this.clip && actions.drawClip && actions.style.radius > 0);
         const pass = decorationPass({
             style: actions.style,
             ring,
             drawClip: drawnClip,
-            scale: read.scale,
-            readableScale: read.readableScale,
-            scaleCandidates: read.scaleCandidates,
+            scaleRecord: read.scaleRecord,
             bodyPlan: read.bodySnapshot,
             clipTarget: read.clipTarget,
             phaseInTransform: read.phaseInTransform,
@@ -255,20 +253,13 @@ export class WindowDecoration {
         this._cutParity.check(cutParityWarning(clip, shadow, parted.delta));
     }
 
-    _resolveScale(inputs) {
-        const scale = inputs?.monitorScale;
-        if (typeof scale === 'number' && scale > 0 && Number.isFinite(scale))
-            return scale;
-        return this._scale ?? null;
-    }
-
     setOverviewMode(inOverview, clipInsets = this.clip ? this._pass?.ring?.insets ?? null : null) {
         const pass = this._pass;
         const mode = this.overview.setMode(inOverview, {
             radius: pass?.style?.radius ?? 0,
             insets: clipInsets,
             erase: this.clip ? Boolean(pass?.ring?.erase) : false,
-            scale: this._scale,
+            scale: pass?.scaleRecord?.resolved ?? this._scaleState.resolved,
             drawClip: Boolean(pass?.drawClip),
             hasStyle: Boolean(pass?.style),
             forceOverviewCorners: this._forceOverviewCorners,
@@ -345,7 +336,7 @@ export class WindowDecoration {
         }
     }
 
-    _syncResizeBand(want, inputs, insets, actor = null) {
+    _syncResizeBand(want, inputs, insets, actor = null, scaleRecord = null) {
         if (!want) {
             this.resizeBand?.destroy();
             this.resizeBand = null;
@@ -378,7 +369,7 @@ export class WindowDecoration {
             bounds,
             // Null bounds is unknown, not unclipped: full strips swallow the next monitor's clicks.
             boundsUnknown: bounds === null,
-            scale: this._resolveScale(inputs),
+            scale: scaleRecord?.readable ?? null,
             constrainedEdges,
         });
     }
