@@ -28,8 +28,8 @@ import {
     offscreenQuad,
     resolveOffscreenScale,
 } from '../src/lib/offscreenBox.js';
-import {BODY_SETTLE_TOLERANCE, clipShouldRun, effectiveCornerRadius, hasOffscreenArea, paintPlan, settleClipBody} from '../src/effects/clipParams.js';
-import {windowSizeFrom} from '../src/effects/bodyPlan.js';
+import {clipShouldRun, effectiveCornerRadius, hasOffscreenArea, paintPlan} from '../src/effects/clipParams.js';
+import {BODY_SETTLE_TOLERANCE, settleClipBody, windowSizeFrom} from '../src/effects/bodyPlan.js';
 import {INVARIANT_STRIKES} from '../src/lib/diagnosticInvariants.js';
 import {
     RESIZE_BAND,
@@ -1288,7 +1288,6 @@ describe('property: shared body mask residue', () => {
         const plan = paintPlan({
             targetSize: body,
             windowActorSize: body,
-            windowSize: body,
             paintBox: paintSize,
             scale: MONITOR_SCALE_4_3,
             insets,
@@ -1328,7 +1327,6 @@ describe('property: shared body mask residue', () => {
                         const plan = paintPlan({
                             targetSize: body,
                             windowActorSize: body,
-                            windowSize: body,
                             paintBox: paintSize,
                             scale,
                             insets,

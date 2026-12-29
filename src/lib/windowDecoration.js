@@ -1,7 +1,7 @@
 import {resolveClipTarget} from './clipTarget.js';
 import {MIN_DECORABLE_SIZE} from './detector.js';
-import {BodyPlan, readActorSize, windowSizeFrom} from '../effects/bodyPlan.js';
-import {cutsParted, cutParityWarning, hasOffscreenArea} from '../effects/clipParams.js';
+import {BodyPlan, cutsParted, cutParityWarning, readActorSize, windowSizeFrom} from '../effects/bodyPlan.js';
+import {hasOffscreenArea} from '../effects/clipParams.js';
 import {decorationPass} from '../effects/decorationPass.js';
 import {insetsMoved, rectEquals} from '../platform/rect.js';
 import {flatSafeInsets} from './frame.js';
@@ -177,7 +177,7 @@ export class WindowDecoration {
         const readableScale = this._resolveScale(inputs);
 
         const windowSize = windowSizeFrom(inputs?.frameRect, inputs?.bufferRect);
-        const passPlan = this.bodyPlan.settle;
+        const bodySnapshot = this.bodyPlan.snapshot();
 
         const buffer = inputs?.bufferRect ?? null;
         const witness = this._witness;
@@ -193,7 +193,7 @@ export class WindowDecoration {
         };
 
         return {
-            actions, inputs, inOverview, ring, ringNow, buffer, windowSize, passPlan,
+            actions, inputs, inOverview, ring, ringNow, buffer, windowSize, bodySnapshot,
             scale, readableScale, scaleCandidates: inputs?.monitorScaleCandidates ?? null,
             clipTarget, phaseInTransform: this.clipPhaseInTransform,
         };
@@ -221,7 +221,7 @@ export class WindowDecoration {
             scale: read.scale,
             readableScale: read.readableScale,
             scaleCandidates: read.scaleCandidates,
-            bodyPlan: read.passPlan,
+            bodyPlan: read.bodySnapshot,
             clipTarget: read.clipTarget,
             phaseInTransform: read.phaseInTransform,
             inOverview: this.overview.inOverview,
@@ -233,7 +233,7 @@ export class WindowDecoration {
     }
 
     _settlePass(read, winActor) {
-        const settled = this.bodyPlan.next({
+        const settled = this.bodyPlan.advance({
             targetSize: readActorSize(read.clipTarget),
             windowActorSize: readActorSize(winActor),
             windowSize: read.windowSize,

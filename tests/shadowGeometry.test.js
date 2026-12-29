@@ -9,6 +9,7 @@ import {clipFrameFor, sliceRects, snapActorBodyFrame, ZERO_PHASE} from '../src/l
 import {FLAT_SAFE_INSET, flatSafeInsets} from '../src/lib/frame.js';
 import {getAppliedSubpixelPhase, getWindowSubpixelOffset} from '../src/platform/windowPhase.js';
 import {resolveClipPhase} from '../src/lib/clipTarget.js';
+import {resolvePaintBody} from '../src/effects/bodyPlan.js';
 import {ADWAITA_STYLE} from '../src/lib/adwaitaStyle.generated.js';
 import {SHADOW_BAKE_ORIGIN} from '../src/lib/shadowBake.js';
 import {checkDecorationEligibility} from '../src/lib/detector.js';
@@ -514,6 +515,12 @@ describe('shadow body authority (one body for the clip and the shadow)', () => {
         height: body.height + SHADOW_PAD * 2,
     });
 
+    // The settled result a paint hands the layout: resolve the live reads against the
+    // snapshot-shaped reference first, as the shadow actor does, then lay out from that verdict alone.
+    const settledFrom = ({targetSize = null, windowActorSize = null, windowSize = null,
+        snapshot = null} = {}) =>
+        resolvePaintBody({targetSize, windowActorSize, windowSize}, snapshot);
+
     it('follows the clip authority even when the shadow box disagrees, right band included', () => {
         // The clip derives its body from resolveClipSize(target, windowActor). Force the
         // disagreement a client focus/refocus hack produced: a surface container wider than the
@@ -523,12 +530,12 @@ describe('shadow body authority (one body for the clip and the shadow)', () => {
         const windowBody = {width: 400, height: 300};
         const containerBody = {width: 428, height: 300};
 
-        const layout = shadowLayout({radius: 12}, boundShadowBox(windowBody), zero, 1, {
+        const layout = shadowLayout({radius: 12}, boundShadowBox(windowBody), zero, 1, settledFrom({
             targetSize: containerBody,
             windowActorSize: windowBody,
             windowSize: windowBody,
-            bodyPlan: null,
-        });
+            snapshot: null,
+        }));
 
         // The cast and its hole describe the authority body, not the bound box.
         const hole = {
@@ -556,27 +563,27 @@ describe('shadow body authority (one body for the clip and the shadow)', () => {
         const zero2 = {left: 0, top: 0, right: 0, bottom: 0};
         // The observed e2e shape: the container trails after a resize, the window's own size confirms
         // the actor, so the settle acts on the actor. Decided, therefore not a defect to report.
-        const decided = shadowLayout({radius: 12}, boundShadowBox({width: 700, height: 520}), zero2, 1, {
+        const decided = shadowLayout({radius: 12}, boundShadowBox({width: 700, height: 520}), zero2, 1, settledFrom({
             targetSize: {width: 450, height: 300},
             windowActorSize: {width: 700, height: 520},
             windowSize: {width: 700, height: 520},
-            bodyPlan: {previousBody: {width: 700, height: 520},
+            snapshot: {previousBody: {width: 700, height: 520},
                 previousAuthority: {width: 700, height: 520},
                 previousWindowSize: {width: 700, height: 520}},
-        });
+        }));
         expect(decided.authority).toEqual({width: 450, height: 300});
         expect(decided.body).toEqual({width: 700, height: 520});
         expect(settleUndecidedState(decided)).toBeNull();
 
         // Neither read is confirmed by the window's own size: the settle holds and says so.
-        const undecided = shadowLayout({radius: 12}, boundShadowBox({width: 804, height: 600}), zero2, 1, {
+        const undecided = shadowLayout({radius: 12}, boundShadowBox({width: 804, height: 600}), zero2, 1, settledFrom({
             targetSize: {width: 796, height: 600},
             windowActorSize: {width: 804, height: 600},
             windowSize: {width: 800, height: 600},
-            bodyPlan: {previousBody: {width: 800, height: 600},
+            snapshot: {previousBody: {width: 800, height: 600},
                 previousAuthority: {width: 800, height: 600},
                 previousWindowSize: {width: 800, height: 600}},
-        });
+        }));
         expect(undecided.unsettled).toBeTrue();
         expect(settleUndecidedState(undecided)).toBe('neither read is confirmed by the window size');
     });
@@ -588,19 +595,19 @@ describe('shadow body authority (one body for the clip and the shadow)', () => {
         // about the window; reporting it turned every such race into a journal line. Readable means the
         // hold is on evidence, and the disagreement is the window's.
         const layout = overrides => shadowLayout({radius: 12}, boundShadowBox({width: 700, height: 520}),
-            zero, 1, {
+            zero, 1, settledFrom({
                 targetSize: {width: 450, height: 300},
                 windowActorSize: {width: 700, height: 520},
                 ...overrides,
-            });
+            }));
         const blind = layout({
             windowSize: null,
-            bodyPlan: {previousBody: null, previousAuthority: null, previousWindowSize: null},
+            snapshot: {previousBody: null, previousAuthority: null, previousWindowSize: null},
         });
         const known = layout({
             // A size that confirms neither read, so the settle can attribute the disagreement and hold.
             windowSize: {width: 600, height: 400},
-            bodyPlan: {previousBody: {width: 700, height: 520},
+            snapshot: {previousBody: {width: 700, height: 520},
                 previousAuthority: {width: 700, height: 520},
                 previousWindowSize: {width: 600, height: 400}},
         });
@@ -619,15 +626,15 @@ describe('shadow body authority (one body for the clip and the shadow)', () => {
         // The second pass of the same episode: the pair still disagrees, no read was confirmed, so the
         // settle acts on the window actor and reports. Reached from the blind case too, which is why
         // the gate has to cover this route and not just the hold.
-        const spent = shadowLayout({radius: 12}, boundShadowBox({width: 700, height: 520}), zero, 1, {
+        const spent = shadowLayout({radius: 12}, boundShadowBox({width: 700, height: 520}), zero, 1, settledFrom({
             targetSize: {width: 450, height: 300},
             windowActorSize: {width: 700, height: 520},
             windowSize: {width: 600, height: 400},
-            bodyPlan: {previousBody: {width: 700, height: 520},
+            snapshot: {previousBody: {width: 700, height: 520},
                 previousAuthority: {width: 700, height: 520},
                 previousWindowSize: {width: 600, height: 400},
                 pairDisagreementStrikes: 1},
-        });
+        }));
         expect(spent.unsettled).toBeFalse();
         expect(spent.body).toEqual({width: 700, height: 520});
         // A decision, not an open question: the body is the window actor's and the episode ends here.
@@ -636,11 +643,11 @@ describe('shadow body authority (one body for the clip and the shadow)', () => {
 
     it('is a no-op when the container and the window actor agree', () => {
         const body = {width: 400, height: 300};
-        const withAuthority = shadowLayout({radius: 12}, boundShadowBox(body), zero, 1, {
+        const withAuthority = shadowLayout({radius: 12}, boundShadowBox(body), zero, 1, settledFrom({
             targetSize: body,
             windowActorSize: body,
             windowSize: body,
-        });
+        }));
         const withoutAuthority = shadowLayout({radius: 12}, boundShadowBox(body), zero, 1);
         expect(withAuthority.cast).toEqual(withoutAuthority.cast);
         expect(withAuthority.slices).toEqual(withoutAuthority.slices);
@@ -653,27 +660,27 @@ describe('shadow body authority (one body for the clip and the shadow)', () => {
         const shadowBoxFor = b => boundShadowBox(b);
 
         // A settled pass: the target and the window actor agree on the body.
-        const first = shadowLayout(style, shadowBoxFor(body), zero, 1, {
+        const first = shadowLayout(style, shadowBoxFor(body), zero, 1, settledFrom({
             targetSize: body,
             windowActorSize: body,
             windowSize: body,
-            bodyPlan: null,
-        });
+            snapshot: null,
+        }));
         style.cast = Object.freeze(first.cast);
         style.slices = first.slices;
         style.corner = first.corner;
 
-        // The transient: the target reads 2px narrower than the window actor, so the plan holds
+        // The transient: the target reads 2px narrower than the window actor, so the snapshot holds
         // the previous body. The cast (and its hole, the clip's cut) does not follow the unsettled
         // read; the fresh authority is still returned for the warning. The window's own size is
         // still the previous one, so the pair disagreement is not read as a resize.
-        const held = shadowLayout(style, shadowBoxFor(body), zero, 1, {
+        const held = shadowLayout(style, shadowBoxFor(body), zero, 1, settledFrom({
             targetSize: {width: 398, height: 300},
             windowActorSize: body,
             windowSize: body,
-            bodyPlan: {previousBody: body, previousAuthority: body,
+            snapshot: {previousBody: body, previousAuthority: body,
                 previousWindowSize: body},
-        });
+        }));
         expect(held.body).toEqual(body);
         expect(held.cast).toEqual(first.cast);
         expect(held.castChanged).toBeFalse();
@@ -681,13 +688,13 @@ describe('shadow body authority (one body for the clip and the shadow)', () => {
 
         // The reads agree again on a 2px-wider body and the authority stops moving at that read:
         // the fresh body is acted on, so the deferral cannot latch to the held one.
-        const restored = shadowLayout(style, shadowBoxFor(body), zero, 1, {
+        const restored = shadowLayout(style, shadowBoxFor(body), zero, 1, settledFrom({
             targetSize: {width: 402, height: 300},
             windowActorSize: {width: 402, height: 300},
             windowSize: body,
-            bodyPlan: {previousBody: body, previousAuthority: {width: 402, height: 300},
+            snapshot: {previousBody: body, previousAuthority: {width: 402, height: 300},
                 previousWindowSize: body},
-        });
+        }));
         expect(restored.body).toEqual({width: 402, height: 300});
         expect(restored.cast).not.toEqual(first.cast);
     });
@@ -695,11 +702,11 @@ describe('shadow body authority (one body for the clip and the shadow)', () => {
     it('follows the live window actor at every relayout while a drag is in flight', () => {
         // The paint-clock regression this change fixes: the body was settled once per debounced
         // pass and frozen, so between passes the cast trailed the actor the compositor was drawing
-        // by up to ~8px. The plan is fixed for the pass, but the layout settles the body from the
-        // live reads each time, so the cast tracks the actor at every frame.
+        // by up to ~8px. The snapshot is fixed for the pass, but each layout receives the body
+        // settled from the live reads, so the cast tracks the actor at every frame.
         const style = {radius: 12};
-        // One pass's plan: the reference points and the window's own size as of the previous pass.
-        const plan = {
+        // One pass's snapshot: the reference points and the window's own size as of the previous pass.
+        const snapshot = {
             previousBody: {width: 800, height: 600},
             previousAuthority: {width: 800, height: 600},
             previousWindowSize: {width: 800, height: 600},
@@ -709,12 +716,12 @@ describe('shadow body authority (one body for the clip and the shadow)', () => {
         for (let i = 0; i < bodies.length; i++) {
             const windowActor = {width: bodies[i], height: 600};
             const container = {width: targetReads[i], height: 600};
-            const layout = shadowLayout(style, boundShadowBox(windowActor), zero, 1, {
+            const layout = shadowLayout(style, boundShadowBox(windowActor), zero, 1, settledFrom({
                 targetSize: container,
                 windowActorSize: windowActor,
                 windowSize: windowActor,
-                bodyPlan: plan,
-            });
+                snapshot,
+            }));
             const hole = layout.cast.width - SHADOW_PAD * 2;
             expect(hole).withContext(`relayout ${i}: live actor ${bodies[i]}`)
                 .toBeCloseTo(windowActor.width, 0);

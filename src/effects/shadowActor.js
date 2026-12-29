@@ -5,7 +5,7 @@ import GObject from 'gi://GObject';
 import {ZERO_INSETS} from '../lib/frame.js';
 import {pipelineOpacityFor} from '../lib/style.js';
 import {clipTargetReadChanged, settleUndecidedState, shadowBodyWarning, shadowLayout, shadowLayoutPosition, shadowPhaseOffset, shadowTranslation, SHADOW_PAD} from './shadowGeometry.js';
-import {readBodySizes, readActorSize} from './bodyPlan.js';
+import {readBodySizes, readActorSize, resolvePaintBody} from './bodyPlan.js';
 import {Diagnostic} from '../lib/diagnosticInvariants.js';
 import {journal} from '../platform/journal.js';
 import {Subscriptions} from '../lib/subscriptions.js';
@@ -290,14 +290,12 @@ export const ShadowActor = GObject.registerClass({
     }
 
     _relayout(derived, scale) {
-        const bodySource = {
-            ...readBodySizes(this._clipTarget, this._windowActor,
-                findMetaWindowCached(this._windowActor)),
-            bodyPlan: this._bodyPlan,
-        };
+        const reads = readBodySizes(this._clipTarget, this._windowActor,
+            findMetaWindowCached(this._windowActor));
+        const settled = this._bodyPlan ? this._bodyPlan.resolve(reads) : resolvePaintBody(reads);
         const layout = shadowLayout(derived, {width: this.width, height: this.height},
-            this._insets ?? ZERO_INSETS, scale, bodySource);
-        this._lastCut.windowSize = bodySource.windowSize ?? null;
+            this._insets ?? ZERO_INSETS, scale, settled);
+        this._lastCut.windowSize = reads.windowSize ?? null;
         this._lastCut.body = layout.body ?? null;
         // Called on every pass, decided or not: a decided pass re-arms the one-strike latch.
         this._reportBodyDisagreement(layout);
