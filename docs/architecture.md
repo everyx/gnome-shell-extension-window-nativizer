@@ -14,7 +14,7 @@ tested without a session; the processes only gather inputs and apply results.
 | `lib/clipTarget.js` | clip target resolution: surface container vs window actor, skipping foreign widgets, geometry validation |
 | `lib/cornerProbe.js` | async corner-alpha probe, `kindKey` cache, and map-transition wait for ambiguous windows |
 | `lib/cornerReading.js` | what a corner sample means (`isClipSafe`, `classifyEdgeAlpha`, `cornerProbeKey`; pure) |
-| `lib/detector.js` | decoration eligibility, per-axis baseline, rule and policy decisions, and the unified corner-evidence pending policy (`cornerEvidenceVerdict`/`verdictFromReading`: `pending`, `probeRequired`; pure) |
+| `lib/detector.js` | decoration eligibility, per-axis baseline, rule and policy decisions, and the unified corner-evidence pending policy (`cornerEvidenceVerdict`/`verdictFromReading`: `pending`, `probeRequired`, `cause`; pure) |
 | `lib/diagnosticInvariants.js` | edge-triggered per-episode diagnostic latches and formatting helpers |
 | `lib/frame.js` | body-inside-actor geometry and `flatSafeInsets` (pure) |
 | `lib/inspector.js` | interactive window picker, highlight overlay, and D-Bus service (`InspectorService`) |

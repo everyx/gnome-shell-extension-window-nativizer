@@ -158,16 +158,18 @@ describe('verdictFromReading', () => {
             bufferWidth: 850, bufferHeight: 650, windowType: WindowType.DIALOG, edgeAlpha: 'opaque'};
         const flat = {...ringed, insets: null, bufferWidth: 400, bufferHeight: 300};
         expect(verdictFromReading(flat).pending).toBeTrue();
+        expect(verdictFromReading(flat).cause).toBe('pending-probe');
         expect(verdictFromReading(ringed).pending).toBeFalse();
+        expect(verdictFromReading(ringed).cause).toBeNull();
         expect(verdictFromReading(ringed).probeRequired).toBeTrue();
     });
 
     it('applies the verdict defaults to an empty or partial reading', () => {
-        expect(verdictFromReading()).toEqual({pending: true, probeRequired: true});
-        expect(verdictFromReading({})).toEqual({pending: true, probeRequired: true});
+        expect(verdictFromReading()).toEqual({pending: true, probeRequired: true, cause: 'pending-probe'});
+        expect(verdictFromReading({})).toEqual({pending: true, probeRequired: true, cause: 'pending-probe'});
         expect(verdictFromReading({frameWidth: 400, frameHeight: 300}))
-            .toEqual({pending: true, probeRequired: true});
-        expect(verdictFromReading({hasSsd: true})).toEqual({pending: false, probeRequired: false});
+            .toEqual({pending: true, probeRequired: true, cause: 'pending-probe'});
+        expect(verdictFromReading({hasSsd: true})).toEqual({pending: false, probeRequired: false, cause: null});
     });
 });
 

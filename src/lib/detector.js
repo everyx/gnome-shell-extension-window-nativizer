@@ -108,7 +108,7 @@ export function requiresCornerVerification({
     return null;
 }
 
-/** `pending` stands the corner axis down; `probeRequired` says a probe may start. Cache loading forces only the second false. */
+/** `cause` names why `pending` stands the corner axis down; `probeRequired` says a probe may start. Cache loading forces only the second false. */
 export function cornerEvidenceVerdict({
     hasValidGeometry = true, windowType,
     frameWidth = Number.POSITIVE_INFINITY, frameHeight = Number.POSITIVE_INFINITY,
@@ -122,16 +122,19 @@ export function cornerEvidenceVerdict({
         !isMaximized && !isFullscreen && !hasSsd && bufferAlpha !== false &&
         !nativeLikeCorners && !probeCacheLoading);
 
+    let cause = null;
     if (!hasSsd && edgeAlpha === 'transparent')
-        return {pending: true, probeRequired};
-    if (clipSafe !== true &&
+        cause = 'transparent-edge';
+    else if (clipSafe !== true &&
         requiresCornerVerification({hasSsd, sideW, sideH, bufferAlpha, allowsResize, windowType}))
-        return {pending: true, probeRequired};
-    if (edgeAlpha === 'unknown' && !hasSsd && !nativeLikeCorners && bufferAlpha !== false &&
+        cause = 'pending-probe';
+    else if (edgeAlpha === 'unknown' && !hasSsd && !nativeLikeCorners && bufferAlpha !== false &&
         isDecoratableWindowType(windowType) &&
         frameWidth >= CORNER_PROBE_MIN_SIZE && frameHeight >= CORNER_PROBE_MIN_SIZE)
-        return {pending: true, probeRequired};
-    return {pending: Boolean(nativeLikeCorners), probeRequired};
+        cause = 'pending-probe';
+    else if (nativeLikeCorners)
+        cause = 'native-like-corners';
+    return {pending: Boolean(cause), probeRequired, cause};
 }
 
 export function verdictFromReading(reading = {}) {
@@ -199,25 +202,13 @@ export function inferDecorationBaseline({
         isMaximized, isFullscreen, hasSsd, sideW, sideH, bufferAlpha, nativeLikeCorners,
         allowsResize, clipSafe, edgeAlpha, probeCacheLoading,
     });
-    if (!verdict.pending)
-        return {shadow, corners, reason};
-
-    if (!hasSsd && edgeAlpha === 'transparent')
+    if (verdict.cause === 'transparent-edge')
         return {shadow: false, corners: false, reason: `transparent-edge(${insets}); shadow: ${reason}`};
-
-    const verifyReason = clipSafe === true
-        ? null
-        : requiresCornerVerification({hasSsd, sideW, sideH, bufferAlpha, allowsResize, windowType});
-    if (verifyReason)
-        return {shadow: false, corners: false, reason: `${verifyReason}; shadow: ${reason}`};
-
-    const edgePending = edgeAlpha === 'unknown' && !hasSsd && !nativeLikeCorners &&
-        bufferAlpha !== false && isDecoratableWindowType(windowType) &&
-        frameWidth >= CORNER_PROBE_MIN_SIZE && frameHeight >= CORNER_PROBE_MIN_SIZE;
-    if (edgePending)
+    if (verdict.cause === 'pending-probe')
         return {shadow: false, corners: false, reason: `pending-probe; shadow: ${reason}`};
-
-    return {shadow, corners: false, reason: `native-like-corners; shadow: ${reason}`};
+    if (verdict.cause === 'native-like-corners')
+        return {shadow, corners: false, reason: `native-like-corners; shadow: ${reason}`};
+    return {shadow, corners, reason};
 }
 
 export function clientDeclaredRing({
