@@ -28,13 +28,13 @@ export function shadowStyleFrom(pass) {
 }
 
 export function applyPassToClip(effect, pass) {
+    effect.setPhaseInTransform(pass.phaseInTransform);
     effect.setParams(clipParamsFrom(pass));
     effect.setBodyPlan(pass.bodyPlan);
 }
 
 /** Setter order is the actor's invariant: style last. */
 export function applyPassToShadow(actor, pass) {
-    actor.setPhaseInTransform(pass.phaseInTransform);
     actor.setClipTarget(pass.clipTarget);
     actor.setBodyPlan(pass.bodyPlan);
     actor.setScale(pass.scaleRecord?.resolved ?? 1.0, pass.scaleRecord?.readable ?? null);

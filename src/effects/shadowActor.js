@@ -39,7 +39,6 @@ export const ShadowActor = GObject.registerClass({
         this._insets = null;
         this._scale = 1.0;
         this._maskScale = 1.0;
-        this._phaseInTransform = false;
         this._lastOffset = {x: 0, y: 0};
         this._fade = new ShadowFadeStateMachine({
             now: () => GLib.get_monotonic_time() / 1000,
@@ -88,14 +87,6 @@ export const ShadowActor = GObject.registerClass({
             this.translation_y = nextY;
     }
 
-    setPhaseInTransform(phaseInTransform) {
-        const next = Boolean(phaseInTransform);
-        if (this._phaseInTransform === next)
-            return;
-        this._phaseInTransform = next;
-        this._syncGeometry();
-    }
-
     get isFading() {
         return this._fade.isFading;
     }
@@ -119,6 +110,7 @@ export const ShadowActor = GObject.registerClass({
             return;
         this._clipTarget = next;
         this._clipTargetSize = nextSize;
+        this._syncGeometry();
         this.queue_redraw();
     }
 

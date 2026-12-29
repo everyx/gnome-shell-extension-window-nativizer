@@ -35,6 +35,7 @@ describe('WindowDecoration (lifecycle and orchestration)', () => {
         constructor(St = null) {
             this.St = St;
             this.enabled = true;
+            this.phaseInTransform = true;
             this.params = null;
             // Models Clutter's actor back-reference: add_effect()/remove_effect() on an actor
             // set/clear it, so get_actor() reports the effect's real attachment.
@@ -81,6 +82,10 @@ describe('WindowDecoration (lifecycle and orchestration)', () => {
             this.repaints = (this.repaints ?? 0) + 1;
         }
 
+        setPhaseInTransform(phaseInTransform) {
+            this.phaseInTransform = phaseInTransform;
+        }
+
         setParams(params) {
             this.params = params;
         }
@@ -108,7 +113,7 @@ describe('WindowDecoration (lifecycle and orchestration)', () => {
         // and leaves the frame and scale unmodelled, so the reply renders them null.
         get diagnosticsView() {
             return {
-                phaseInTransform: true, frame: null, scale: null, suspended: false,
+                phaseInTransform: this.phaseInTransform, frame: null, scale: null, suspended: false,
                 targetSize: {width: 800, height: 600},
                 paintSize: {x: 0, y: 0, width: 800.25, height: 600},
                 boxExtent: {width: 804, height: 604},
@@ -182,10 +187,6 @@ describe('WindowDecoration (lifecycle and orchestration)', () => {
 
         setShadowStyle(style) {
             this.style = style;
-        }
-
-        setPhaseInTransform(phaseInTransform) {
-            this.phaseInTransform = phaseInTransform;
         }
 
         // Calls the same handoff the real actor calls: the setter order is production's, not the
@@ -1017,10 +1018,9 @@ describe('WindowDecoration (lifecycle and orchestration)', () => {
 
 
 
-    it('hands both cuts the phase strategy the resolved target asked for', () => {
-        // The pass is the one thing both cuts read their phase from, so a field that the read
-        // phase resolves but the record drops reaches the shadow as the default `false` while the
-        // clip keeps the real strategy: the two cuts then measure the phase differently.
+    it('hands the clip the phase strategy the resolved target asked for', () => {
+        // Only the clip consumes the phase in transform; the shadow derives its phase from its
+        // clip target, so the pass routes the strategy to the clip and no longer to the shadow.
         const deco = new WindowDecoration(mockWin, {
             container: mockContainer,
             display: mockDisplay,
@@ -1044,7 +1044,8 @@ describe('WindowDecoration (lifecycle and orchestration)', () => {
                 target: {actor: mockActor, phaseInTransform},
             });
             expect(deco.clip.pass.phaseInTransform).toBe(phaseInTransform);
-            expect(deco.shadow.pass.phaseInTransform).toBe(phaseInTransform);
+            expect(deco.clip.phaseInTransform).toBe(phaseInTransform);
+            expect(deco.shadow.phaseInTransform).toBeUndefined();
         }
     });
 
