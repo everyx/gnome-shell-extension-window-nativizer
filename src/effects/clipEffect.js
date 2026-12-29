@@ -10,7 +10,8 @@ import {ZERO_PHASE} from '../lib/snap.js';
 import {getWindowActor} from '../platform/window.js';
 import {findMetaWindowCached} from '../platform/windowActor.js';
 
-import {clipShouldRun, clipGeometryChanges, clipParamChanges, paintPlan} from './clipParams.js';
+import {clipGeometryChanges, clipParamChanges, paintPlan} from './clipParams.js';
+import {ClipEnablement} from './clipEnablement.js';
 import {readActorSize, readPaintVolumeBox, readWindowSize, resolvePaintBody} from './bodyPlan.js';
 import {applyPassToClip} from './decorationPass.js';
 import {PendingSource} from './pendingSource.js';
@@ -91,11 +92,7 @@ export const RoundedClipEffect = GObject.registerClass({
 
         this._St = St;
         this._insets = ZERO_INSETS;
-        // The three inputs `_applyEnabled()` merges, and the only writer of `enabled`: the paint's own
-        // latch, the allocation clock's verdict, and whether anything wants the clip.
-        this._suspended = false;
-        this._hasArea = true;
-        this._wanted = true;
+        this._enablement = new ClipEnablement();
         this._disable = null;
         this._phaseInTransform = true;
         this._radius = undefined;
@@ -210,7 +207,7 @@ export const RoundedClipEffect = GObject.registerClass({
             phaseInTransform: this._phaseInTransform,
             frame: [...this._frameVec],
             scale: this._scale,
-            suspended: this._suspended,
+            suspended: this._enablement.suspended,
             targetSize: this._diagTargetSize,
             paintSize: this._diagPaintSize,
             boxExtent: this._diagBoxExtent
@@ -327,15 +324,16 @@ export const RoundedClipEffect = GObject.registerClass({
     }
 
     resume() {
-        this._disable?.cancel();
-        this._suspended = false;
+        const effects = this._enablement.liftSuspension();
+        if (effects.cancelIdle)
+            this._disable?.cancel();
         this._applyEnabled();
     }
 
     _suspend() {
-        if (this._suspended)
+        const effects = this._enablement.suspend();
+        if (!effects.scheduleIdle)
             return;
-        this._suspended = true;
         // Disabling during the actor's own paint trips a Clutter check, so it lands on an idle.
         this._disable ??= new PendingSource(
             callback => GLib.idle_add(GLib.PRIORITY_DEFAULT_IDLE, callback),
@@ -348,34 +346,27 @@ export const RoundedClipEffect = GObject.registerClass({
 
     /** The allocation clock's verdict; `null` is an unreadable actor, not "no area". */
     setPaintedArea(hasArea) {
-        if (hasArea === null || hasArea === undefined || this._hasArea === hasArea)
-            return;
-        this._hasArea = hasArea;
+        this._enablement.setPaintedArea(hasArea);
         this._applyEnabled();
     }
 
     /** Whether anything wants the clip: the overview turns it out, a pass turns it back in. */
     setWanted(wanted) {
-        const next = Boolean(wanted);
-        if (this._wanted === next)
-            return;
-        this._wanted = next;
+        this._enablement.setWanted(wanted);
         this._applyEnabled();
     }
 
     /** The single writer of `enabled`, so no clock can override another's reason. */
     _applyEnabled() {
-        const wanted = clipShouldRun({
-            wanted: this._wanted, hasArea: this._hasArea, suspended: this._suspended,
-        });
+        const wanted = this._enablement.enabled;
         if (this.enabled !== wanted)
             this.set_enabled(wanted);
     }
 
     cancelPendingDisable() {
-        this._disable?.cancel();
-        // The latch goes with the idle, so a kept decoration cannot report the pair disagreeing.
-        this._suspended = false;
+        const effects = this._enablement.liftSuspension();
+        if (effects.cancelIdle)
+            this._disable?.cancel();
         this._applyEnabled();
     }
 });

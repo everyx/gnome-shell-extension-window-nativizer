@@ -8,7 +8,12 @@ lifecycle/signal-balance	-	1
 lifecycle/untracked-timeout	lib/cornerProbe.js	1
 lifecycle/untracked-timeout	lib/nativeLikeCorners.js	1
 metadata/future-shell-version	-	1
-# accepted-overage: 0
+# The clip enablement seam (effects/clipEnablement.js) moved the effect's three latches and
+# `clipShouldRun` into a pure machine; the machine, its event effects and the glue that applies them
+# are lines the move itself costs, with no behaviour added. Comment-only lines fell, so the comment
+# ceiling in tools/comment-budget.txt does not move for this.
+# accepted-overage: 31
+quality/code-volume	-	1
 quality/destroy-try-catch	lib/inspector.js	2
 quality/destroy-try-catch	lib/overviewDecoration.js	1
 # Three `.destroy()` calls in one teardown: band, overview, shadow. Each may be gone or throw while

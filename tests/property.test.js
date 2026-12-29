@@ -28,7 +28,8 @@ import {
     offscreenQuad,
     resolveOffscreenScale,
 } from '../src/lib/offscreenBox.js';
-import {clipShouldRun, effectiveCornerRadius, hasOffscreenArea, paintPlan} from '../src/effects/clipParams.js';
+import {effectiveCornerRadius, hasOffscreenArea, paintPlan} from '../src/effects/clipParams.js';
+import {clipShouldRun} from '../src/effects/clipEnablement.js';
 import {BODY_SETTLE_TOLERANCE, settleClipBody, windowSizeFrom} from '../src/effects/bodyPlan.js';
 import {INVARIANT_STRIKES} from '../src/lib/diagnosticInvariants.js';
 import {

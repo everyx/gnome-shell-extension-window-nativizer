@@ -44,6 +44,7 @@ tested without a session; the processes only gather inputs and apply results.
 | `lib/windowTracking.js` | per-window signal coalescing, burst debounce, and first-frame gate |
 | `effects/bodyPlan.js` | per-window body settle owner: pure settle and parity math, the live reads, and the frozen snapshot both cuts resolve against (advanced once per pass) |
 | `effects/clipEffect.js` | offscreen rounded-clip + 1px inner outline shader effect |
+| `effects/clipEnablement.js` | the clip's three enablement latches (wanted, painted area, paint suspension), the one verdict they merge into, and the idle effects each event asks for (pure) |
 | `effects/clipParams.js` | clip paint plan from an already settled body, uniform dirty checks, and frame helpers (pure, platform-neutral) |
 | `effects/decorationPass.js` | single-pass value object shared by clip and shadow |
 | `effects/overviewMask.js` | installs/clears `Meta.ShapedTexture` A_8 corner mask in overview |

@@ -41,14 +41,14 @@ paint skips that culling and reaches the same place.
 
 So the pass is declined from the allocation clock instead, which arrives before the paint and outside
 it: `repaintCuts()` - the one place both allocation observers already call - reports the area of the
-actor the effect is attached to, and the effect merges that with the paint's own suspension and with
-whether anything wants the clip at all (`clipShouldRun`, `clipParams.js`) into the single `enabled` it
-writes. Each clock may lift only its own latch: the overview's transition sets `wanted` and nothing
-else, while the suspension is re-armed by the paint that derived a frame, by the pass that replaced the
-plan it was recorded against, and by `cancelPendingDisable()` when a teardown drops the pending disable
-with it - a disabled effect never paints, so the pass is the only thing that can give it another frame
-to decide on. A disabled clip paints the actor directly, which is what a clip with nothing to cut
-wants.
+actor the effect is attached to, and the enablement machine merges that with the paint's own
+suspension and with whether anything wants the clip at all (`clipShouldRun`, `clipEnablement.js`)
+into the single `enabled` the effect writes. Each clock may lift only its own latch: the overview's
+transition sets `wanted` and nothing else, while the suspension is re-armed by the paint that derived
+a frame, by the pass that replaced the plan it was recorded against, and by `cancelPendingDisable()`
+when a teardown drops the pending disable with it - a disabled effect never paints, so the pass is the
+only thing that can give it another frame to decide on. A disabled clip paints the actor directly,
+which is what a clip with nothing to cut wants.
 Overriding `vfunc_pre_paint` was tried first and does not work here: `super.vfunc_pre_paint()` does not
 chain through this GJS subclass, so the override returned false on every frame and the clip stopped
 applying altogether.

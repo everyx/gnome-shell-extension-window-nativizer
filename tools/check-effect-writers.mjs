@@ -2,8 +2,8 @@
 /**
  * check-effect-writers.mjs - The clip effect's `enabled` flag has three owners and one writer.
  *
- * The paint (`_suspended`), the allocation clock (`_hasArea`) and the overview (`_wanted`) each have a
- * reason to want the flag; each sets its own input, and `_applyEnabled()` merges them into the one write.
+ * The paint's suspension, the allocation clock's area verdict and the overview's want each have a
+ * reason to want the flag; each sets its own latch in `clipEnablement.js`, and `_applyEnabled()` merges them.
  * Anything else that writes it inside `clipEffect.js` bypasses that merge.
  *
  * The tree is read with `espree`, not as text (`docs/development.md` § *A check that reads code reads
