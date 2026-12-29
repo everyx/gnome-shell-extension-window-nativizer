@@ -91,8 +91,6 @@ export function readWindow(win, {classifier = null, cornerProbe = null} = {}) {
     const appearsFocused = safeRead(() => isWindowAppearsFocused(win), false);
 
     const hasRing = safeRead(() => {
-        if (typeof win.hasRing === 'boolean')
-            return win.hasRing;
         if (hasValidGeometry)
             return clientDeclaredRing({hasSsd, insets, bufferWidth: bufferRect.width, bufferHeight: bufferRect.height, frameWidth: frameRect.width, frameHeight: frameRect.height});
         return false;

@@ -302,7 +302,9 @@ describe('window inspection (readWindow)', () => {
         const read = (clientType, {decorated = false, hasRing = null} = {}) => {
             let calls = 0;
             const win = {
-                get_buffer_rect: () => ({x: 0, y: 0, width: 800, height: 600}),
+                get_buffer_rect: () => hasRing
+                    ? {x: 0, y: 0, width: 850, height: 650}
+                    : {x: 0, y: 0, width: 800, height: 600},
                 get_frame_rect: () => ({x: 0, y: 0, width: 800, height: 600}),
                 get_client_type: () => clientType,
                 decorated,
@@ -319,8 +321,6 @@ describe('window inspection (readWindow)', () => {
                     }),
                 }),
             };
-            if (hasRing !== null)
-                win.hasRing = hasRing;
             return {reading: readWindow(win), calls};
         };
 
@@ -335,6 +335,7 @@ describe('window inspection (readWindow)', () => {
         expect(read(WindowClientType.X11, {decorated: true}).calls).toBe(0);
 
         // A declared ring already made Mutter drop its shadow; there is nothing to decide.
+        expect(read(WindowClientType.X11, {hasRing: true}).reading.hasRing).toBeTrue();
         expect(read(WindowClientType.X11, {hasRing: true}).reading.bufferAlpha).toBeNull();
         expect(read(WindowClientType.X11, {hasRing: true}).calls).toBe(0);
     });
@@ -485,7 +486,7 @@ describe('window inspection (readWindow)', () => {
         expect(reading.hasGtk4Client).toBeFalse();
     });
 
-    it('falls back to false for throwing tile, fullscreen, maximize, and ring getters', () => {
+    it('falls back to false for throwing tile, fullscreen and maximize getters', () => {
         const throwingFlagsWin = {
             get_buffer_rect: () => ({x: 0, y: 0, width: 800, height: 600}),
             get_frame_rect: () => ({x: 0, y: 0, width: 800, height: 600}),
@@ -497,9 +498,6 @@ describe('window inspection (readWindow)', () => {
             },
             is_maximized: () => {
                 throw new Error('is_maximized error');
-            },
-            get hasRing() {
-                throw new Error('ring error');
             },
         };
         const reading = readWindow(throwingFlagsWin);
