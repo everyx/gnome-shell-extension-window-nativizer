@@ -108,6 +108,48 @@ export function requiresCornerVerification({
     return null;
 }
 
+/** `pending` stands the corner axis down; `probeRequired` says a probe may start. Cache loading forces only the second false. */
+export function cornerEvidenceVerdict({
+    hasValidGeometry = true, windowType,
+    frameWidth = Number.POSITIVE_INFINITY, frameHeight = Number.POSITIVE_INFINITY,
+    isMaximized = false, isFullscreen = false, hasSsd = false, sideW = 0, sideH = 0,
+    bufferAlpha = null, nativeLikeCorners = false, allowsResize = true, clipSafe = null,
+    edgeAlpha = 'unknown', probeCacheLoading = false,
+} = {}) {
+    // Maximized and fullscreen answer allows_resize false, and neither is ever decorated.
+    const probeRequired = Boolean(hasValidGeometry && isDecoratableWindowType(windowType) &&
+        frameWidth >= CORNER_PROBE_MIN_SIZE && frameHeight >= CORNER_PROBE_MIN_SIZE &&
+        !isMaximized && !isFullscreen && !hasSsd && bufferAlpha !== false &&
+        !nativeLikeCorners && !probeCacheLoading);
+
+    if (!hasSsd && edgeAlpha === 'transparent')
+        return {pending: true, probeRequired};
+    if (clipSafe !== true &&
+        requiresCornerVerification({hasSsd, sideW, sideH, bufferAlpha, allowsResize, windowType}))
+        return {pending: true, probeRequired};
+    if (edgeAlpha === 'unknown' && !hasSsd && !nativeLikeCorners && bufferAlpha !== false &&
+        isDecoratableWindowType(windowType) &&
+        frameWidth >= CORNER_PROBE_MIN_SIZE && frameHeight >= CORNER_PROBE_MIN_SIZE)
+        return {pending: true, probeRequired};
+    return {pending: Boolean(nativeLikeCorners), probeRequired};
+}
+
+export function verdictFromReading(reading = {}) {
+    const {declaringSides} = declaredSides({
+        insets: reading.insets,
+        bufferWidth: reading.bufferWidth, bufferHeight: reading.bufferHeight,
+        frameWidth: reading.frameWidth, frameHeight: reading.frameHeight,
+    });
+    return cornerEvidenceVerdict({
+        hasValidGeometry: reading.hasValidGeometry, windowType: reading.windowType,
+        frameWidth: reading.frameWidth, frameHeight: reading.frameHeight,
+        isMaximized: reading.isMaximized, isFullscreen: reading.isFullscreen, hasSsd: reading.hasSsd,
+        sideW: declaringSides.sideW, sideH: declaringSides.sideH, bufferAlpha: reading.bufferAlpha,
+        nativeLikeCorners: reading.nativeLikeCorners, allowsResize: reading.allowsResize,
+        clipSafe: reading.clipSafe, edgeAlpha: reading.edgeAlpha, probeCacheLoading: reading.probeCacheLoading,
+    });
+}
+
 /** Widest declared margin per axis, logical px. */
 export function inferDecorationBaseline({
     isX11 = false,
@@ -121,6 +163,10 @@ export function inferDecorationBaseline({
     windowType = WindowType.NORMAL,
     frameWidth = Number.POSITIVE_INFINITY,
     frameHeight = Number.POSITIVE_INFINITY,
+    hasValidGeometry = true,
+    isMaximized = false,
+    isFullscreen = false,
+    probeCacheLoading = false,
 }) {
     const insets = `${sideW.toFixed(1)}x${sideH.toFixed(1)}`;
 
@@ -148,6 +194,14 @@ export function inferDecorationBaseline({
         reason = `has-csd(${insets})`;
     }
 
+    const verdict = cornerEvidenceVerdict({
+        hasValidGeometry, windowType, frameWidth, frameHeight,
+        isMaximized, isFullscreen, hasSsd, sideW, sideH, bufferAlpha, nativeLikeCorners,
+        allowsResize, clipSafe, edgeAlpha, probeCacheLoading,
+    });
+    if (!verdict.pending)
+        return {shadow, corners, reason};
+
     if (!hasSsd && edgeAlpha === 'transparent')
         return {shadow: false, corners: false, reason: `transparent-edge(${insets}); shadow: ${reason}`};
 
@@ -163,10 +217,7 @@ export function inferDecorationBaseline({
     if (edgePending)
         return {shadow: false, corners: false, reason: `pending-probe; shadow: ${reason}`};
 
-    if (nativeLikeCorners)
-        return {shadow, corners: false, reason: `native-like-corners; shadow: ${reason}`};
-
-    return {shadow, corners, reason};
+    return {shadow, corners: false, reason: `native-like-corners; shadow: ${reason}`};
 }
 
 export function clientDeclaredRing({
@@ -271,6 +322,8 @@ export function evaluateWindowActions({
     wmClass,
     rules = {},
     preferCrispText = false,
+    hasValidGeometry = true,
+    probeCacheLoading = false,
 }) {
     const style = styleForWindow({focused, maximized: isMaximized, fullscreen: isFullscreen, tiled, highContrast, animationsEnabled, dark});
 
@@ -288,6 +341,7 @@ export function evaluateWindowActions({
         ? {corners: false, shadow: false, reason: eligibility.reason}
         : inferDecorationBaseline({
             isX11, sideW, sideH, hasSsd, bufferAlpha, nativeLikeCorners, edgeAlpha, clipSafe, allowsResize, windowType, frameWidth, frameHeight,
+            hasValidGeometry, isMaximized, isFullscreen, probeCacheLoading,
         });
 
     const clientOwnRing = clientDeclaredRing({hasSsd, insets, bufferWidth, bufferHeight, frameWidth, frameHeight});

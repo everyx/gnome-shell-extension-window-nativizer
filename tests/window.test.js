@@ -280,6 +280,24 @@ describe('window inspection (readWindow)', () => {
         expect(reading.edgeAlpha).toBe('transparent');
     });
 
+    it('reads probeCacheLoading from the corner probe, false without one', () => {
+        const mockWin = {
+            get_buffer_rect: () => ({x: 0, y: 0, width: 800, height: 600}),
+            get_frame_rect: () => ({x: 0, y: 0, width: 800, height: 600}),
+            get_pid: () => 9876,
+        };
+        expect(readWindow(mockWin).probeCacheLoading).toBeFalse();
+        expect(readWindow(mockWin, {cornerProbe: {}}).probeCacheLoading).toBeFalse();
+        expect(readWindow(mockWin, {cornerProbe: {cacheLoading: true}}).probeCacheLoading).toBeTrue();
+        expect(readWindow(mockWin, {cornerProbe: {cacheLoading: false}}).probeCacheLoading).toBeFalse();
+        const throwingProbe = {
+            get cacheLoading() {
+                throw new Error('probe gone');
+            },
+        };
+        expect(readWindow(mockWin, {cornerProbe: throwingProbe}).probeCacheLoading).toBeFalse();
+    });
+
     it('reads the buffer alpha for a client-owned buffer on either protocol', () => {
         const read = (clientType, {decorated = false, hasRing = null} = {}) => {
             let calls = 0;

@@ -151,6 +151,7 @@ export function readWindow(win, {classifier = null, cornerProbe = null} = {}) {
             return cornerProbe.edgeAlpha(win, frameRect, probeKey);
         return 'unknown';
     }, 'unknown');
+    const probeCacheLoading = safeRead(() => Boolean(cornerProbe?.cacheLoading), false);
     const tiled = safeRead(() => isWindowTiled(win, {isMaximized, hasTileMatch}), false);
 
     return {
@@ -179,6 +180,7 @@ export function readWindow(win, {classifier = null, cornerProbe = null} = {}) {
         cornerProbeKey: probeKey,
         clipSafe,
         edgeAlpha,
+        probeCacheLoading,
         hasGtk4Client,
         windowType,
         hasParent,

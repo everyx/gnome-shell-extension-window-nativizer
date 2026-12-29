@@ -112,6 +112,10 @@ export class CornerProbe {
         return this._destroyed;
     }
 
+    get cacheLoading() {
+        return this._cacheLoading;
+    }
+
     /** Tri-state: true (our clip cuts solid pixels), false (it would cut content), null while unknown. */
     clipSafe(win, frameRect, kindKey = null) {
         if (!win || !frameRect)

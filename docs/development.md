@@ -795,9 +795,9 @@ Deliberately not regulated, because a rule would cost more than it returns:
 Each of these has already survived a review that proposed deleting it. The reason is recorded here
 so the next review spends its attention somewhere else.
 
-**The reading's thirty-three fields.** `readWindow` returns them, eight modules read them, and a review
+**The reading's thirty-five fields.** `readWindow` returns them, eight modules read them, and a review
 proposed grouping them into geometry, identity, kind and session records. The audit that followed found
-no field without a reader: the twelve that `evaluateWindowActions` never sees are consumed by the band,
+no field without a reader: the eleven that `evaluateWindowActions` never sees are consumed by the band,
 the clip, the overview and the pick reply, and `declaredWmClass` is read only there - the reply shows
 what the window declares while a rule keys on the class it resolves to. Grouping changes no branch,
 because the field list lives in three places (the producer, `_inputsFrom`, the consumer) and only

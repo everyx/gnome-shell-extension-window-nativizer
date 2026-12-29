@@ -2,7 +2,7 @@ import St from 'gi://St';
 
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 
-import {evaluateWindowActions} from './detector.js';
+import {evaluateWindowActions, verdictFromReading} from './detector.js';
 import {suggestedRuleState, suggestedRuleWouldChange} from './pickSuggestion.js';
 import {environmentProperties, extractWindowProperties} from './pickProperties.js';
 import {buildRuleState, kindFromWire, resolveRule} from './rules.js';
@@ -10,7 +10,6 @@ import {journal} from '../platform/journal.js';
 import {getWindowRules, SETTINGS_KEY_WINDOW_RULES} from './settings.js';
 import {reconcileOutcome, readWindow} from './window.js';
 import {CornerProbe} from './cornerProbe.js';
-import {needsCornerAlphaProbe} from './cornerReading.js';
 import {ProcessClassifier} from './nativeLikeCorners.js';
 import {WindowDecoration} from './windowDecoration.js';
 import {WindowTracking} from './windowTracking.js';
@@ -247,7 +246,7 @@ export class Manager {
         const outcome = reconcileOutcome(reading);
         if (outcome === 'defer')
             return;
-        if (outcome === 'apply' && needsCornerAlphaProbe(reading))
+        if (outcome === 'apply' && verdictFromReading(reading).probeRequired)
             this._cornerProbe?.probe(win, actor, reading.frameRect, reading.cornerProbeKey, {insets: reading.insets});
         if (outcome === 'apply')
             record.decoration.latchInitialFrameSize(reading);
