@@ -132,7 +132,7 @@ export const RoundedClipEffect = GObject.registerClass({
         const changes = clipParamChanges({
             insets: this._insets,
             radius: this._radius,
-            outline: this._outlineVec,
+            outlineVec: this._outlineVec,
             erase: this._erase,
             clearStroke: this._clearStroke,
             scale: this._scale,
@@ -152,9 +152,6 @@ export const RoundedClipEffect = GObject.registerClass({
             this._fboScale = null;
             rebuildTarget(this);
         }
-
-        if (changes.radius !== undefined)
-            this._radius = changes.radius;
 
         if (changes.outline !== undefined) {
             this._outlineVec = changes.outline;
