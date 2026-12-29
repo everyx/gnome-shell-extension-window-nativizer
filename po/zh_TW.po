@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: window-nativizer\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-14 15:34+0800\n"
+"POT-Creation-Date: 2026-12-29 09:02+0800\n"
 "PO-Revision-Date: 2026-09-28 14:15+0800\n"
 "Last-Translator: everyx\n"
 "Language-Team: Chinese (Traditional) <zh-l10n@lists.linux.org.tw>\n"
@@ -249,8 +249,8 @@ msgid ""
 msgstr "擴充功能沒有回應，未新增修正；請重新登入後再選取"
 
 #: src/prefs/windowPicker.js:18
-msgid "No correction added: this window is too small to decorate"
-msgstr "視窗過小，無法裝飾，未新增修正"
+msgid "No correction added: it would not change this window"
+msgstr "未新增修正：此修正不會改變該視窗"
 
 #: src/prefs/windowPicker.js:60
 msgid "Window Pick Failed"

@@ -15,7 +15,7 @@ const PICK_REFUSALS = {
     // Written as an escape: the msgid keys a translation, so a literal dash would drop it.
     [PickRefusal.NO_SUGGESTION]: () =>
         _('No correction added: the extension did not answer \u2014 restart the session and pick again'),
-    [PickRefusal.NO_EFFECT]: () => _('No correction added: this window is too small to decorate'),
+    [PickRefusal.NO_EFFECT]: () => _('No correction added: it would not change this window'),
 };
 
 function pickRefusalText(refusal) {
