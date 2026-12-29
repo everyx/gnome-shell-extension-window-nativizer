@@ -32,12 +32,13 @@ function prepareDisplayRows(entries, installedApps) {
         if (!entry || !entry.state)
             continue;
 
-        const {appInfo, name: appName} = resolveRuleDisplay(key, installedApps);
+        const {properties, appInfo, name: appName} = resolveRuleDisplay(key, installedApps);
 
         rows.push({
             key,
             state: entry.state,
             title: entry.title || '',
+            properties,
             appName,
             appInfo,
         });
@@ -87,11 +88,8 @@ function buildUnavailableAxisRow(axis, {decoratable, properties}) {
 }
 
 function buildRuleRow(rowData, ctx, onRefresh) {
-    const {settings, installedApps, iconTheme} = ctx;
-    const {key: ruleKey, state, title: sample, appName, appInfo: cachedAppInfo} = rowData;
-    const {properties, appInfo: resolvedAppInfo, name: resolvedName} = resolveRuleDisplay(ruleKey, installedApps);
-    const appInfo = cachedAppInfo ?? resolvedAppInfo;
-    const name = appName || resolvedName;
+    const {settings, iconTheme} = ctx;
+    const {key: ruleKey, state, title: sample, appName: name, appInfo, properties} = rowData;
     const corrected = parseRuleState(state) ?? new Set();
     const caps = keyAxisCapabilities(properties);
     const decoratable = isDecoratableKind(properties);
