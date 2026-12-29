@@ -347,13 +347,13 @@ export const RoundedClipEffect = GObject.registerClass({
         this._applyEnabled();
     }
 
-    /** Whether anything wants the clip: the overview turns it out, a pass turns it back in. */
+    /** Whether the overview wants the clip; outside overview this stays wanted. */
     setWanted(wanted) {
         this._enablement.setWanted(wanted);
         this._applyEnabled();
     }
 
-    /** The single writer of `enabled`, so no clock can override another's reason. */
+    /** Folds the enablement latches into this file's only `enabled` write. */
     _applyEnabled() {
         const wanted = this._enablement.enabled;
         if (this.enabled !== wanted)

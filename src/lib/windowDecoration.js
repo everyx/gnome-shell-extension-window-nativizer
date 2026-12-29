@@ -203,8 +203,7 @@ export class WindowDecoration {
         const {actions, ring, inOverview} = read;
 
         this._syncClip(actions.drawClip || actions.ring.clear, read.clipTarget, ring.insets, inOverview);
-        // A pass replaced the plan the suspension was judged against, and a disabled effect never
-        // paints, so this is the one thing that can give it another frame. The overview's does not.
+        // A pass replaces the suspended plan; a disabled effect never paints, so this wakes it.
         this.clip?.resume?.();
 
         const deferToClientShadow = actions.ring.clear && !this.clip;
@@ -308,7 +307,7 @@ export class WindowDecoration {
                 this.clipTarget?.add_effect?.(this.clip);
             }
         }
-        // Seed the area from whatever actor the effect is on now: "nothing read yet" must not read as on.
+        // Seed the area latch from the actor the effect is attached to now; an unread actor leaves it unchanged.
         if (this.clip)
             this.repaintCuts();
         if (wanted !== hasClip)

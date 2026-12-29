@@ -36,7 +36,6 @@ export class Diagnostic {
     }
 }
 
-/** Class first, then title, then pid. */
 export function windowIdentityLabel({wmClass, title, pid} = {}) {
     const name = `${wmClass ?? ''}`.trim() || `${title ?? ''}`.trim();
     if (name)

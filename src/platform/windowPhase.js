@@ -4,7 +4,7 @@ import {getSurfaceContainer} from './surfaceContainer.js';
 import {monitorGeometryAt, monitorScaleAt, resolveFrameMonitorIndex} from './monitor.js';
 import {getWindowActor, getWindowClientType} from './window.js';
 
-/** A real phase is under `1 / scale` logical px: Mutter snaps to the grid, so more is a position. */
+/** Loose ceiling (2 logical px) far above any real phase (<1/scale): beyond it lies a position, not a phase. */
 export const PHASE_MAGNITUDE_BOUND = 2;
 
 export function isSubpixelPhase(phase) {

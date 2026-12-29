@@ -34,7 +34,7 @@ export function getInstalledApps() {
     return result;
 }
 
-/** Also matches desktop ids and startup WM_CLASS: a window's class need not be the app id. */
+/** Matches wmClass (startup class folded in by getInstalledApps), the desktop id, and its stripped form. */
 export function findAppInfoByWmClass(wmClass, appsList) {
     if (!wmClass)
         return null;

@@ -7,7 +7,6 @@ const NO_IDLE_EFFECT = Object.freeze({scheduleIdle: false, cancelIdle: false});
 const SCHEDULE_IDLE = Object.freeze({scheduleIdle: true, cancelIdle: false});
 const CANCEL_IDLE = Object.freeze({scheduleIdle: false, cancelIdle: true});
 
-/** The three latches behind `enabled`; each clock lifts only its own. */
 export class ClipEnablement {
     constructor() {
         this._suspended = false;
@@ -32,7 +31,7 @@ export class ClipEnablement {
         return SCHEDULE_IDLE;
     }
 
-    /** The latch goes with the idle, so a kept decoration cannot report the pair disagreeing. */
+    /** Clearing suspension asks the caller to cancel the pending disable idle with it. */
     liftSuspension() {
         this._suspended = false;
         return CANCEL_IDLE;
