@@ -64,7 +64,7 @@ export function clipParamChanges(prev, next) {
     const radiusChanged = !prev || prev.radius !== next.radius;
 
     const nextOutline = outlineVector(next.outline);
-    const outlineChanged = !prev || !prev.outline || !sameVector(prev.outline, nextOutline);
+    const outlineChanged = !prev || !prev.outlineVec || !sameVector(prev.outlineVec, nextOutline);
 
     const nextErase = Boolean(next.erase);
     const nextClearStroke = Boolean(next.clearStroke);

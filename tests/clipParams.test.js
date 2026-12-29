@@ -14,7 +14,7 @@ function state({inset = insets(0, 0, 0, 0), radius = 8, outline = null,
     return {
         insets: inset,
         radius,
-        outline: outlineVector(outline),
+        outlineVec: outlineVector(outline),
         erase,
         clearStroke,
         scale,
@@ -74,7 +74,7 @@ describe('clipParamChanges', () => {
 
     it('normalizes an outline against the cached vec4, not the raw object', () => {
         const cached = state({outline: {color: [255, 128, 0], alpha: 0.25}});
-        expect(cached.outline).toEqual([1, 128 / 255, 0, 0.25]);
+        expect(cached.outlineVec).toEqual([1, 128 / 255, 0, 0.25]);
         expect(clipParamChanges(cached, params({outline: {color: [1, 128 / 255, 0], alpha: 0.25}})).outline)
             .toBeUndefined();
         expect(clipParamChanges(cached, params({outline: {color: [1, 0.5, 0], alpha: 0.25}})).outline)
