@@ -5,9 +5,9 @@ import {
     classifyEdgeAlpha,
     isClipSafe,
     cornerProbeKey,
-    needsCornerAlphaProbe,
 } from '../src/lib/cornerReading.js';
-import {evaluateWindowActions, inferDecorationBaseline} from '../src/lib/detector.js';
+import {evaluateWindowActions, inferDecorationBaseline, verdictFromReading} from '../src/lib/detector.js';
+import {readWindow} from '../src/lib/window.js';
 import {buildRuleKey} from '../src/lib/rules.js';
 import {WindowType} from '../src/lib/mutterRules.generated.js';
 
@@ -95,7 +95,8 @@ describe('classifyEdgeAlpha', () => {
     });
 });
 
-describe('needsCornerAlphaProbe', () => {
+describe('verdictFromReading', () => {
+    const probeRequired = reading => verdictFromReading(reading).probeRequired;
     const baseReading = {
         hasValidGeometry: true,
         hasSsd: false,
@@ -106,12 +107,17 @@ describe('needsCornerAlphaProbe', () => {
         windowType: WindowType.NORMAL,
         frameWidth: 400,
         frameHeight: 300,
+        insets: null,
+        bufferWidth: 400,
+        bufferHeight: 300,
+        clipSafe: null,
+        edgeAlpha: 'unknown',
     };
 
     it('probes fixed-size and unverified alpha windows without SSD or ring', () => {
-        expect(needsCornerAlphaProbe({...baseReading, allowsResize: false})).toBeTrue();
-        expect(needsCornerAlphaProbe({...baseReading, windowType: WindowType.DIALOG})).toBeTrue();
-        expect(needsCornerAlphaProbe({...baseReading, windowType: WindowType.UTILITY})).toBeTrue();
+        expect(probeRequired({...baseReading, allowsResize: false})).toBeTrue();
+        expect(probeRequired({...baseReading, windowType: WindowType.DIALOG})).toBeTrue();
+        expect(probeRequired({...baseReading, windowType: WindowType.UTILITY})).toBeTrue();
     });
 
     it('skips a maximized window, which Mutter reports as not resizable', () => {
@@ -119,32 +125,49 @@ describe('needsCornerAlphaProbe', () => {
         // fixed-size; neither is ever decorated, and probing one only costs a read and a cache line.
         const fixed = {...baseReading, hasValidGeometry: true, hasSsd: false, hasRing: false, bufferAlpha: true,
             nativeLikeCorners: false, allowsResize: false, windowType: 0};
-        expect(needsCornerAlphaProbe(fixed)).toBeTrue();
-        expect(needsCornerAlphaProbe({...fixed, isMaximized: true})).toBeFalse();
-        expect(needsCornerAlphaProbe({...fixed, isFullscreen: true})).toBeFalse();
+        expect(probeRequired(fixed)).toBeTrue();
+        expect(probeRequired({...fixed, isMaximized: true})).toBeFalse();
+        expect(probeRequired({...fixed, isFullscreen: true})).toBeFalse();
     });
 
     it('probes a resizable normal alpha window too, and skips native-like, SSD and opaque buffers', () => {
-        expect(needsCornerAlphaProbe(baseReading)).toBeTrue();
-        expect(needsCornerAlphaProbe({...baseReading, allowsResize: false, nativeLikeCorners: true})).toBeFalse();
-        expect(needsCornerAlphaProbe({...baseReading, allowsResize: false, hasSsd: true})).toBeFalse();
-        expect(needsCornerAlphaProbe({...baseReading, allowsResize: false, bufferAlpha: false})).toBeFalse();
+        expect(probeRequired(baseReading)).toBeTrue();
+        expect(probeRequired({...baseReading, allowsResize: false, nativeLikeCorners: true})).toBeFalse();
+        expect(probeRequired({...baseReading, allowsResize: false, hasSsd: true})).toBeFalse();
+        expect(probeRequired({...baseReading, allowsResize: false, bufferAlpha: false})).toBeFalse();
     });
 
     it('skips window types that are never decorated and frames under the probe minimum', () => {
-        expect(needsCornerAlphaProbe({...baseReading, windowType: WindowType.DESKTOP})).toBeFalse();
-        expect(needsCornerAlphaProbe({...baseReading, windowType: WindowType.DOCK})).toBeFalse();
-        expect(needsCornerAlphaProbe({...baseReading, frameWidth: 31, frameHeight: 300})).toBeFalse();
-        expect(needsCornerAlphaProbe({...baseReading, frameWidth: 400, frameHeight: 31})).toBeFalse();
-        expect(needsCornerAlphaProbe({...baseReading, frameWidth: 32, frameHeight: 32})).toBeTrue();
+        expect(probeRequired({...baseReading, windowType: WindowType.DESKTOP})).toBeFalse();
+        expect(probeRequired({...baseReading, windowType: WindowType.DOCK})).toBeFalse();
+        expect(probeRequired({...baseReading, frameWidth: 31, frameHeight: 300})).toBeFalse();
+        expect(probeRequired({...baseReading, frameWidth: 400, frameHeight: 31})).toBeFalse();
+        expect(probeRequired({...baseReading, frameWidth: 32, frameHeight: 32})).toBeTrue();
     });
 
     it('probes a ring-declaring window, whose edge the baseline now waits on', () => {
-        expect(needsCornerAlphaProbe({...baseReading, hasRing: true})).toBeTrue();
-        expect(needsCornerAlphaProbe({...baseReading, hasRing: true, allowsResize: false})).toBeTrue();
-        expect(needsCornerAlphaProbe({...baseReading, hasRing: true, hasSsd: true})).toBeFalse();
-        expect(needsCornerAlphaProbe({...baseReading, hasRing: true, nativeLikeCorners: true})).toBeFalse();
-        expect(needsCornerAlphaProbe({...baseReading, hasRing: true, bufferAlpha: false})).toBeFalse();
+        expect(probeRequired({...baseReading, hasRing: true})).toBeTrue();
+        expect(probeRequired({...baseReading, hasRing: true, allowsResize: false})).toBeTrue();
+        expect(probeRequired({...baseReading, hasRing: true, hasSsd: true})).toBeFalse();
+        expect(probeRequired({...baseReading, hasRing: true, nativeLikeCorners: true})).toBeFalse();
+        expect(probeRequired({...baseReading, hasRing: true, bufferAlpha: false})).toBeFalse();
+
+        // The declared sides reach the verdict through declaredSides, so a flat dialog pends on
+        // verification while the same dialog declaring its ring does not.
+        const ringed = {...baseReading, insets: {left: 25, top: 25, right: 25, bottom: 25},
+            bufferWidth: 850, bufferHeight: 650, windowType: WindowType.DIALOG, edgeAlpha: 'opaque'};
+        const flat = {...ringed, insets: null, bufferWidth: 400, bufferHeight: 300};
+        expect(verdictFromReading(flat).pending).toBeTrue();
+        expect(verdictFromReading(ringed).pending).toBeFalse();
+        expect(verdictFromReading(ringed).probeRequired).toBeTrue();
+    });
+
+    it('applies the verdict defaults to an empty or partial reading', () => {
+        expect(verdictFromReading()).toEqual({pending: true, probeRequired: true});
+        expect(verdictFromReading({})).toEqual({pending: true, probeRequired: true});
+        expect(verdictFromReading({frameWidth: 400, frameHeight: 300}))
+            .toEqual({pending: true, probeRequired: true});
+        expect(verdictFromReading({hasSsd: true})).toEqual({pending: false, probeRequired: false});
     });
 });
 
@@ -179,6 +202,80 @@ describe('cornerProbeKey', () => {
         const pidKey = cornerProbeKey({...kind, hasValidGeometry: true, wmClass: 'pid-1234',
             allowsResize: false});
         expect(pidKey).toBeNull();
+    });
+});
+
+describe('manager probe decision while the cache loads', () => {
+    it('does not call probe while loading, and probes on the cache-loaded reconcile', async () => {
+        const cachePath = GLib.build_filenamev([GLib.get_tmp_dir(), `wn-probe-manager-${GLib.get_monotonic_time()}.json`]);
+        const win = {
+            get_buffer_rect: () => ({x: 0, y: 0, width: 800, height: 600}),
+            get_frame_rect: () => ({x: 0, y: 0, width: 800, height: 600}),
+            get_client_type: () => 0,
+            get_window_type: () => WindowType.NORMAL,
+            get_wm_class: () => 'wechat',
+            get_pid: () => 4242,
+            decorated: false,
+            maximized_horizontally: false,
+            maximized_vertically: false,
+            is_maximized: () => false,
+            is_fullscreen: () => false,
+            get_tile_match: () => null,
+            get_transient_for: () => null,
+            is_attached_dialog: () => false,
+            allows_resize: () => true,
+            appears_focused: false,
+        };
+        const actor = {};
+        let settleLoad;
+        let probeCalls = 0;
+        let reads = 0;
+        let probe = null;
+        const reconcile = () => {
+            const reading = readWindow(win, {cornerProbe: probe});
+            const verdict = verdictFromReading(reading);
+            if (verdict.probeRequired)
+                probe.probe(win, actor, reading.frameRect, reading.cornerProbeKey, {insets: reading.insets});
+            return {reading, verdict};
+        };
+
+        try {
+            probe = new CornerProbe({
+                cachePath,
+                loadCache: () => new Promise(resolve => {
+                    settleLoad = () => resolve(new Set());
+                }),
+                onCacheLoaded: () => reconcile(),
+                readCorners: async () => {
+                    reads++;
+                    return {corners: [255, 255, 255, 255], edges: [255, 255, 255, 255], interior: 255};
+                },
+            });
+            const originalProbe = probe.probe.bind(probe);
+            probe.probe = (...args) => {
+                probeCalls++;
+                return originalProbe(...args);
+            };
+
+            expect(probe.cacheLoading).toBeTrue();
+            const loading = reconcile();
+            expect(loading.reading.probeCacheLoading).toBeTrue();
+            expect(loading.verdict.pending).toBeTrue();
+            expect(loading.verdict.probeRequired).toBeFalse();
+            expect(probeCalls).toBe(0);
+            await flushAsync();
+            expect(reads).toBe(0);
+
+            settleLoad();
+            await flushAsync();
+            await flushAsync();
+            expect(probe.cacheLoading).toBeFalse();
+            expect(probeCalls).toBe(1);
+            expect(reads).toBe(1);
+            probe.destroy();
+        } finally {
+            GLib.unlink(cachePath);
+        }
     });
 });
 
@@ -672,6 +769,49 @@ describe('CornerProbe', () => {
             await load.loaded;
             expect(probe.clipSafe({}, rect, kindKey)).toBeTrue();
             expect(probe.edgeAlpha({}, rect, kindKey)).toBe('unknown');
+            probe.destroy();
+        } finally {
+            GLib.unlink(cachePath);
+        }
+    });
+
+    it('leaves a clip-cached unknown edge pending without sampling', async () => {
+        const cachePath = GLib.build_filenamev([GLib.get_tmp_dir(), `wn-probe-legacy-${GLib.get_monotonic_time()}.json`]);
+        const rect = {x: 0, y: 0, width: 280, height: 380};
+        const kindKey = 'wechat:client_type=wayland,window_type=0,has_parent=false,' +
+            'allows_resize=false,attached_dialog=false,has_ring=false,has_ssd=false,size=280x380';
+        let reads = 0;
+
+        try {
+            GLib.file_set_contents(cachePath, JSON.stringify([`clip:${kindKey}`]));
+            const load = cacheLoadWait();
+            const probe = new CornerProbe({
+                cachePath,
+                readCorners: async () => {
+                    reads++;
+                    return {corners: [255, 255, 255, 255], edges: [255, 255, 255, 255], interior: 255};
+                },
+                onCacheLoaded: load.onCacheLoaded,
+            });
+            await load.loaded;
+            const win = {};
+            const verdict = verdictFromReading({
+                hasValidGeometry: true,
+                windowType: WindowType.NORMAL,
+                frameWidth: rect.width, frameHeight: rect.height,
+                hasSsd: false,
+                bufferAlpha: true,
+                nativeLikeCorners: false,
+                allowsResize: false,
+                clipSafe: probe.clipSafe(win, rect, kindKey),
+                edgeAlpha: probe.edgeAlpha(win, rect, kindKey),
+                insets: null, bufferWidth: rect.width, bufferHeight: rect.height,
+            });
+            expect(verdict.pending).toBeTrue();
+            expect(verdict.probeRequired).toBeTrue();
+            probe.probe(win, {}, rect, kindKey);
+            await flushAsync();
+            expect(reads).toBe(0);
             probe.destroy();
         } finally {
             GLib.unlink(cachePath);

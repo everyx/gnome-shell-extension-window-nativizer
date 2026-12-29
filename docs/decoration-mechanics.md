@@ -64,6 +64,19 @@ unknown insets never falls back to the buffer edge: it answers unknown instead. 
 that is still all-zero after the probe's retries settles as transparent for that window
 only, so an unpainted surface abstains instead of re-probing on every pass.
 
+The pending and probe-required answers are one verdict in `lib/detector.js`
+(`cornerEvidenceVerdict`). Its `pending` follows the baseline ordering above, transparent
+edge first, then verification, then the unknown edge, then native-like corners. Its
+`probeRequired` follows the old probe gates, and is false while the cache load is in
+flight, which never changes `pending`.
+
+One legacy shape is preserved rather than fixed here. A reading with `clipSafe: true` and
+`edgeAlpha: 'unknown'` skips verification, then pends on the unknown edge, so nothing is
+drawn. The probe-required answer is still true for such a window, and the manager calls
+the probe, but the cached answer makes that call a no-op. The window therefore stays
+pending until the edge is measured by another path. We record the shape without building
+on it: a future change should decide it on purpose, not inherit it from this ordering.
+
 The probe reads the process, not the window, so a process that maps libadwaita and
 also opens a window without client-side decoration - a splash, or one forced to SSD -
 is skipped along with the rest. Both ways of being wrong are harmless: a window we skip

@@ -1,6 +1,5 @@
 const ALPHA_DROP_THRESHOLD = 32;
 import {buildRuleKey} from './rules.js';
-import {CORNER_PROBE_MIN_SIZE, isDecoratableWindowType} from './detector.js';
 
 /** Whether our corner arc cuts only solid pixels; null before the first frame or unreadable. */
 export function isClipSafe(sample) {
@@ -51,24 +50,6 @@ export function classifyEdgeAlpha(sample, {settled = false} = {}) {
     if (corners.slice(0, 4).some(alpha => alpha < interior - ALPHA_DROP_THRESHOLD))
         return 'self-rounded';
     return 'opaque';
-}
-
-/** Whether the frame edge needs measuring before the detector may decide it. */
-export function needsCornerAlphaProbe(reading) {
-    if (!reading?.hasValidGeometry)
-        return false;
-    if (!isDecoratableWindowType(reading.windowType))
-        return false;
-    if (!(reading.frameWidth >= CORNER_PROBE_MIN_SIZE) || !(reading.frameHeight >= CORNER_PROBE_MIN_SIZE))
-        return false;
-    // Maximized and fullscreen answer allows_resize false, and neither is ever decorated.
-    if (reading.isMaximized || reading.isFullscreen)
-        return false;
-    if (reading.hasSsd)
-        return false;
-    if (reading.bufferAlpha === false || reading.nativeLikeCorners)
-        return false;
-    return true;
 }
 
 export function cornerProbeKey(reading) {

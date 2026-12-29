@@ -9,7 +9,7 @@ import {
     VISUAL_MIN_DECORABLE_SIZE,
     computeInsets, isFractionalScale, shouldClipWindow,
     isDecoratableWindowType, isDecoratableKind, checkDecorationEligibility, inferDecorationBaseline,
-    evaluateWindowActions,
+    cornerEvidenceVerdict, evaluateWindowActions,
     declaredSides, declaresOwnShadow,
 } from '../src/lib/detector.js';
 import {isWindowMaximized, isWindowTiled} from '../src/platform/window.js';
@@ -559,6 +559,120 @@ describe('inferDecorationBaseline', () => {
         expect(r.corners).toBeFalse();
         expect(r.shadow).toBeFalse();
         expect(r.reason).toBe('native-like-corners; shadow: has-csd(25.0x25.0)');
+    });
+});
+
+describe('cornerEvidenceVerdict', () => {
+    const base = {
+        hasValidGeometry: true,
+        windowType: WindowType.NORMAL,
+        frameWidth: 400, frameHeight: 300,
+        isMaximized: false, isFullscreen: false,
+        hasSsd: false, sideW: 0, sideH: 0,
+        bufferAlpha: true, nativeLikeCorners: false, allowsResize: true,
+        clipSafe: true, edgeAlpha: 'opaque', probeCacheLoading: false,
+    };
+
+    it('answers exactly pending and probeRequired across the evidence table', () => {
+        const cases = [
+            [{}, false, true],
+            [{clipSafe: null, edgeAlpha: 'unknown'}, true, true],
+            [{edgeAlpha: 'unknown'}, true, true],
+            [{clipSafe: null, edgeAlpha: 'unknown', frameWidth: 31, frameHeight: 31}, false, false],
+            [{clipSafe: null, edgeAlpha: 'unknown', bufferAlpha: false}, false, false],
+            [{nativeLikeCorners: true}, true, false],
+            [{windowType: WindowType.DESKTOP, edgeAlpha: 'unknown'}, false, false],
+            [{allowsResize: false, windowType: WindowType.MODAL_DIALOG}, false, true],
+            [{windowType: WindowType.MODAL_DIALOG, clipSafe: null}, true, true],
+            [{windowType: WindowType.MODAL_DIALOG, clipSafe: null, sideW: 4, sideH: 4}, false, true],
+        ];
+        for (const [over, pending, probeRequired] of cases)
+            expect(cornerEvidenceVerdict({...base, ...over})).toEqual({pending, probeRequired});
+    });
+
+    it('puts the transparent abstain before verification', () => {
+        const input = {...base, allowsResize: false, windowType: WindowType.MODAL_DIALOG,
+            clipSafe: false, edgeAlpha: 'transparent', sideW: 25, sideH: 25};
+        expect(cornerEvidenceVerdict(input)).toEqual({pending: true, probeRequired: true});
+        const baseline = inferDecorationBaseline({
+            windowType: WindowType.MODAL_DIALOG, bufferAlpha: true, allowsResize: false,
+            clipSafe: true, edgeAlpha: 'transparent', sideW: 25, sideH: 25,
+        });
+        expect(baseline.reason).toBe('transparent-edge(25.0x25.0); shadow: has-csd(25.0x25.0)');
+        expect(cornerEvidenceVerdict({...base, hasSsd: true, edgeAlpha: 'transparent'}).pending).toBeFalse();
+    });
+
+    it('verifies a fixed dialog only until clip-safe is measured', () => {
+        const fixed = {...base, allowsResize: false, windowType: WindowType.MODAL_DIALOG, edgeAlpha: 'opaque'};
+        expect(cornerEvidenceVerdict({...fixed, clipSafe: false})).toEqual({pending: true, probeRequired: true});
+        expect(cornerEvidenceVerdict({...fixed, clipSafe: null}).pending).toBeTrue();
+        expect(cornerEvidenceVerdict({...fixed, clipSafe: true}).pending).toBeFalse();
+    });
+
+    it('holds pending while the cache loads, without changing it', () => {
+        const decided = {...base};
+        const undecided = {...base, clipSafe: null, edgeAlpha: 'unknown'};
+        expect(cornerEvidenceVerdict({...decided, probeCacheLoading: true})).toEqual({pending: false, probeRequired: false});
+        expect(cornerEvidenceVerdict({...undecided, probeCacheLoading: true})).toEqual({pending: true, probeRequired: false});
+        expect(cornerEvidenceVerdict({...undecided, probeCacheLoading: false}).probeRequired).toBeTrue();
+    });
+
+    it('gates only probeRequired on geometry validity and maximised state', () => {
+        const undecided = {...base, clipSafe: null, edgeAlpha: 'unknown'};
+        for (const over of [{isMaximized: true}, {isFullscreen: true}, {hasValidGeometry: false}]) {
+            expect(cornerEvidenceVerdict({...undecided, ...over})).toEqual({pending: true, probeRequired: false});
+        }
+        const baseline = inferDecorationBaseline({
+            sideW: 0, sideH: 0, edgeAlpha: 'unknown', clipSafe: null, isMaximized: true,
+        });
+        expect(baseline.corners).toBeFalse();
+        expect(baseline.reason).toContain('pending-probe');
+    });
+
+    it('matches the inferDecorationBaseline adapter across the existing matrix', () => {
+        const cases = [
+            [{sideW: 0, sideH: 0, edgeAlpha: 'opaque'}, true, true, 'no-csd(0.0x0.0)'],
+            [{sideW: 0, sideH: 0, nativeLikeCorners: true, allowsResize: false}, false, false, 'pending-probe; shadow: no-csd(0.0x0.0)'],
+            [{sideW: 0, sideH: 0, nativeLikeCorners: true, allowsResize: true}, true, false, 'native-like-corners; shadow: no-csd(0.0x0.0)'],
+            [{sideW: 4, sideH: 4, windowType: WindowType.MODAL_DIALOG, bufferAlpha: true, edgeAlpha: 'opaque'}, false, true, 'has-csd(4.0x4.0)'],
+            [{sideW: 0, sideH: 0, windowType: WindowType.MODAL_DIALOG, bufferAlpha: true, edgeAlpha: 'opaque'}, false, false, 'pending-probe; shadow: no-csd(0.0x0.0)'],
+            [{sideW: 25, sideH: 25, windowType: WindowType.MODAL_DIALOG, bufferAlpha: true, allowsResize: false, clipSafe: true, edgeAlpha: 'transparent'}, false, false, 'transparent-edge(25.0x25.0); shadow: has-csd(25.0x25.0)'],
+            [{sideW: 0, sideH: 0, clipSafe: true}, false, false, 'pending-probe; shadow: no-csd(0.0x0.0)'],
+            [{sideW: 0, sideH: 0, clipSafe: null, edgeAlpha: 'unknown', frameWidth: 31, frameHeight: 31}, true, true, 'no-csd(0.0x0.0)'],
+            [{sideW: 25, sideH: 25, hasSsd: true, bufferAlpha: true, clipSafe: true, edgeAlpha: 'transparent'}, false, true, 'has-ssd-frame'],
+            [{sideW: 0, sideH: 0, clipSafe: true, edgeAlpha: 'opaque', probeCacheLoading: true}, true, true, 'no-csd(0.0x0.0)'],
+        ];
+        for (const [params, shadow, corners, reason] of cases) {
+            const baseline = inferDecorationBaseline(params);
+            expect(baseline.shadow).toBe(shadow);
+            expect(baseline.corners).toBe(corners);
+            expect(baseline.reason).toBe(reason);
+            const verdict = cornerEvidenceVerdict({windowType: WindowType.NORMAL, ...params});
+            expect(verdict.pending).toBe(!corners);
+        }
+    });
+
+    it('matches the evaluateWindowActions adapter across the existing matrix', () => {
+        const at800x600 = over => ({
+            bufferWidth: 800, bufferHeight: 600, frameWidth: 800, frameHeight: 600, wmClass: 'x', ...over,
+        });
+        const cases = [
+            [at800x600({clipSafe: true, edgeAlpha: 'transparent'}), false, false, 'transparent-edge(0.0x0.0); shadow: no-csd(0.0x0.0)'],
+            [at800x600({windowType: WindowType.MODAL_DIALOG, bufferAlpha: true, allowsResize: false, clipSafe: false, edgeAlpha: 'unknown'}), false, false, 'pending-probe; shadow: no-csd(0.0x0.0)'],
+            [at800x600({nativeLikeCorners: true, clipSafe: true, edgeAlpha: 'opaque'}), true, false, 'native-like-corners; shadow: no-csd(0.0x0.0)'],
+            [at800x600({clipSafe: true, edgeAlpha: 'opaque'}), true, true, 'no-csd(0.0x0.0)'],
+            [at800x600({clipSafe: true, edgeAlpha: 'unknown'}), false, false, 'pending-probe; shadow: no-csd(0.0x0.0)'],
+            [at800x600({clipSafe: true, edgeAlpha: 'opaque', probeCacheLoading: true}), true, true, 'no-csd(0.0x0.0)'],
+            [at800x600({clipSafe: true, edgeAlpha: 'unknown', probeCacheLoading: true}), false, false, 'pending-probe; shadow: no-csd(0.0x0.0)'],
+            [{bufferWidth: 31, bufferHeight: 31, frameWidth: 31, frameHeight: 31, clipSafe: null, edgeAlpha: 'unknown', wmClass: 'x'}, true, true, 'no-csd(0.0x0.0)'],
+            [at800x600({hasSsd: true, clipSafe: true, edgeAlpha: 'transparent'}), false, true, 'has-ssd-frame'],
+        ];
+        for (const [params, drawShadow, drawClip, reason] of cases) {
+            const actions = evaluateWindowActions(params);
+            expect(actions.drawShadow).toBe(drawShadow);
+            expect(actions.drawClip).toBe(drawClip);
+            expect(actions.reason).toBe(reason);
+        }
     });
 });
 
