@@ -17,7 +17,7 @@ metadata/future-shell-version	-	1
 # lines the move itself costs, less the retention code it removes, with no behaviour added.
 # Comment-only lines are unchanged (one travels, one is removed), so the comment ceiling in
 # tools/comment-budget.txt does not move for this either.
-# accepted-overage: 27
+# accepted-overage: 25
 quality/code-volume	-	1
 quality/destroy-try-catch	lib/inspector.js	2
 quality/destroy-try-catch	lib/overviewDecoration.js	1

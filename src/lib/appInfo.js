@@ -25,7 +25,6 @@ export function getInstalledApps() {
             wmClass = executable.split('/').pop();
 
         result.push({
-            app,
             name,
             id,
             wmClass: wmClass || id,
@@ -43,7 +42,6 @@ export function findAppInfoByWmClass(wmClass, appsList) {
     return appsList.find(a =>
         a.wmClass.toLowerCase() === lower ||
         a.id.toLowerCase() === lower ||
-        (a.id.endsWith('.desktop') && stripDesktopSuffix(a.id).toLowerCase() === lower) ||
-        (a.app.get_startup_wm_class && a.app.get_startup_wm_class()?.toLowerCase() === lower)
+        (a.id.endsWith('.desktop') && stripDesktopSuffix(a.id).toLowerCase() === lower)
     ) || null;
 }
