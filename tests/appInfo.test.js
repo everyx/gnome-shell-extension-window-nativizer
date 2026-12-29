@@ -7,7 +7,6 @@ import {findAppInfoByWmClass, stripDesktopSuffix} from '../src/lib/appInfo.js';
 
 function app(id, name, startupWmClass = null) {
     return {
-        app: {get_startup_wm_class: () => startupWmClass},
         id,
         name,
         wmClass: startupWmClass ?? stripDesktopSuffix(id),
@@ -31,6 +30,13 @@ describe('findAppInfoByWmClass', () => {
 
     it('matches the startup WM_CLASS case-insensitively', () => {
         expect(findAppInfoByWmClass('code', apps)?.name).toBe('Code');
+    });
+
+    it('matches a startup WM_CLASS that is not the desktop id, via the folded wmClass', () => {
+        // The startup class reaches the finder only folded into wmClass by getInstalledApps;
+        // a class equal to the stripped id would also match through the id disjunct.
+        const editor = [app('com.example.editor.desktop', 'Editor', 'myeditor')];
+        expect(findAppInfoByWmClass('MyEditor', editor)?.name).toBe('Editor');
     });
 
     it('matches nothing for an empty or unknown class', () => {
