@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.15.2](https://github.com/everyx/gnome-shell-extension-window-nativizer/compare/v0.15.1...v0.15.2) (2026-12-29)
+
+
+### Bug Fixes
+
+* **prefs:** state that a no-effect correction changes nothing ([1b51254](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/1b51254f350203f0096d9dbf396f4e8efb82839e))
+* **probe:** load the corner probe cache asynchronously ([71e3d64](https://github.com/everyx/gnome-shell-extension-window-nativizer/commit/71e3d6484fa2d224840ee1aa3f9a66efa2fb06bc))
+
 ## [0.15.1](https://github.com/everyx/gnome-shell-extension-window-nativizer/compare/v0.15.0...v0.15.1) (2026-12-27)
 
 
