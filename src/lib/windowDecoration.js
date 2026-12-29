@@ -311,8 +311,6 @@ export class WindowDecoration {
         // Seed the area from whatever actor the effect is on now: "nothing read yet" must not read as on.
         if (this.clip)
             this.repaintCuts();
-        if (this.clip)
-            this.clip.setPhaseInTransform?.(this.clipPhaseInTransform);
         if (wanted !== hasClip)
             this.setOverviewMode(inOverview, this.clip ? insets : null);
     }

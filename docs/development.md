@@ -834,8 +834,9 @@ it and `decoration-alignment.md` quotes it as the readable statement of the arit
 ever deleted, that arithmetic moves into the spec that needs it, not out of the tree.
 
 **A constructor that is the order.** `decorationPass()` looks like an identity builder. It is the
-declared order of a pass's fields, and `applyPassToShadow`'s setter order is an invariant that
-depends on it; collapsing it puts that order in two places.
+declared order of a pass's fields, `applyPassToClip` sets the phase first, and
+`applyPassToShadow`'s setter order is an invariant that depends on it; collapsing it puts that
+order in two places.
 
 **Getters only the harness reads.** `ShadowActor`'s `style`, `isFading` and `isSettled` have no
 `src/` caller - `tools/test-e2e.sh` reads them off the live actor as the only observation point for

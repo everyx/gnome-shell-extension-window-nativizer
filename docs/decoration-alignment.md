@@ -624,7 +624,7 @@ tolerance instead of a per-pixel equality claim.
 ## Costs and covers measured on the hot path
 
 **The shadow actor's geometry sync.** `_syncGeometry` runs on every position, allocation,
-translation, scale and pivot change, and each call writes both axes and both translations. A
+translation, scale, pivot and clip-target change, and each call writes both axes and both translations. A
 one-window 150-step resize measured 293 calls, with the assignments and the relayout they queue
 costing about 27 us of shell CPU per call. It writes only what changed, so the signals firing twice
 per frame do not restate a value that did not move.
