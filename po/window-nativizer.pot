@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: PACKAGE VERSION\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-29 09:02+0800\n"
+"POT-Creation-Date: 2026-12-29 09:08+0800\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -193,29 +193,29 @@ msgid ""
 "come out blurrier)"
 msgstr ""
 
-#: src/prefs/rulePage.js:55
+#: src/prefs/rulePage.js:56
 msgid "Revert to the automatic decision"
 msgstr ""
 
-#: src/prefs/rulePage.js:163
+#: src/prefs/rulePage.js:161
 msgid "Pick window…"
 msgstr ""
 
-#: src/prefs/rulePage.js:166
+#: src/prefs/rulePage.js:164
 msgid "The correction applies to every window of its kind"
 msgstr ""
 
-#: src/prefs/rulePage.js:171
+#: src/prefs/rulePage.js:169
 msgid "Corrections"
 msgstr ""
 
-#: src/prefs/rulePage.js:172
+#: src/prefs/rulePage.js:170
 msgid ""
 "Corrections apply per window kind; a switch corrects the automatic decision "
 "for one axis"
 msgstr ""
 
-#: src/prefs/rulePage.js:205
+#: src/prefs/rulePage.js:203
 msgid "Use “Pick window…” to correct a window that is decorated incorrectly"
 msgstr ""
 

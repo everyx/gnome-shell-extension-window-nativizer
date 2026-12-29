@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: window-nativizer\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-29 09:02+0800\n"
+"POT-Creation-Date: 2026-12-29 09:08+0800\n"
 "PO-Revision-Date: 2026-09-28 14:15+0800\n"
 "Last-Translator: everyx\n"
 "Language-Team: Chinese (Traditional) <zh-l10n@lists.linux.org.tw>\n"
@@ -195,31 +195,31 @@ msgstr ""
 "更模糊）為清晰而保持直角的 XWayland 及極少數 Wayland 視窗也畫上圓角（代價是更"
 "模糊）"
 
-#: src/prefs/rulePage.js:55
+#: src/prefs/rulePage.js:56
 msgid "Revert to the automatic decision"
 msgstr "回復自動判斷"
 
 #
-#: src/prefs/rulePage.js:163
+#: src/prefs/rulePage.js:161
 msgid "Pick window…"
 msgstr "選取視窗…"
 
-#: src/prefs/rulePage.js:166
+#: src/prefs/rulePage.js:164
 msgid "The correction applies to every window of its kind"
 msgstr "對所有同類視窗生效"
 
-#: src/prefs/rulePage.js:171
+#: src/prefs/rulePage.js:169
 msgid "Corrections"
 msgstr "誤判修正"
 
 #
-#: src/prefs/rulePage.js:172
+#: src/prefs/rulePage.js:170
 msgid ""
 "Corrections apply per window kind; a switch corrects the automatic decision "
 "for one axis"
 msgstr "修正依視窗種類分別生效；開啟開關，該軸改為與自動判斷相反"
 
-#: src/prefs/rulePage.js:205
+#: src/prefs/rulePage.js:203
 msgid "Use “Pick window…” to correct a window that is decorated incorrectly"
 msgstr "裝飾不正確的視窗，點「選取視窗…」新增修正"
 
