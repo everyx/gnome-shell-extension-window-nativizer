@@ -33,6 +33,7 @@ tested without a session; the processes only gather inputs and apply results.
 | `lib/resizeBandActor.js` | resize band actor: 4 reactive strips, pointer direction, hover cursor, resize grab |
 | `lib/rulePresenter.js` | human-readable kind sentences and axis labels for preferences |
 | `lib/rules.js` | window-kind rule model: `FINGERPRINT_FIELDS`, matching, sanitising, canonical state (pure) |
+| `lib/scaleState.js` | per-window readable-scale retention and the `{readable, resolved, candidates}` record one pass resolves; only `commit()` retains, candidates pass through raw and are never retained (pure) |
 | `lib/settings.js` | GSettings IO adapter for rules and display toggles |
 | `lib/shadowBake.js` | shared bake padding constants (`SHADOW_BAKE_ORIGIN`, `SHADOW_BAKE_EXTRA`) |
 | `lib/snap.js` | physical grid snapping, `clipFrameFor`, and 8-slice layout math (pure) |
@@ -46,7 +47,7 @@ tested without a session; the processes only gather inputs and apply results.
 | `effects/clipEffect.js` | offscreen rounded-clip + 1px inner outline shader effect |
 | `effects/clipEnablement.js` | the clip's three enablement latches (wanted, painted area, paint suspension), the one verdict they merge into, and the idle effects each event asks for (pure) |
 | `effects/clipParams.js` | clip paint plan from an already settled body, uniform dirty checks, and frame helpers (pure, platform-neutral) |
-| `effects/decorationPass.js` | single-pass value object shared by clip and shadow |
+| `effects/decorationPass.js` | single-pass value object shared by clip and shadow, carrying that pass's one scale record |
 | `effects/overviewMask.js` | installs/clears `Meta.ShapedTexture` A_8 corner mask in overview |
 | `effects/overviewMaskBytes.js` | A_8 corner mask byte generator, decoupled from Cogl upload (pure) |
 | `effects/overviewShadow.js` | `Clutter.Clone` of `ShadowActor` mounted on overview window previews |

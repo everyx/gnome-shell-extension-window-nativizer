@@ -12,7 +12,12 @@ metadata/future-shell-version	-	1
 # `clipShouldRun` into a pure machine; the machine, its event effects and the glue that applies them
 # are lines the move itself costs, with no behaviour added. Comment-only lines fell, so the comment
 # ceiling in tools/comment-budget.txt does not move for this.
-# accepted-overage: 31
+# The scale seam (lib/scaleState.js) moved the decoration's retained readable scale and its
+# resolution into a pure two-phase record; the module, its accessors and the record plumbing are
+# lines the move itself costs, less the retention code it removes, with no behaviour added.
+# Comment-only lines are unchanged (one travels, one is removed), so the comment ceiling in
+# tools/comment-budget.txt does not move for this either.
+# accepted-overage: 47
 quality/code-volume	-	1
 quality/destroy-try-catch	lib/inspector.js	2
 quality/destroy-try-catch	lib/overviewDecoration.js	1
