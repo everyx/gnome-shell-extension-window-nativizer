@@ -38,7 +38,7 @@ const RUNTIME_FRAGMENT_CODE = `
     cogl_color_out = vec4(uColor.rgb * outAlpha, outAlpha);
 `;
 
-const pipelines = new Map(); // styleKey -> Cogl.Pipeline with baked texture
+const pipelines = new Map();
 const pipelineStates = new WeakMap();
 let runtimeSnippets = null;
 let destroyed = false;

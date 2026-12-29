@@ -1,4 +1,4 @@
-/** Immutable by convention: readable stays null until a scale is read, and only commit() retains it. */
+/** Retention across passes: only commit() writes the readable scale; resolve() returns candidates raw. */
 export class ScaleState {
     constructor() {
         this._readable = null;

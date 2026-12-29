@@ -2,7 +2,7 @@ import {insetsEqual, rectEquals, sameSize} from '../platform/rect.js';
 import {offscreenPaintBox} from '../lib/offscreenBox.js';
 import {clipFrameFor} from '../lib/snap.js';
 
-/** Outline as the shader's vec4, 0..255 channels scaled to 0..1; `null` (no outline) is alpha 0. */
+/** Colour channels >1 are 0..255 to 0..1 (<=1 pass through); alpha is already 0..1. Null becomes alpha 0. */
 export function outlineVector(outline) {
     return outline
         ? [
@@ -28,13 +28,7 @@ export function resolveClipSize(targetSize, windowActorSize) {
     return null;
 }
 
-/**
- * Whether Clutter can lay out a non-empty offscreen target for this actor.
- *
- * `_clutter_actor_box_enlarge_for_effects()` returns early on a zero-area box and pads every other
- * one by 3px, so a zero on either axis is the whole condition: a sub-pixel axis is padded, not lost.
- * A null read is unknown, and the caller keeps its last verdict.
- */
+/** Null read is unknown: the caller keeps its last verdict. */
 export function hasOffscreenArea(actorSize = null) {
     if (!actorSize)
         return null;

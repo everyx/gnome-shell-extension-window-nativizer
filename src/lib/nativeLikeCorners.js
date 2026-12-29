@@ -12,7 +12,7 @@ const ADWAITA_PROVIDERS = [
 
 const EMPTY_CLASSIFICATION = Object.freeze({adwaitaLook: false, gtk4Client: false});
 
-/** Bounded: a transient EIO is retried, a persistent EACCES is not hammered. */
+/** Bounded retries (three delays), whatever the error: a persistent failure stops instead of spinning. */
 const RETRY_DELAYS_MS = [1000, 2000, 4000];
 
 function readMaps(pid, done, cancellable) {

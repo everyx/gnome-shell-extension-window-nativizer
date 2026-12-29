@@ -153,7 +153,7 @@ export function verdictFromReading(reading = {}) {
     });
 }
 
-/** Widest declared margin per axis, logical px. */
+/** Baseline shadow/corners; sideW/sideH are the widest declared margins (logical px). */
 export function inferDecorationBaseline({
     isX11 = false,
     sideW, sideH,

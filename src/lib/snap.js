@@ -66,7 +66,6 @@ export function cornerSpan(width, height, corner) {
     return Math.max(0, Math.min(corner, Math.max(0, width) / 2, Math.max(0, height) / 2));
 }
 
-/** Writes x0..x3 then y0..y3. */
 function writeSliceCoords(out, cast, corner) {
     const width = Math.max(0, cast.width);
     const height = Math.max(0, cast.height);
