@@ -573,27 +573,28 @@ describe('cornerEvidenceVerdict', () => {
         clipSafe: true, edgeAlpha: 'opaque', probeCacheLoading: false,
     };
 
-    it('answers exactly pending and probeRequired across the evidence table', () => {
+    it('answers exactly pending, probeRequired and cause across the evidence table', () => {
         const cases = [
-            [{}, false, true],
-            [{clipSafe: null, edgeAlpha: 'unknown'}, true, true],
-            [{edgeAlpha: 'unknown'}, true, true],
-            [{clipSafe: null, edgeAlpha: 'unknown', frameWidth: 31, frameHeight: 31}, false, false],
-            [{clipSafe: null, edgeAlpha: 'unknown', bufferAlpha: false}, false, false],
-            [{nativeLikeCorners: true}, true, false],
-            [{windowType: WindowType.DESKTOP, edgeAlpha: 'unknown'}, false, false],
-            [{allowsResize: false, windowType: WindowType.MODAL_DIALOG}, false, true],
-            [{windowType: WindowType.MODAL_DIALOG, clipSafe: null}, true, true],
-            [{windowType: WindowType.MODAL_DIALOG, clipSafe: null, sideW: 4, sideH: 4}, false, true],
+            [{}, false, true, null],
+            [{clipSafe: null, edgeAlpha: 'unknown'}, true, true, 'pending-probe'],
+            [{edgeAlpha: 'unknown'}, true, true, 'pending-probe'],
+            [{clipSafe: null, edgeAlpha: 'unknown', frameWidth: 31, frameHeight: 31}, false, false, null],
+            [{clipSafe: null, edgeAlpha: 'unknown', bufferAlpha: false}, false, false, null],
+            [{nativeLikeCorners: true}, true, false, 'native-like-corners'],
+            [{windowType: WindowType.DESKTOP, edgeAlpha: 'unknown'}, false, false, null],
+            [{allowsResize: false, windowType: WindowType.MODAL_DIALOG}, false, true, null],
+            [{windowType: WindowType.MODAL_DIALOG, clipSafe: null}, true, true, 'pending-probe'],
+            [{windowType: WindowType.MODAL_DIALOG, clipSafe: null, sideW: 4, sideH: 4}, false, true, null],
+            [{edgeAlpha: 'transparent'}, true, true, 'transparent-edge'],
         ];
-        for (const [over, pending, probeRequired] of cases)
-            expect(cornerEvidenceVerdict({...base, ...over})).toEqual({pending, probeRequired});
+        for (const [over, pending, probeRequired, cause] of cases)
+            expect(cornerEvidenceVerdict({...base, ...over})).toEqual({pending, probeRequired, cause});
     });
 
     it('puts the transparent abstain before verification', () => {
         const input = {...base, allowsResize: false, windowType: WindowType.MODAL_DIALOG,
             clipSafe: false, edgeAlpha: 'transparent', sideW: 25, sideH: 25};
-        expect(cornerEvidenceVerdict(input)).toEqual({pending: true, probeRequired: true});
+        expect(cornerEvidenceVerdict(input)).toEqual({pending: true, probeRequired: true, cause: 'transparent-edge'});
         const baseline = inferDecorationBaseline({
             windowType: WindowType.MODAL_DIALOG, bufferAlpha: true, allowsResize: false,
             clipSafe: true, edgeAlpha: 'transparent', sideW: 25, sideH: 25,
@@ -604,7 +605,8 @@ describe('cornerEvidenceVerdict', () => {
 
     it('verifies a fixed dialog only until clip-safe is measured', () => {
         const fixed = {...base, allowsResize: false, windowType: WindowType.MODAL_DIALOG, edgeAlpha: 'opaque'};
-        expect(cornerEvidenceVerdict({...fixed, clipSafe: false})).toEqual({pending: true, probeRequired: true});
+        expect(cornerEvidenceVerdict({...fixed, clipSafe: false}))
+            .toEqual({pending: true, probeRequired: true, cause: 'pending-probe'});
         expect(cornerEvidenceVerdict({...fixed, clipSafe: null}).pending).toBeTrue();
         expect(cornerEvidenceVerdict({...fixed, clipSafe: true}).pending).toBeFalse();
     });
@@ -612,15 +614,18 @@ describe('cornerEvidenceVerdict', () => {
     it('holds pending while the cache loads, without changing it', () => {
         const decided = {...base};
         const undecided = {...base, clipSafe: null, edgeAlpha: 'unknown'};
-        expect(cornerEvidenceVerdict({...decided, probeCacheLoading: true})).toEqual({pending: false, probeRequired: false});
-        expect(cornerEvidenceVerdict({...undecided, probeCacheLoading: true})).toEqual({pending: true, probeRequired: false});
+        expect(cornerEvidenceVerdict({...decided, probeCacheLoading: true}))
+            .toEqual({pending: false, probeRequired: false, cause: null});
+        expect(cornerEvidenceVerdict({...undecided, probeCacheLoading: true}))
+            .toEqual({pending: true, probeRequired: false, cause: 'pending-probe'});
         expect(cornerEvidenceVerdict({...undecided, probeCacheLoading: false}).probeRequired).toBeTrue();
     });
 
     it('gates only probeRequired on geometry validity and maximised state', () => {
         const undecided = {...base, clipSafe: null, edgeAlpha: 'unknown'};
         for (const over of [{isMaximized: true}, {isFullscreen: true}, {hasValidGeometry: false}]) {
-            expect(cornerEvidenceVerdict({...undecided, ...over})).toEqual({pending: true, probeRequired: false});
+            expect(cornerEvidenceVerdict({...undecided, ...over}))
+                .toEqual({pending: true, probeRequired: false, cause: 'pending-probe'});
         }
         const baseline = inferDecorationBaseline({
             sideW: 0, sideH: 0, edgeAlpha: 'unknown', clipSafe: null, isMaximized: true,

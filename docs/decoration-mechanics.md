@@ -66,7 +66,9 @@ only, so an unpainted surface abstains instead of re-probing on every pass.
 
 The pending and probe-required answers are one verdict in `lib/detector.js`
 (`cornerEvidenceVerdict`). Its `pending` follows the baseline ordering above, transparent
-edge first, then verification, then the unknown edge, then native-like corners. Its
+edge first, then verification, then the unknown edge, then native-like corners, and its
+`cause` names which of those applied (`transparent-edge`, `pending-probe`,
+`native-like-corners`, or `null` when none did). Its
 `probeRequired` follows the old probe gates, and is false while the cache load is in
 flight, which never changes `pending`.
 
